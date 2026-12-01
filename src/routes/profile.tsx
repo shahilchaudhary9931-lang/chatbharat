@@ -5,8 +5,21 @@ import { useTheme } from "@/lib/theme";
 import { Avatar } from "@/components/Avatar";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
+import { QRCodeSVG } from "qrcode.react";
+import { Button } from "@/components/ui/button";
+import { useCallback } from "react";
 
 export const Route = createFileRoute("/profile")({
+  head: () => ({
+    meta: [
+      { title: "Your Profile | ChatBharat" },
+      { name: "description", content: "View and update your ChatBharat profile and personal invite code." },
+      { property: "og:title", content: "Your Profile | ChatBharat" },
+      { property: "og:description", content: "View and update your ChatBharat profile and personal invite code." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: Profile,
 });
 
@@ -21,7 +34,39 @@ function Profile() {
   const [editName, setEditName] = useState(false);
   const [savedPhoto, setSavedPhoto] = useState<string | null>(null);
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [inviteNotice, setInviteNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (user) setInviteUrl(`${window.location.origin}/invite/${user.id}`);
+  }, [user]);
+
+  const shareInvite = useCallback(async () => {
+    if (!inviteUrl) return;
+    const shareData = { title: "ChatBharat", text: lang === "hi" ? "मुझसे ChatBharat पर जुड़ें" : "Join me on ChatBharat", url: inviteUrl };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        return;
+      }
+      await navigator.clipboard.writeText(inviteUrl);
+      setInviteNotice(lang === "hi" ? "लिंक कॉपी हो गया" : "Invite link copied");
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      setInviteNotice(lang === "hi" ? "लिंक कॉपी नहीं हो सका" : "Couldn't copy the invite link");
+    }
+  }, [inviteUrl, lang]);
+
+  const copyInvite = useCallback(async () => {
+    if (!inviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setInviteNotice(lang === "hi" ? "लिंक कॉपी हो गया" : "Invite link copied");
+    } catch {
+      setInviteNotice(lang === "hi" ? "लिंक कॉपी नहीं हो सका" : "Couldn't copy the invite link");
+    }
+  }, [inviteUrl, lang]);
 
   useEffect(() => {
     setAbout(localStorage.getItem("cw_about") || t("aboutDefault"));
@@ -200,6 +245,30 @@ function Profile() {
           <div className="text-base">{user?.email || "Not signed in"}</div>
         </Row>
       </section>
+
+      {user && (
+        <section id="invite" className="px-4 pt-8 scroll-mt-4">
+          <div className="text-lg font-semibold">{lang === "hi" ? "दोस्तों को ChatBharat पर बुलाएँ" : "Invite friends to ChatBharat"}</div>
+          <p className="text-sm text-muted-foreground mt-1 mb-4">
+            {lang === "hi" ? "आपका लिंक खोलने पर सीधे आपकी निजी चैट खुलेगी।" : "Your personal link opens a private chat with you."}
+          </p>
+          {inviteUrl && (
+            <div className="flex justify-center rounded-lg border border-border bg-card p-4">
+              <QRCodeSVG value={inviteUrl} size={176} level="M" bgColor="transparent" fgColor="currentColor" className="text-foreground" aria-label={lang === "hi" ? "आपका आमंत्रण QR कोड" : "Your invitation QR code"} />
+            </div>
+          )}
+          <div className="mt-3 break-all rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">{inviteUrl}</div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button type="button" onClick={() => void shareInvite()} disabled={!inviteUrl}>
+              {lang === "hi" ? "लिंक साझा करें" : "Share link"}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => void copyInvite()} disabled={!inviteUrl}>
+              {lang === "hi" ? "कॉपी करें" : "Copy link"}
+            </Button>
+          </div>
+          {inviteNotice && <p className="mt-2 text-center text-xs text-muted-foreground" role="status">{inviteNotice}</p>}
+        </section>
+      )}
 
       <div className="h-3" />
 

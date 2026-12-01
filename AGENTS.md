@@ -1,3 +1,5 @@
 # Project architecture rules
 
 - Restrict authenticated message updates with both column-level grants and participant-scoped RLS; enforce immutable content and sender-only soft deletion in the trigger, and require attachments to belong to the sender before participant reads are allowed.
+- Keep invite targets as validated same-origin route IDs until authentication completes, so public invitations continue through the existing sign-in flow without adding backend endpoints.
+- Compress supported chat photos in the browser before storage upload, but keep the original when encoding is unsupported or produces a larger file; do not alter non-image attachments.

@@ -1,7 +1,19 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
 
-export const Route = createFileRoute("/settings/safety")({ component: SafetyPage });
+export const Route = createFileRoute("/settings/safety")({
+  head: () => ({
+    meta: [
+      { title: "Safety Center | ChatBharat" },
+      { name: "description", content: "Explore safety and reporting resources for ChatBharat." },
+      { property: "og:title", content: "Safety Center | ChatBharat" },
+      { property: "og:description", content: "Explore safety and reporting resources for ChatBharat." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: SafetyPage,
+});
 
 const tips = [
   { icon: "🚨", title: "Report spam links", sub: "We scan suspicious URLs in your chats and flag risky links." },

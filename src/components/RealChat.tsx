@@ -30,6 +30,10 @@ import { useContactNames } from "@/lib/contact-names";
 import { notifyNewMessage } from "@/lib/push.functions";
 import { useIsOnline } from "@/lib/presence";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
+import { Button } from "@/components/ui/button";
+import { compressChatImage } from "@/lib/image-compression";
+
+type ChatMessage = DbMessage & { deliveryState?: "sending" | "failed" };
 
 function timeOf(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -82,7 +86,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const navigate = useNavigate();
   const fetchChatProfile = useServerFn(getChatProfile);
   const pushNewMessage = useServerFn(notifyNewMessage);
-  const [messages, setMessages] = useState<DbMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [pins, setPins] = useState<Pin[]>([]);
   const [pinsOpen, setPinsOpen] = useState(false);
@@ -142,6 +146,8 @@ export function RealChat({ peerId }: { peerId: string }) {
       cantSend: hi ? "संदेश नहीं भेजा जा सका" : "Message couldn't be sent",
       tooBig: hi ? "फ़ाइल 20MB से छोटी होनी चाहिए" : "File must be under 20MB",
       attach: hi ? "फ़ाइल भेजें" : "Attach file",
+      failed: hi ? "भेजा नहीं जा सका" : "Not sent",
+      retry: hi ? "फिर से भेजें" : "Retry",
     }),
     [hi],
   );
@@ -185,7 +191,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
         const m = payload.new as DbMessage;
         if (!inThread(m)) return;
-        setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+        setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => x.id === m.id ? m : x) : [...prev, m]));
         if (m.sender_id === peerId) {
           setPeerTyping(false);
           if (document.visibilityState === "visible") void markThreadRead(user.id, peerId);
@@ -268,7 +274,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const afterSend = async (data: unknown, pushText: string) => {
     if (data) {
       const m = data as DbMessage;
-      setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+      setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => x.id === m.id ? m : x) : [...prev, m]));
     }
     try {
       await pushNewMessage({ data: { receiverId: peerId, text: pushText } });
@@ -277,29 +283,72 @@ export function RealChat({ peerId }: { peerId: string }) {
     }
   };
 
-  const send = async () => {
-    const text = draft.trim();
-    if (!text || !user || blocked) return;
-    setDraft("");
-    const reply = replyTo;
-    setReplyTo(null);
-    const { data, error } = await sendDbMessage(user.id, peerId, text, { reply_to_id: reply?.id ?? null });
+  const transmitText = async (message: ChatMessage) => {
+    if (!user) return;
+    const { data, error } = await sendDbMessage(user.id, peerId, message.message_text, {
+      id: message.id,
+      reply_to_id: message.reply_to_id,
+    });
     if (error) {
+      setMessages((prev) => prev.map((item) => item.id === message.id && item.deliveryState === "sending"
+        ? { ...item, deliveryState: "failed" }
+        : item));
       setSendError(L.cantSend);
       setTimeout(() => setSendError(null), 2500);
       return;
     }
-    await afterSend(data, text);
+    if (data) {
+      setMessages((prev) => prev.map((item) => item.id === message.id ? data as DbMessage : item));
+      setSendError(null);
+      void afterSend(data, message.message_text);
+    }
+  };
+
+  const send = () => {
+    const text = draft.trim();
+    if (!text || !user || blocked) return;
+    const reply = replyTo;
+    const optimistic: ChatMessage = {
+      id: crypto.randomUUID(),
+      sender_id: user.id,
+      receiver_id: peerId,
+      message_text: text,
+      created_at: new Date().toISOString(),
+      reply_to_id: reply?.id ?? null,
+      attachment_path: null,
+      attachment_name: null,
+      attachment_type: null,
+      read_at: null,
+      deleted_for_everyone: false,
+      deliveryState: "sending",
+    };
+    setMessages((prev) => [...prev, optimistic]);
+    setDraft("");
+    setReplyTo(null);
+    void transmitText(optimistic);
+  };
+
+  const retryText = (message: ChatMessage) => {
+    if (!user || message.deliveryState !== "failed" || blocked) return;
+    const retry: ChatMessage = {
+      ...message,
+      id: crypto.randomUUID(),
+      created_at: new Date().toISOString(),
+      deliveryState: "sending",
+    };
+    setMessages((prev) => [...prev.filter((item) => item.id !== message.id), retry]);
+    void transmitText(retry);
   };
 
   const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !user || blocked) return;
-    if (file.size > 20 * 1024 * 1024) return flash(L.tooBig);
     setUploading(true);
     try {
-      const path = await uploadAttachment(user.id, file);
+      const uploadFile = file.type.startsWith("image/") ? await compressChatImage(file) : file;
+      if (uploadFile.size > 20 * 1024 * 1024) return flash(L.tooBig);
+      const path = await uploadAttachment(user.id, uploadFile);
       const caption = draft.trim();
       setDraft("");
       const reply = replyTo;
@@ -561,7 +610,13 @@ export function RealChat({ peerId }: { peerId: string }) {
                 <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
                   {isPinned(m.id) && !m.deleted_for_everyone && <span aria-label="pinned">📌</span>}
                   {timeOf(m.created_at)}
-                  {fromMe && !m.deleted_for_everyone && <Ticks status={m.read_at ? "seen" : "delivered"} />}
+                {fromMe && !m.deleted_for_everyone && <Ticks status={m.deliveryState === "sending" ? "sent" : m.read_at ? "seen" : "delivered"} />}
+                {m.deliveryState === "failed" && (
+                  <span className="ml-1 inline-flex items-center gap-1 align-bottom">
+                    <span className="text-[10px] text-destructive">{L.failed}</span>
+                    <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => retryText(m)}>{L.retry}</Button>
+                  </span>
+                )}
                 </span>
                 {!m.deleted_for_everyone && reactionsOf(m.id).length > 0 && (
                   <div className={`-mb-4 mt-1 flex ${fromMe ? "justify-end" : "justify-start"}`}>

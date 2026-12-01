@@ -3,7 +3,19 @@ import { useEffect, useState } from "react";
 import { SettingsHeader, SettingsRow, Section, Toggle, Pill } from "@/components/SettingsShell";
 import { usePrivacy, type Audience } from "@/lib/privacy-store";
 
-export const Route = createFileRoute("/settings/privacy")({ component: PrivacyPage });
+export const Route = createFileRoute("/settings/privacy")({
+  head: () => ({
+    meta: [
+      { title: "Privacy Settings | ChatBharat" },
+      { name: "description", content: "Review personal information visibility and messaging preferences." },
+      { property: "og:title", content: "Privacy Settings | ChatBharat" },
+      { property: "og:description", content: "Review personal information visibility and messaging preferences." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: PrivacyPage,
+});
 
 const audiences: { v: Audience; label: string }[] = [
   { v: "everyone", label: "Everyone" },

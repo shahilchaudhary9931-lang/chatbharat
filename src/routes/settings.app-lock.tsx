@@ -3,7 +3,19 @@ import { useState } from "react";
 import { SettingsHeader, Section, SettingsRow } from "@/components/SettingsShell";
 import { useSecurity } from "@/lib/privacy-store";
 
-export const Route = createFileRoute("/settings/app-lock")({ component: AppLockPage });
+export const Route = createFileRoute("/settings/app-lock")({
+  head: () => ({
+    meta: [
+      { title: "App Lock | ChatBharat" },
+      { name: "description", content: "Manage the ChatBharat app lock preference." },
+      { property: "og:title", content: "App Lock | ChatBharat" },
+      { property: "og:description", content: "Manage the ChatBharat app lock preference." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: AppLockPage,
+});
 
 function AppLockPage() {
   const [s, update] = useSecurity();

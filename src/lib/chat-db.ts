@@ -120,7 +120,7 @@ export async function sendDbMessage(
   userId: string,
   peerId: string,
   text: string,
-  extra: { reply_to_id?: string | null; attachment_path?: string; attachment_name?: string; attachment_type?: string } = {},
+  extra: { id?: string; reply_to_id?: string | null; attachment_path?: string; attachment_name?: string; attachment_type?: string } = {},
 ) {
   return supabase
     .from("messages")

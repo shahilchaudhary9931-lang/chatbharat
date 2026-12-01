@@ -5,6 +5,16 @@ import { contacts } from "@/lib/mock-data";
 import { Avatar } from "@/components/Avatar";
 
 export const Route = createFileRoute("/new-group")({
+  head: () => ({
+    meta: [
+      { title: "New Group | ChatBharat" },
+      { name: "description", content: "Choose contacts and start a ChatBharat group conversation." },
+      { property: "og:title", content: "New Group | ChatBharat" },
+      { property: "og:description", content: "Choose contacts and start a ChatBharat group conversation." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: NewGroup,
 });
 

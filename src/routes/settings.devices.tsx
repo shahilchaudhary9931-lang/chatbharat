@@ -2,7 +2,19 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
 import { useDevices } from "@/lib/privacy-store";
 
-export const Route = createFileRoute("/settings/devices")({ component: DevicesPage });
+export const Route = createFileRoute("/settings/devices")({
+  head: () => ({
+    meta: [
+      { title: "Linked Devices | ChatBharat" },
+      { name: "description", content: "Review devices connected to your ChatBharat account." },
+      { property: "og:title", content: "Linked Devices | ChatBharat" },
+      { property: "og:description", content: "Review devices connected to your ChatBharat account." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: DevicesPage,
+});
 
 function timeAgo(ts: number) {
   const m = Math.max(1, Math.round((Date.now() - ts) / 60000));

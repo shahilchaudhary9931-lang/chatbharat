@@ -8,6 +8,16 @@ import { UUID_RE } from "@/lib/chat-db";
 import { Ticks } from "@/components/Ticks";
 
 export const Route = createFileRoute("/chat/$id")({
+  head: () => ({
+    meta: [
+      { title: "Private Chat | ChatBharat" },
+      { name: "description", content: "Send private messages and media on ChatBharat." },
+      { property: "og:title", content: "Private Chat | ChatBharat" },
+      { property: "og:description", content: "Send private messages and media on ChatBharat." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: ChatRoute,
   notFoundComponent: () => (
     <div className="min-h-screen flex items-center justify-center text-muted-foreground">Chat not found.</div>

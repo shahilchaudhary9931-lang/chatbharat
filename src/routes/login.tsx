@@ -1,9 +1,10 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import { takePendingInvitePeer } from "@/lib/invites";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -32,9 +33,18 @@ function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const redirected = useRef(false);
+
+  const goAfterAuthentication = () => {
+    if (redirected.current) return;
+    redirected.current = true;
+    const peerId = takePendingInvitePeer();
+    if (peerId) navigate({ to: "/chat/$id", params: { id: peerId } });
+    else navigate({ to: "/home" });
+  };
 
   useEffect(() => {
-    if (!loading && session) navigate({ to: "/home" });
+    if (!loading && session) goAfterAuthentication();
   }, [loading, session, navigate]);
 
   const L = {
@@ -75,7 +85,7 @@ function Login() {
         setError(/invalid/i.test(err.message) ? (hi ? "ईमेल या पासवर्ड गलत है" : "Incorrect email or password") : err.message);
         return;
       }
-      navigate({ to: "/home" });
+      goAfterAuthentication();
     } else {
       const { data, error: err } = await supabase.auth.signUp({
         email: value,
@@ -87,7 +97,7 @@ function Login() {
         setError(err.message);
         return;
       }
-      if (data.session) navigate({ to: "/home" });
+      if (data.session) goAfterAuthentication();
       else setInfo(hi ? "अपना ईमेल देखें और खाते की पुष्टि करें, फिर लॉगिन करें।" : "Check your email to confirm your account, then log in.");
     }
   };
@@ -106,7 +116,7 @@ function Login() {
     }
     if (result.redirected) return;
     setBusy(false);
-    navigate({ to: "/home" });
+    goAfterAuthentication();
   };
 
   const onForgot = async () => {

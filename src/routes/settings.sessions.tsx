@@ -2,7 +2,19 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
 import { useSessions } from "@/lib/privacy-store";
 
-export const Route = createFileRoute("/settings/sessions")({ component: SessionsPage });
+export const Route = createFileRoute("/settings/sessions")({
+  head: () => ({
+    meta: [
+      { title: "Active Sessions | ChatBharat" },
+      { name: "description", content: "Review active ChatBharat account sessions." },
+      { property: "og:title", content: "Active Sessions | ChatBharat" },
+      { property: "og:description", content: "Review active ChatBharat account sessions." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: SessionsPage,
+});
 
 function fmt(ts: number) {
   return new Date(ts).toLocaleString();

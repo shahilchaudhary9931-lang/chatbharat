@@ -2,8 +2,19 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
+import { takePendingInvitePeer } from "@/lib/invites";
 
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "ChatBharat — Private Messaging" },
+      { name: "description", content: "ChatBharat brings your conversations, friends, and status updates together." },
+      { property: "og:title", content: "ChatBharat — Private Messaging" },
+      { property: "og:description", content: "ChatBharat brings your conversations, friends, and status updates together." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: Splash,
 });
 
@@ -15,7 +26,13 @@ function Splash() {
   useEffect(() => {
     if (loading) return;
     const timer = setTimeout(() => {
-      navigate({ to: session ? "/home" : "/login" });
+      if (session) {
+        const peerId = takePendingInvitePeer();
+        if (peerId) navigate({ to: "/chat/$id", params: { id: peerId } });
+        else navigate({ to: "/home" });
+      } else {
+        navigate({ to: "/login" });
+      }
     }, 1200);
     return () => clearTimeout(timer);
   }, [navigate, session, loading]);

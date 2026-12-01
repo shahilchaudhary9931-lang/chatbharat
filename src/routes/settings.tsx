@@ -1,14 +1,29 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
+import { useI18n } from "@/lib/i18n";
 
-export const Route = createFileRoute("/settings")({ component: SettingsHub });
+export const Route = createFileRoute("/settings")({
+  head: () => ({
+    meta: [
+      { title: "Settings | ChatBharat" },
+      { name: "description", content: "Manage your ChatBharat profile, privacy, security, and linked devices." },
+      { property: "og:title", content: "Settings | ChatBharat" },
+      { property: "og:description", content: "Manage your ChatBharat profile, privacy, security, and linked devices." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: SettingsHub,
+});
 
 function SettingsHub() {
+  const { lang } = useI18n();
   return (
     <div className="min-h-screen bg-background pb-10">
       <SettingsHeader title="Settings" back="/home" />
       <Section>
         <Link to="/profile"><SettingsRow icon="👤" title="Profile" subtitle="Name, photo, about" right={<Chev/>} /></Link>
+        <Link to="/profile" hash="invite"><SettingsRow icon="📨" title={lang === "hi" ? "दोस्तों को आमंत्रित करें" : "Invite Friends"} subtitle={lang === "hi" ? "अपना लिंक और QR कोड साझा करें" : "Share your personal link and QR code"} right={<Chev/>} /></Link>
         <Link to="/settings/privacy"><SettingsRow icon="🔒" title="Privacy" subtitle="Last seen, profile photo, blocked" right={<Chev/>} /></Link>
         <Link to="/settings/security"><SettingsRow icon="🛡️" title="Security" subtitle="Two-step verification, encryption" right={<Chev/>} /></Link>
         <Link to="/settings/app-lock"><SettingsRow icon="🔐" title="App lock" subtitle="Fingerprint, Face, PIN" right={<Chev/>} /></Link>

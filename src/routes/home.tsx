@@ -12,13 +12,23 @@ import { supabase } from "@/integrations/supabase/client";
 type MyStory = { id: string; src: string; kind: "image" | "video"; caption: string; createdAt: number };
 
 export const Route = createFileRoute("/home")({
+  head: () => ({
+    meta: [
+      { title: "Chats | ChatBharat" },
+      { name: "description", content: "Open your ChatBharat chats, status updates, and calls." },
+      { property: "og:title", content: "Chats | ChatBharat" },
+      { property: "og:description", content: "Open your ChatBharat chats, status updates, and calls." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: Home,
 });
 
 type Tab = "chats" | "status" | "calls";
 
 function Home() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { displayName } = useContactNames();
   const [tab, setTab] = useState<Tab>("chats");
   const [q, setQ] = useState("");
@@ -95,6 +105,9 @@ function Home() {
                 </Link>
                 <Link to="/profile" className="block px-4 py-2 text-sm hover:bg-muted press" onClick={() => setMenuOpen(false)}>
                   Profile
+                </Link>
+                <Link to="/profile" hash="invite" className="block px-4 py-2 text-sm hover:bg-muted press" onClick={() => setMenuOpen(false)}>
+                  {lang === "hi" ? "दोस्तों को आमंत्रित करें" : "Invite Friends"}
                 </Link>
                 <Link to="/settings" className="block px-4 py-2 text-sm hover:bg-muted press" onClick={() => setMenuOpen(false)}>
                   {t("settings")}

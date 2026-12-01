@@ -3,7 +3,19 @@ import { useState } from "react";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
 import { useBlocked } from "@/lib/privacy-store";
 
-export const Route = createFileRoute("/settings/blocked")({ component: BlockedPage });
+export const Route = createFileRoute("/settings/blocked")({
+  head: () => ({
+    meta: [
+      { title: "Blocked Contacts | ChatBharat" },
+      { name: "description", content: "Review and manage blocked contacts in ChatBharat." },
+      { property: "og:title", content: "Blocked Contacts | ChatBharat" },
+      { property: "og:description", content: "Review and manage blocked contacts in ChatBharat." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: BlockedPage,
+});
 
 function BlockedPage() {
   const { list, add, remove } = useBlocked();

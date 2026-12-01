@@ -3,7 +3,19 @@ import { useState } from "react";
 import { SettingsHeader, SettingsRow, Section, Toggle } from "@/components/SettingsShell";
 import { useSecurity } from "@/lib/privacy-store";
 
-export const Route = createFileRoute("/settings/security")({ component: SecurityPage });
+export const Route = createFileRoute("/settings/security")({
+  head: () => ({
+    meta: [
+      { title: "Security Settings | ChatBharat" },
+      { name: "description", content: "Manage ChatBharat account protection and session settings." },
+      { property: "og:title", content: "Security Settings | ChatBharat" },
+      { property: "og:description", content: "Manage ChatBharat account protection and session settings." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: SecurityPage,
+});
 
 function SecurityPage() {
   const [s, update] = useSecurity();

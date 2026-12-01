@@ -2,7 +2,19 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 
-export const Route = createFileRoute("/status")({ component: StatusPage });
+export const Route = createFileRoute("/status")({
+  head: () => ({
+    meta: [
+      { title: "Your Status | ChatBharat" },
+      { name: "description", content: "Post and manage your ChatBharat status updates." },
+      { property: "og:title", content: "Your Status | ChatBharat" },
+      { property: "og:description", content: "Post and manage your ChatBharat status updates." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: StatusPage,
+});
 
 type StoryItem = {
   id: string;
