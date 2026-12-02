@@ -28,7 +28,7 @@ function Splash() {
     const timer = setTimeout(() => {
       if (session) {
         const peerId = takePendingInvitePeer();
-        if (peerId) navigate({ to: "/chat/$id", params: { id: peerId } });
+        if (peerId) window.location.replace(`/chat/${peerId}`);
         else navigate({ to: "/home" });
       } else {
         navigate({ to: "/login" });

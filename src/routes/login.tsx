@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,17 +35,20 @@ function Login() {
   const [info, setInfo] = useState<string | null>(null);
   const redirected = useRef(false);
 
-  const goAfterAuthentication = () => {
+  const goAfterAuthentication = useCallback(() => {
     if (redirected.current) return;
     redirected.current = true;
     const peerId = takePendingInvitePeer();
-    if (peerId) navigate({ to: "/chat/$id", params: { id: peerId } });
-    else navigate({ to: "/home" });
-  };
+    if (peerId) {
+      window.location.replace(`/chat/${peerId}`);
+      return;
+    }
+    navigate({ to: "/home" });
+  }, [navigate]);
 
   useEffect(() => {
     if (!loading && session) goAfterAuthentication();
-  }, [loading, session, navigate]);
+  }, [loading, session, goAfterAuthentication]);
 
   const L = {
     title: mode === "login" ? (hi ? "लॉगिन करें" : "Welcome back") : hi ? "खाता बनाएँ" : "Create account",
