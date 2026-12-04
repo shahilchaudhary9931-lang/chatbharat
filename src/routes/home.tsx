@@ -6,7 +6,7 @@ import { chats, stories, calls } from "@/lib/mock-data";
 import { Avatar } from "@/components/Avatar";
 import { Ticks } from "@/components/Ticks";
 import { useAuth } from "@/lib/auth";
-import { fetchConversations, deleteConversation, type Conversation } from "@/lib/chat-db";
+import { fetchConversations, deleteConversation, type Conversation, type DbMessage } from "@/lib/chat-db";
 import { supabase } from "@/integrations/supabase/client";
 
 type MyStory = { id: string; src: string; kind: "image" | "video"; caption: string; createdAt: number };
@@ -40,6 +40,7 @@ function Home() {
   const [convos, setConvos] = useState<Conversation[]>([]);
   const [deletingPeer, setDeletingPeer] = useState<Conversation | null>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startPress = (c: Conversation) => {
     pressTimer.current = setTimeout(() => setDeletingPeer(c), 450);
   };
@@ -58,13 +59,48 @@ function Home() {
   useEffect(() => {
     if (!user) { setConvos([]); return; }
     let active = true;
-    const load = () => fetchConversations(user.id).then((c) => { if (active) setConvos(c); });
+    let loadingConversations = false;
+    let reloadAfterCurrent = false;
+    const load = async () => {
+      if (loadingConversations) {
+        reloadAfterCurrent = true;
+        return;
+      }
+      loadingConversations = true;
+      try {
+        const c = await fetchConversations(user.id);
+        if (active) setConvos(c);
+      } finally {
+        loadingConversations = false;
+        if (active && reloadAfterCurrent) {
+          reloadAfterCurrent = false;
+          scheduleLoad();
+        }
+      }
+    };
+    const scheduleLoad = () => {
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      refreshTimer.current = setTimeout(() => {
+        refreshTimer.current = null;
+        void load();
+      }, 180);
+    };
     void load();
     const channel = supabase
       .channel("home-messages")
-      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => void load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, (payload) => {
+        const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as Partial<DbMessage>;
+        const participants = [row.sender_id, row.receiver_id].filter((id): id is string => typeof id === "string");
+        if (participants.length > 0 && !participants.includes(user.id)) return;
+        scheduleLoad();
+      })
       .subscribe();
-    return () => { active = false; void supabase.removeChannel(channel); };
+    return () => {
+      active = false;
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      refreshTimer.current = null;
+      void supabase.removeChannel(channel);
+    };
   }, [user]);
 
   useEffect(() => {

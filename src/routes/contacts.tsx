@@ -39,6 +39,7 @@ function ContactsPage() {
   const [profiles, setProfiles] = useState<SearchProfile[]>([]);
   const [searching, setSearching] = useState(true);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const searchCache = useRef(new Map<string, { results: SearchProfile[]; expiresAt: number }>());
 
   const labels = {
     title: lang === "hi" ? "संपर्क" : "Contacts",
@@ -58,12 +59,27 @@ function ContactsPage() {
     }
 
     let active = true;
+    const cacheKey = `${user.id}:${query.trim()}`;
     const timer = window.setTimeout(async () => {
       setSearching(true);
       setSearchError(null);
+      const cached = searchCache.current.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        setProfiles(cached.results);
+        setSearching(false);
+        return;
+      }
       try {
         const matches = await searchProfiles({ data: { query: query.trim() } });
-        if (active) setProfiles(matches as SearchProfile[]);
+        if (active) {
+          const results = matches as SearchProfile[];
+          searchCache.current.set(cacheKey, { results, expiresAt: Date.now() + 30_000 });
+          if (searchCache.current.size > 30) {
+            const oldest = searchCache.current.keys().next().value;
+            if (oldest) searchCache.current.delete(oldest);
+          }
+          setProfiles(results);
+        }
       } catch {
         if (active) {
           setProfiles([]);

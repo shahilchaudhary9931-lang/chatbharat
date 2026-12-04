@@ -85,19 +85,20 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
     .from("profiles")
     .select("id, username, email, avatar_url")
     .in("id", peerIds);
-  const profileOf = (id: string) => profiles?.find((x) => x.id === id);
+  const profilesById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
 
-  return peerIds.map((peerId) => {
-    const m = byPeer.get(peerId)!;
-    const p = profileOf(peerId);
-    return {
+  return peerIds.flatMap((peerId) => {
+    const message = byPeer.get(peerId);
+    if (!message) return [];
+    const profile = profilesById.get(peerId);
+    return [{
       peerId,
-      peerName: p?.username || p?.email || "Unknown",
-      peerAvatar: p?.avatar_url ?? null,
-      lastMessage: clearedOnly.has(peerId) ? "" : previewOf(m),
-      lastAt: m.created_at,
+      peerName: profile?.username || profile?.email || "Unknown",
+      peerAvatar: profile?.avatar_url ?? null,
+      lastMessage: clearedOnly.has(peerId) ? "" : previewOf(message),
+      lastAt: message.created_at,
       unread: unread.get(peerId) ?? 0,
-    };
+    }];
   });
 }
 
@@ -139,12 +140,31 @@ export async function uploadAttachment(userId: string, file: File) {
   return path;
 }
 
-const urlCache = new Map<string, string>();
+const urlCache = new Map<string, { url: string; expiresAt: number }>();
+const pendingUrlRequests = new Map<string, Promise<string | null>>();
 export async function attachmentUrl(path: string) {
-  if (urlCache.has(path)) return urlCache.get(path)!;
-  const { data } = await supabase.storage.from("chat-media").createSignedUrl(path, 3600);
-  if (data?.signedUrl) urlCache.set(path, data.signedUrl);
-  return data?.signedUrl ?? null;
+  const now = Date.now();
+  const cached = urlCache.get(path);
+  if (cached && cached.expiresAt > now + 30_000) return cached.url;
+  const pending = pendingUrlRequests.get(path);
+  if (pending) return pending;
+
+  const request = supabase.storage
+    .from("chat-media")
+    .createSignedUrl(path, 3600)
+    .then(({ data }) => {
+      if (!data?.signedUrl) return null;
+      urlCache.set(path, { url: data.signedUrl, expiresAt: Date.now() + 55 * 60 * 1000 });
+      if (urlCache.size > 500) {
+        for (const [cachedPath, entry] of urlCache) {
+          if (entry.expiresAt <= Date.now() || urlCache.size > 400) urlCache.delete(cachedPath);
+        }
+      }
+      return data.signedUrl;
+    })
+    .finally(() => pendingUrlRequests.delete(path));
+  pendingUrlRequests.set(path, request);
+  return request;
 }
 
 export async function markThreadRead(userId: string, peerId: string) {
