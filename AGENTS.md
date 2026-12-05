@@ -4,3 +4,4 @@
 - Keep invite targets as validated same-origin route IDs until authentication completes, so public invitations continue through the existing sign-in flow without adding backend endpoints.
 - Compress supported chat photos in the browser before storage upload, but keep the original when encoding is unsupported or produces a larger file; do not alter non-image attachments.
 - Coalesce home conversation refreshes from participant message events and expire cached signed-media links early, reducing burst requests without changing message visibility.
+- Keep RLS helper functions with SECURITY DEFINER in the non-API `private` schema so policies can call them without exposing them as public RPC endpoints.

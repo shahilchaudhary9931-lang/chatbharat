@@ -43,6 +43,13 @@
       "when": 1794200130282,
       "tag": "0005_fix_chat_reply_attachment_policy_scoping",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796438739739,
+      "tag": "0006_restrict_is_blocked_between",
+      "breakpoints": true
     }
   ]
 }
