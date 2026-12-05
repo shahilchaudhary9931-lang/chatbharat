@@ -16,6 +16,7 @@ import { ThemeProvider } from "@/lib/theme";
 import { AppLockGate } from "@/components/AppLockGate";
 import { AuthProvider } from "@/lib/auth";
 import { MessageNotifier } from "@/components/MessageNotifier";
+import { InstallAppPrompt } from "@/components/InstallAppPrompt";
 
 function NotFoundComponent() {
   return (

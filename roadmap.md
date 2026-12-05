@@ -8,3 +8,5 @@
 - [x] Validate preview diagnostics and inspect the completed roadmap.
 - [x] Add instant optimistic sending with clear pending/confirmed/failed states, invite links and profile QR sharing, and client-side photo compression without changing existing data or security rules.
 - [x] Verify invite-to-chat flow, optimistic send behavior, photo compression fallback, and build diagnostics.
+- [ ] Add a dismissible install banner, browser fallback guide, home-screen icons, and standalone app manifest without changing the messaging worker.
+- [ ] Verify native-install handling, installed-state detection, dismissal persistence, and fallback instructions in the preview.

@@ -24,6 +24,13 @@ function SettingsHub() {
       <Section>
         <Link to="/profile"><SettingsRow icon="👤" title="Profile" subtitle="Name, photo, about" right={<Chev/>} /></Link>
         <Link to="/profile" hash="invite"><SettingsRow icon="📨" title={lang === "hi" ? "दोस्तों को आमंत्रित करें" : "Invite Friends"} subtitle={lang === "hi" ? "अपना लिंक और QR कोड साझा करें" : "Share your personal link and QR code"} right={<Chev/>} /></Link>
+        <SettingsRow
+          icon="📲"
+          title={lang === "hi" ? "ऐप इंस्टॉल करें" : "Install app"}
+          subtitle={lang === "hi" ? "होम स्क्रीन पर ChatBharat जोड़ें" : "Add ChatBharat to your home screen"}
+          right={<Chev/>}
+          onClick={() => window.dispatchEvent(new Event("chatbharat:install"))}
+        />
         <Link to="/settings/privacy"><SettingsRow icon="🔒" title="Privacy" subtitle="Last seen, profile photo, blocked" right={<Chev/>} /></Link>
         <Link to="/settings/security"><SettingsRow icon="🛡️" title="Security" subtitle="Two-step verification, encryption" right={<Chev/>} /></Link>
         <Link to="/settings/app-lock"><SettingsRow icon="🔐" title="App lock" subtitle="Fingerprint, Face, PIN" right={<Chev/>} /></Link>
