@@ -127,6 +127,13 @@ function Home() {
         <div className="flex items-center justify-between mb-2">
           <h1 className="text-xl font-bold">{t("appName")}</h1>
           <div className="flex items-center gap-1 relative">
+            <button
+              className="p-2 rounded-full hover:bg-white/10 press"
+              onClick={() => navigate({ to: tab === "status" ? "/status" : "/contacts" })}
+              aria-label="new"
+            >
+              {tab === "status" ? <CameraIcon /> : <NewChatIcon />}
+            </button>
             <button className="p-2 rounded-full hover:bg-white/10 press" onClick={() => setSearchOpen((v) => !v)} aria-label="search">
               <SearchIcon />
             </button>
@@ -387,18 +394,6 @@ function Home() {
         </ul>
       )}
 
-      {/* FAB */}
-      <button
-        onClick={() => navigate({ to: tab === "status" ? "/status" : tab === "calls" ? "/contacts" : "/contacts" })}
-        className="fixed bottom-6 right-[calc(50%-13rem+1.5rem)] sm:right-[calc(50%-13rem+1.5rem)] w-14 h-14 rounded-2xl flex items-center justify-center text-white fab"
-
-        style={{ background: "var(--color-primary)" }}
-        aria-label="new"
-      >
-        {tab === "chats" && <NewChatIcon />}
-        {tab === "status" && <CameraIcon />}
-        {tab === "calls" && <NewChatIcon />}
-      </button>
 
       {deletingPeer && (
         <div
