@@ -2,7 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useContactNames } from "@/lib/contact-names";
-import { chats, stories, calls } from "@/lib/mock-data";
+import { stories, calls } from "@/lib/mock-data";
+const chats: typeof import("@/lib/mock-data").chats = [];
 import { Avatar } from "@/components/Avatar";
 import { Ticks } from "@/components/Ticks";
 import { useAuth } from "@/lib/auth";
@@ -252,7 +253,7 @@ function Home() {
               <Link to="/login" className="text-primary font-semibold">Sign in with email</Link> to chat for real.
             </li>
           )}
-          {filtered.length === 0 && (
+          {q.trim() !== "" && convos.length === 0 && (
             <li className="text-center text-sm text-muted-foreground py-12">No chats found.</li>
           )}
           {filtered.map((c) => (
