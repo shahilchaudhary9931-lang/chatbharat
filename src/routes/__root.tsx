@@ -65,6 +65,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "ChatWave — Simple, secure messaging" },
       { name: "description", content: "ChatWave: a clean, modern bilingual (English / हिंदी) chat experience." },
       { name: "theme-color", content: "#075E54" },
+      { name: "application-name", content: "ChatBharat" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
+      { name: "apple-mobile-web-app-title", content: "ChatBharat" },
       { property: "og:title", content: "ChatWave — Simple, secure messaging" },
       { name: "twitter:title", content: "ChatWave — Simple, secure messaging" },
       { property: "og:description", content: "ChatWave: a clean, modern bilingual (English / हिंदी) chat experience." },
@@ -72,7 +77,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:card", content: "summary" },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "stylesheet", href: appCss }],
+    links: [
+      { rel: "stylesheet", href: appCss },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" },
+      { rel: "icon", href: "/favicon.ico", sizes: "any" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
+    ],
   }),
   shellComponent: RootShell,
   component: RootComponent,
@@ -106,6 +117,7 @@ function RootComponent() {
             </div>
             <AppLockGate />
             <MessageNotifier />
+            <InstallAppPrompt />
           </div>
           </AuthProvider>
         </I18nProvider>

@@ -113,26 +113,26 @@ export function InstallAppPrompt() {
         aria-label={lang === "hi" ? "ChatBharat इंस्टॉल करें" : "Install ChatBharat"}
         className="fixed bottom-20 left-1/2 z-40 w-[calc(100%-2rem)] max-w-[26rem] -translate-x-1/2 rounded-2xl border border-border bg-card p-3 text-card-foreground shadow-xl anim-slide-up"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <img
             src="/icons/icon-192.png"
             alt=""
-            width="48"
-            height="48"
-            className="h-12 w-12 shrink-0 rounded-xl"
+            width="44"
+            height="44"
+            className="h-11 w-11 shrink-0 rounded-xl"
           />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">
               {lang === "hi" ? "ChatBharat इंस्टॉल करें" : "Install ChatBharat"}
             </p>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
               {lang === "hi" ? "होम स्क्रीन से तुरंत खोलें" : "Quick access from your home screen"}
             </p>
           </div>
           <button
             type="button"
             onClick={() => void install()}
-            className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground press"
+            className="flex shrink-0 items-center gap-1 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground press"
           >
             <Download size={16} />
             {lang === "hi" ? "इंस्टॉल" : "Install"}
@@ -141,7 +141,7 @@ export function InstallAppPrompt() {
             type="button"
             onClick={dismiss}
             aria-label={lang === "hi" ? "इंस्टॉल बैनर बंद करें" : "Dismiss install banner"}
-            className="shrink-0 rounded-full p-1.5 text-muted-foreground hover:bg-muted press"
+            className="shrink-0 rounded-full p-1 text-muted-foreground hover:bg-muted press"
           >
             <X size={18} />
           </button>
