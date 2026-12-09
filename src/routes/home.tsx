@@ -244,9 +244,25 @@ function Home() {
               </li>
             ))}
           {user && convos.length === 0 && (
-            <li className="px-4 py-4 text-center text-sm text-muted-foreground">
-              No real chats yet —{" "}
-              <Link to="/contacts" className="text-primary font-semibold">find someone by username</Link>.
+          <li className="flex flex-col items-center gap-4 px-4 py-12 text-center text-sm text-muted-foreground">
+  <style>{`
+    @keyframes cbFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+    @keyframes cbRing { 0% { box-shadow: 0 8px 20px rgba(37,99,235,.35), 0 0 0 0 rgba(37,99,235,.40); } 70% { box-shadow: 0 8px 20px rgba(37,99,235,.35), 0 0 0 18px rgba(37,99,235,0); } 100% { box-shadow: 0 8px 20px rgba(37,99,235,.35), 0 0 0 0 rgba(37,99,235,0); } }
+    .cb-new-chat { animation: cbFloat 3s ease-in-out infinite, cbRing 2.4s ease-out infinite; transition: transform 150ms ease; }
+    .cb-new-chat:active { transform: scale(0.92); animation-play-state: paused; }
+    @media (prefers-reduced-motion: reduce) { .cb-new-chat { animation: none; } }
+  `}</style>
+  <Link
+    to="/contacts"
+    aria-label="Start new chat"
+    className="cb-new-chat flex h-16 w-16 items-center justify-center rounded-full text-white"
+    style={{ background: "#2563eb" }}
+  >
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  </Link>
+  <span>No chats yet. Tap + to start</span>
             </li>
           )}
           {!user && (
