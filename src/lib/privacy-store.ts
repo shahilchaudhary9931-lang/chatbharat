@@ -124,6 +124,10 @@ function save<T>(k: string, v: T) {
   localStorage.setItem(k, JSON.stringify(v));
 }
 
+export function readPrivacy(): PrivacySettings {
+  return load(PK, defaultPrivacy);
+}
+
 export function usePrivacy() {
   const [v, setV] = useState<PrivacySettings>(defaultPrivacy);
   useEffect(() => setV(load(PK, defaultPrivacy)), []);

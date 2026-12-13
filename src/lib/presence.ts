@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { readPrivacy } from "@/lib/privacy-store";
 
 // Global online presence: every signed-in tab joins one channel keyed by user id.
 let channel: RealtimeChannel | null = null;
@@ -15,12 +16,14 @@ export function startPresence(userId: string) {
     online = new Set(Object.keys(ch.presenceState()));
     emit();
   }).subscribe((status) => {
-    if (status === "SUBSCRIBED") void ch.track({ at: Date.now() });
+    if (status === "SUBSCRIBED" && readPrivacy().lastSeen !== "nobody") void ch.track({ at: Date.now() });
   });
   channel = ch;
 
-  const touch = () =>
+  const touch = () => {
+    if (readPrivacy().lastSeen === "nobody") return;
     void supabase.from("profiles").update({ last_seen: new Date().toISOString() }).eq("id", userId);
+  };
   touch();
   const iv = setInterval(touch, 60_000);
   const onVis = () => touch();

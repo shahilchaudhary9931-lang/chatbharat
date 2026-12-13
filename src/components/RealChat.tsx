@@ -29,6 +29,7 @@ import { getChatProfile } from "@/lib/profile-lookup.functions";
 import { useContactNames } from "@/lib/contact-names";
 import { notifyNewMessage } from "@/lib/push.functions";
 import { useIsOnline } from "@/lib/presence";
+import { readPrivacy } from "@/lib/privacy-store";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { Button } from "@/components/ui/button";
 import { compressChatImage } from "@/lib/image-compression";
@@ -237,6 +238,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       .channel(`typing-${room}`)
       .on("broadcast", { event: "typing" }, ({ payload }) => {
         if (payload?.from !== peerId) return;
+        if (!readPrivacy().typingIndicator) return;
         setPeerTyping(true);
         if (typingTimeout.current) clearTimeout(typingTimeout.current);
         typingTimeout.current = setTimeout(() => setPeerTyping(false), 3000);
@@ -265,7 +267,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const onDraftChange = (v: string) => {
     setDraft(v);
     const now = Date.now();
-    if (user && v && now - lastTypingSent.current > 1500) {
+    if (user && v && readPrivacy().typingIndicator && now - lastTypingSent.current > 1500) {
       lastTypingSent.current = now;
       void typingChannel.current?.send({ type: "broadcast", event: "typing", payload: { from: user.id } });
     }
@@ -494,7 +496,8 @@ export function RealChat({ peerId }: { peerId: string }) {
     flash(L.reported);
   };
 
-  const status = peerTyping ? L.typing : online ? L.online : lastSeenText(peerLastSeen, hi);
+  const hideSeen = readPrivacy().lastSeen === "nobody";
+  const status = peerTyping ? L.typing : hideSeen ? "" : online ? L.online : lastSeenText(peerLastSeen, hi);
 
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden" style={{ background: "var(--color-chat-bg)" }}>
@@ -610,7 +613,7 @@ export function RealChat({ peerId }: { peerId: string }) {
                 <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
                   {isPinned(m.id) && !m.deleted_for_everyone && <span aria-label="pinned">📌</span>}
                   {timeOf(m.created_at)}
-                {fromMe && !m.deleted_for_everyone && <Ticks status={m.deliveryState === "sending" ? "sent" : m.read_at ? "seen" : "delivered"} />}
+                {fromMe && !m.deleted_for_everyone && <Ticks status={m.deliveryState === "sending" ? "sent" : m.read_at && readPrivacy().readReceipts ? "seen" : "delivered"} />}
                 {m.deliveryState === "failed" && (
                   <span className="ml-1 inline-flex items-center gap-1 align-bottom">
                     <span className="text-[10px] text-destructive">{L.failed}</span>
@@ -787,7 +790,7 @@ export function RealChat({ peerId }: { peerId: string }) {
           <div className="w-full max-w-sm m-3 rounded-2xl bg-card border border-border shadow-xl p-5 anim-slide-up flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
             <Avatar name={shownName} hue={200} size={96} src={peerAvatar} online={online} />
             <div className="mt-3 font-semibold text-lg">{shownName}</div>
-            <div className="text-xs text-muted-foreground">{online ? L.online : lastSeenText(peerLastSeen, hi)}</div>
+            <div className="text-xs text-muted-foreground">{hideSeen ? "" : online ? L.online : lastSeenText(peerLastSeen, hi)}</div>
             <div className="w-full mt-4">
               <div className="text-xs text-muted-foreground uppercase tracking-wide font-semibold">{L.about}</div>
               <div className="text-sm mt-1">{peerAbout || "Hey there! I am using KOTHRIX."}</div>
