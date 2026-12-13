@@ -10,8 +10,8 @@ import { Ticks } from "@/components/Ticks";
 import { useAuth } from "@/lib/auth";
 import { fetchConversations, deleteConversation, type Conversation, type DbMessage } from "@/lib/chat-db";
 import { supabase } from "@/integrations/supabase/client";
+import { loadStatusMeta, getStatusUrl, type StatusMeta } from "@/lib/status-store";
 
-type MyStory = { id: string; src: string; kind: "image" | "video"; caption: string; createdAt: number };
 
 export const Route = createFileRoute("/home")({
   head: () => ({
@@ -36,7 +36,8 @@ function Home() {
   const [q, setQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [myStories, setMyStories] = useState<MyStory[]>([]);
+  const [myStories, setMyStories] = useState<StatusMeta[]>([]);
+  const [latestUrl, setLatestUrl] = useState<string | null>(null);
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const [convos, setConvos] = useState<Conversation[]>([]);
@@ -106,10 +107,24 @@ function Home() {
   }, [user]);
 
   useEffect(() => {
-    try { setMyStories(JSON.parse(localStorage.getItem("cw_my_stories") || "[]")); } catch { /* ignore */ }
+    setMyStories(loadStatusMeta());
   }, [tab]);
 
   const latestMine = myStories[0];
+  const latestId = latestMine?.id;
+  useEffect(() => {
+    let url: string | null = null;
+    let active = true;
+    setLatestUrl(null);
+    if (latestId) {
+      void getStatusUrl(latestId).then((u) => {
+        if (!active) { if (u) URL.revokeObjectURL(u); return; }
+        url = u;
+        setLatestUrl(u);
+      });
+    }
+    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+  }, [latestId]);
 
   const filtered = useMemo(() => {
     if (!q.trim()) return chats;
@@ -325,10 +340,12 @@ function Home() {
                   style={{ background: "conic-gradient(var(--color-primary), var(--color-accent), var(--color-primary))" }}
                 >
                   <div className="rounded-full p-[2px] bg-background">
-                    {latestMine.kind === "image" ? (
-                      <img src={latestMine.src} alt="" className="w-[48px] h-[48px] rounded-full object-cover" />
+                    {!latestUrl ? (
+                      <div className="w-[48px] h-[48px] rounded-full bg-muted" />
+                    ) : latestMine.kind === "image" ? (
+                      <img src={latestUrl} alt="" className="w-[48px] h-[48px] rounded-full object-cover" />
                     ) : (
-                      <video src={latestMine.src} muted playsInline className="w-[48px] h-[48px] rounded-full object-cover" />
+                      <video src={latestUrl} muted playsInline className="w-[48px] h-[48px] rounded-full object-cover" />
                     )}
                   </div>
                 </div>
