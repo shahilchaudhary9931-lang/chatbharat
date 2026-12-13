@@ -5,10 +5,10 @@ import { useDevices } from "@/lib/privacy-store";
 export const Route = createFileRoute("/settings/devices")({
   head: () => ({
     meta: [
-      { title: "Linked Devices | ChatBharat" },
-      { name: "description", content: "Review devices connected to your ChatBharat account." },
-      { property: "og:title", content: "Linked Devices | ChatBharat" },
-      { property: "og:description", content: "Review devices connected to your ChatBharat account." },
+      { title: "Linked Devices | KOTHRIX" },
+      { name: "description", content: "Review devices connected to your KOTHRIX account." },
+      { property: "og:title", content: "Linked Devices | KOTHRIX" },
+      { property: "og:description", content: "Review devices connected to your KOTHRIX account." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -30,7 +30,7 @@ function DevicesPage() {
     <div className="min-h-screen bg-background pb-12">
       <SettingsHeader title="Linked devices" back="/settings" />
       <div className="px-5 py-4 text-xs text-muted-foreground">
-        Use ChatWave on up to 4 linked devices. Messages stay end-to-end encrypted across all of them.
+        Use KOTHRIX on up to 4 linked devices. Messages stay end-to-end encrypted across all of them.
       </div>
       <Section>
         {list.map((d) => (

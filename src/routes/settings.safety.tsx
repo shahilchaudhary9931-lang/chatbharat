@@ -4,10 +4,10 @@ import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell
 export const Route = createFileRoute("/settings/safety")({
   head: () => ({
     meta: [
-      { title: "Safety Center | ChatBharat" },
-      { name: "description", content: "Explore safety and reporting resources for ChatBharat." },
-      { property: "og:title", content: "Safety Center | ChatBharat" },
-      { property: "og:description", content: "Explore safety and reporting resources for ChatBharat." },
+      { title: "Safety Center | KOTHRIX" },
+      { name: "description", content: "Explore safety and reporting resources for KOTHRIX." },
+      { property: "og:title", content: "Safety Center | KOTHRIX" },
+      { property: "og:description", content: "Explore safety and reporting resources for KOTHRIX." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -29,7 +29,7 @@ function SafetyPage() {
       <div className="px-6 py-6 text-center bg-card border-b border-border">
         <div className="w-14 h-14 rounded-full mx-auto flex items-center justify-center text-2xl"
           style={{ background: "color-mix(in oklab, var(--color-primary) 15%, transparent)" }}>🛟</div>
-        <h2 className="mt-3 font-semibold text-lg">Stay safe on ChatWave</h2>
+        <h2 className="mt-3 font-semibold text-lg">Stay safe on KOTHRIX</h2>
         <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
           Tools to identify, avoid and report unwanted contact and harmful content.
         </p>
@@ -48,7 +48,7 @@ function SafetyPage() {
       </Section>
 
       <div className="px-6 py-6 text-center text-[11px] text-muted-foreground">
-        ChatWave never asks for your PIN, OTP or backup key.
+        KOTHRIX never asks for your PIN, OTP or backup key.
       </div>
     </div>
   );

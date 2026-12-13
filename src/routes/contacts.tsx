@@ -10,10 +10,10 @@ import { useContactNames } from "@/lib/contact-names";
 export const Route = createFileRoute("/contacts")({
   head: () => ({
     meta: [
-      { title: "Find Contacts | ChatWave" },
-      { name: "description", content: "Find registered ChatWave users by username and start a private chat." },
-      { property: "og:title", content: "Find Contacts | ChatWave" },
-      { property: "og:description", content: "Find registered ChatWave users by username and start a private chat." },
+      { title: "Find Contacts | KOTHRIX" },
+      { name: "description", content: "Find registered KOTHRIX users by username and start a private chat." },
+      { property: "og:title", content: "Find Contacts | KOTHRIX" },
+      { property: "og:description", content: "Find registered KOTHRIX users by username and start a private chat." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

@@ -16,10 +16,10 @@ type MyStory = { id: string; src: string; kind: "image" | "video"; caption: stri
 export const Route = createFileRoute("/home")({
   head: () => ({
     meta: [
-      { title: "Chats | ChatBharat" },
-      { name: "description", content: "Open your ChatBharat chats, status updates, and calls." },
-      { property: "og:title", content: "Chats | ChatBharat" },
-      { property: "og:description", content: "Open your ChatBharat chats, status updates, and calls." },
+      { title: "Chats | KOTHRIX" },
+      { name: "description", content: "Open your KOTHRIX chats, status updates, and calls." },
+      { property: "og:title", content: "Chats | KOTHRIX" },
+      { property: "og:description", content: "Open your KOTHRIX chats, status updates, and calls." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -120,7 +120,7 @@ function Home() {
   }, [q]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-background pb-20">
+    <div className="min-h-screen flex flex-col bg-background pb-24">
       {/* Header */}
       <header
         className="px-4 pt-3 pb-2 sticky top-0 z-20"
@@ -130,16 +130,16 @@ function Home() {
           <h1 className="text-xl font-bold">{t("appName")}</h1>
           <div className="flex items-center gap-1 relative">
             <button
-              className="p-2 rounded-full hover:bg-white/10 press"
+              className="p-2 rounded-full hover:bg-foreground/10 press"
               onClick={() => navigate({ to: tab === "status" ? "/status" : "/contacts" })}
               aria-label="new"
             >
               {tab === "status" ? <CameraIcon /> : <NewChatIcon />}
             </button>
-            <button className="p-2 rounded-full hover:bg-white/10 press" onClick={() => setSearchOpen((v) => !v)} aria-label="search">
+            <button className="p-2 rounded-full hover:bg-foreground/10 press" onClick={() => setSearchOpen((v) => !v)} aria-label="search">
               <SearchIcon />
             </button>
-            <button className="p-2 rounded-full hover:bg-white/10 press" onClick={() => setMenuOpen((v) => !v)} aria-label="menu">
+            <button className="p-2 rounded-full hover:bg-foreground/10 press" onClick={() => setMenuOpen((v) => !v)} aria-label="menu">
               <DotsIcon />
             </button>
 
@@ -170,29 +170,29 @@ function Home() {
         </div>
 
         {searchOpen && (
-          <div className="bg-white/15 rounded-full flex items-center px-3 py-1.5 mb-2 anim-fade">
+          <div className="bg-foreground/10 rounded-full flex items-center px-3 py-1.5 mb-2 anim-fade">
             <SearchIcon size={16} />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={t("searchPlaceholder")}
-              className="bg-transparent outline-none px-2 py-1 text-sm flex-1 placeholder:text-white/70"
+              className="bg-transparent outline-none px-2 py-1 text-sm flex-1 placeholder:text-current placeholder:opacity-60"
               style={{ color: "var(--color-header-foreground)" }}
             />
           </div>
         )}
 
         {/* Tabs */}
-        <nav className="flex">
+        <nav className="grid grid-cols-3 gap-2 pb-1">
           {(["chats", "status", "calls"] as Tab[]).map((tabKey) => (
             <button
               key={tabKey}
               onClick={() => setTab(tabKey)}
-              className="flex-1 py-2.5 text-sm font-semibold uppercase tracking-wide relative press"
-              style={{ opacity: tab === tabKey ? 1 : 0.7, transition: "opacity 200ms ease" }}
+              className={`rounded-full py-2 text-sm font-semibold press transition-colors ${
+                tab === tabKey ? "bg-primary text-primary-foreground shadow-sm" : "bg-foreground/5 hover:bg-foreground/10"
+              }`}
             >
               {t(tabKey)}
-              {tab === tabKey && <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-white rounded-full anim-fade" />}
             </button>
           ))}
         </nav>
@@ -232,7 +232,7 @@ function Home() {
                       <div className="text-sm truncate text-muted-foreground">{c.lastMessage}</div>
                       {c.unread > 0 && (
                         <span
-                          className="min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold text-white flex items-center justify-center anim-pop"
+                          className="min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold text-primary-foreground flex items-center justify-center anim-pop"
                           style={{ background: "var(--color-unread)" }}
                         >
                           {c.unread}
@@ -247,7 +247,7 @@ function Home() {
           <li className="flex flex-col items-center gap-4 px-4 py-12 text-center text-sm text-muted-foreground">
   <style>{`
     @keyframes cbFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-    @keyframes cbRing { 0% { box-shadow: 0 8px 20px rgba(37,99,235,.35), 0 0 0 0 rgba(37,99,235,.40); } 70% { box-shadow: 0 8px 20px rgba(37,99,235,.35), 0 0 0 18px rgba(37,99,235,0); } 100% { box-shadow: 0 8px 20px rgba(37,99,235,.35), 0 0 0 0 rgba(37,99,235,0); } }
+    @keyframes cbRing { 0% { box-shadow: 0 8px 20px color-mix(in oklab, var(--color-primary) 35%, transparent), 0 0 0 0 color-mix(in oklab, var(--color-primary) 40%, transparent); } 70% { box-shadow: 0 8px 20px color-mix(in oklab, var(--color-primary) 35%, transparent), 0 0 0 18px transparent; } 100% { box-shadow: 0 8px 20px color-mix(in oklab, var(--color-primary) 35%, transparent), 0 0 0 0 transparent; } }
     .cb-new-chat { animation: cbFloat 3s ease-in-out infinite, cbRing 2.4s ease-out infinite; transition: transform 150ms ease; }
     .cb-new-chat:active { transform: scale(0.92); animation-play-state: paused; }
     @media (prefers-reduced-motion: reduce) { .cb-new-chat { animation: none; } }
@@ -255,8 +255,8 @@ function Home() {
   <Link
     to="/contacts"
     aria-label="Start new chat"
-    className="cb-new-chat flex h-16 w-16 items-center justify-center rounded-full text-white"
-    style={{ background: "#2563eb" }}
+    className="cb-new-chat flex h-16 w-16 items-center justify-center rounded-full text-primary-foreground"
+    style={{ background: "var(--color-primary)" }}
   >
     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
       <path d="M12 5v14M5 12h14" />
@@ -298,7 +298,7 @@ function Home() {
                       {c.pinned && <PinIcon />}
                       {c.unread > 0 && (
                         <span
-                          className="text-xs font-semibold text-white rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center"
+                          className="text-xs font-semibold text-primary-foreground rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center"
                           style={{ background: "var(--color-unread)" }}
                         >
                           {c.unread}
@@ -412,6 +412,31 @@ function Home() {
         </ul>
       )}
 
+
+
+      {/* Bottom navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-border bg-background/95 backdrop-blur py-1.5">
+        {[
+          { label: lang === "hi" ? "चैट" : "Chats", icon: "chat", onClick: () => setTab("chats"), active: tab === "chats" },
+          { label: lang === "hi" ? "स्टेटस" : "Status", icon: "camera", onClick: () => navigate({ to: "/status" }), active: false },
+          { label: lang === "hi" ? "संपर्क" : "Contacts", icon: "users", onClick: () => navigate({ to: "/contacts" }), active: false },
+          { label: "Profile", icon: "user", onClick: () => navigate({ to: "/profile" }), active: false },
+        ].map((it) => (
+          <button
+            key={it.label}
+            onClick={it.onClick}
+            className={`flex flex-col items-center gap-0.5 py-1 press ${it.active ? "text-primary font-semibold" : "text-muted-foreground"}`}
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {it.icon === "chat" && <path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12Z" />}
+              {it.icon === "camera" && <><path d="M23 19V8a2 2 0 0 0-2-2h-3.2l-1.4-2H7.6L6.2 6H3a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2Z" /><circle cx="12" cy="13" r="4" /></>}
+              {it.icon === "users" && <><circle cx="9" cy="8" r="3.5" /><path d="M2 20a7 7 0 0 1 14 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 20a7 7 0 0 0-3-5.7" /></>}
+              {it.icon === "user" && <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>}
+            </svg>
+            <span className="text-[11px]">{it.label}</span>
+          </button>
+        ))}
+      </nav>
 
       {deletingPeer && (
         <div

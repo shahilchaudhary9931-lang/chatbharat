@@ -4,7 +4,7 @@ export type Lang = "en" | "hi";
 
 const dict = {
   en: {
-    appName: "ChatWave",
+    appName: "KOTHRIX",
     tagline: "Simple. Secure. Reliable messaging.",
     from: "from",
     continue: "Continue",
@@ -30,7 +30,7 @@ const dict = {
     logout: "Log out",
     yourName: "Your name",
     about: "About",
-    aboutDefault: "Hey there! I am using ChatWave.",
+    aboutDefault: "Hey there! I am using KOTHRIX.",
     typeMessage: "Type a message",
     send: "Send",
     today: "Today",
@@ -83,7 +83,7 @@ const dict = {
     batteryLow: "Battery about to die",
   },
   hi: {
-    appName: "चैटवेव",
+    appName: "KOTHRIX",
     tagline: "सरल. सुरक्षित. भरोसेमंद मैसेजिंग.",
     from: "द्वारा",
     continue: "जारी रखें",
@@ -109,7 +109,7 @@ const dict = {
     logout: "लॉग आउट",
     yourName: "आपका नाम",
     about: "के बारे में",
-    aboutDefault: "नमस्ते! मैं चैटवेव उपयोग कर रहा हूँ.",
+    aboutDefault: "नमस्ते! मैं KOTHRIX उपयोग कर रहा हूँ.",
     typeMessage: "संदेश लिखें",
     send: "भेजें",
     today: "आज",

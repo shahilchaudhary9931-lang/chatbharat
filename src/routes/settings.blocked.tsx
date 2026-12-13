@@ -6,10 +6,10 @@ import { useBlocked } from "@/lib/privacy-store";
 export const Route = createFileRoute("/settings/blocked")({
   head: () => ({
     meta: [
-      { title: "Blocked Contacts | ChatBharat" },
-      { name: "description", content: "Review and manage blocked contacts in ChatBharat." },
-      { property: "og:title", content: "Blocked Contacts | ChatBharat" },
-      { property: "og:description", content: "Review and manage blocked contacts in ChatBharat." },
+      { title: "Blocked Contacts | KOTHRIX" },
+      { name: "description", content: "Review and manage blocked contacts in KOTHRIX." },
+      { property: "og:title", content: "Blocked Contacts | KOTHRIX" },
+      { property: "og:description", content: "Review and manage blocked contacts in KOTHRIX." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

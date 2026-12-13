@@ -5,10 +5,10 @@ import { useI18n } from "@/lib/i18n";
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Settings | ChatBharat" },
-      { name: "description", content: "Manage your ChatBharat profile, privacy, security, and linked devices." },
-      { property: "og:title", content: "Settings | ChatBharat" },
-      { property: "og:description", content: "Manage your ChatBharat profile, privacy, security, and linked devices." },
+      { title: "Settings | KOTHRIX" },
+      { name: "description", content: "Manage your KOTHRIX profile, privacy, security, and linked devices." },
+      { property: "og:title", content: "Settings | KOTHRIX" },
+      { property: "og:description", content: "Manage your KOTHRIX profile, privacy, security, and linked devices." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -27,7 +27,7 @@ function SettingsHub() {
         <SettingsRow
           icon="📲"
           title={lang === "hi" ? "ऐप इंस्टॉल करें" : "Install app"}
-          subtitle={lang === "hi" ? "होम स्क्रीन पर ChatBharat जोड़ें" : "Add ChatBharat to your home screen"}
+          subtitle={lang === "hi" ? "होम स्क्रीन पर KOTHRIX जोड़ें" : "Add KOTHRIX to your home screen"}
           right={<Chev/>}
           onClick={() => window.dispatchEvent(new Event("chatbharat:install"))}
         />

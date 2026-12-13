@@ -9,10 +9,10 @@ import { takePendingInvitePeer } from "@/lib/invites";
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "Login | ChatWave" },
-      { name: "description", content: "Log in or sign up to ChatWave with your email and password." },
-      { property: "og:title", content: "Login | ChatWave" },
-      { property: "og:description", content: "Log in or sign up to ChatWave with your email and password." },
+      { title: "Login | KOTHRIX" },
+      { name: "description", content: "Log in or sign up to KOTHRIX with your email and password." },
+      { property: "og:title", content: "Login | KOTHRIX" },
+      { property: "og:description", content: "Log in or sign up to KOTHRIX with your email and password." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

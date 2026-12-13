@@ -6,10 +6,10 @@ import { useSecurity } from "@/lib/privacy-store";
 export const Route = createFileRoute("/settings/security")({
   head: () => ({
     meta: [
-      { title: "Security Settings | ChatBharat" },
-      { name: "description", content: "Manage ChatBharat account protection and session settings." },
-      { property: "og:title", content: "Security Settings | ChatBharat" },
-      { property: "og:description", content: "Manage ChatBharat account protection and session settings." },
+      { title: "Security Settings | KOTHRIX" },
+      { name: "description", content: "Manage KOTHRIX account protection and session settings." },
+      { property: "og:title", content: "Security Settings | KOTHRIX" },
+      { property: "og:description", content: "Manage KOTHRIX account protection and session settings." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -39,7 +39,7 @@ function SecurityPage() {
              style={{ background: "color-mix(in oklab, var(--color-primary) 15%, transparent)" }}>🛡️</div>
         <h2 className="mt-3 font-semibold text-lg">Your chats are protected</h2>
         <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-          End-to-end encryption keeps your personal messages and calls between you and the people you choose. Not even ChatWave can read them.
+          End-to-end encryption keeps your personal messages and calls between you and the people you choose. Not even KOTHRIX can read them.
         </p>
       </div>
 

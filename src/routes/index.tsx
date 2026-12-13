@@ -7,10 +7,10 @@ import { takePendingInvitePeer } from "@/lib/invites";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "ChatBharat — Private Messaging" },
-      { name: "description", content: "ChatBharat brings your conversations, friends, and status updates together." },
-      { property: "og:title", content: "ChatBharat — Private Messaging" },
-      { property: "og:description", content: "ChatBharat brings your conversations, friends, and status updates together." },
+      { title: "KOTHRIX — Private Messaging" },
+      { name: "description", content: "KOTHRIX brings your conversations, friends, and status updates together." },
+      { property: "og:title", content: "KOTHRIX — Private Messaging" },
+      { property: "og:description", content: "KOTHRIX brings your conversations, friends, and status updates together." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -72,7 +72,7 @@ function Splash() {
 
       <div className="flex flex-col items-center gap-3">
         <p className="text-xs opacity-70" style={{ color: "var(--color-header-foreground)" }}>
-          {t("from")} <span className="font-semibold">ChatWave Labs</span>
+          {t("from")} <span className="font-semibold">KOTHRIX Labs</span>
         </p>
         <div className="flex gap-2 text-xs">
           <button

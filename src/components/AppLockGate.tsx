@@ -38,7 +38,7 @@ export function AppLockGate() {
     <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-background anim-page px-6">
       <div className="w-20 h-20 rounded-full flex items-center justify-center text-4xl mb-4"
         style={{ background: "color-mix(in oklab, var(--color-primary) 15%, transparent)" }}>{icon}</div>
-      <h1 className="text-xl font-semibold">ChatWave is locked</h1>
+      <h1 className="text-xl font-semibold">KOTHRIX is locked</h1>
       <p className="text-sm text-muted-foreground mt-1">{label}</p>
 
       {s.appLock === "pin" ? (

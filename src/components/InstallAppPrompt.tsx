@@ -110,7 +110,7 @@ export function InstallAppPrompt() {
   return (
     <>
       <aside
-        aria-label={lang === "hi" ? "ChatBharat इंस्टॉल करें" : "Install ChatBharat"}
+        aria-label={lang === "hi" ? "KOTHRIX इंस्टॉल करें" : "Install KOTHRIX"}
         className="fixed bottom-20 left-1/2 z-40 w-[calc(100%-2rem)] max-w-[26rem] -translate-x-1/2 rounded-2xl border border-border bg-card p-3 text-card-foreground shadow-xl anim-slide-up"
       >
         <div className="flex items-center gap-2.5">
@@ -123,7 +123,7 @@ export function InstallAppPrompt() {
           />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">
-              {lang === "hi" ? "ChatBharat इंस्टॉल करें" : "Install ChatBharat"}
+              {lang === "hi" ? "KOTHRIX इंस्टॉल करें" : "Install KOTHRIX"}
             </p>
             <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
               {lang === "hi" ? "होम स्क्रीन से तुरंत खोलें" : "Quick access from your home screen"}
@@ -171,8 +171,8 @@ export function InstallAppPrompt() {
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {lang === "hi"
-                    ? "इस ब्राउज़र में ChatBharat को इस तरह इंस्टॉल करें:"
-                    : "Install ChatBharat from this browser in a few steps:"}
+                    ? "इस ब्राउज़र में KOTHRIX को इस तरह इंस्टॉल करें:"
+                    : "Install KOTHRIX from this browser in a few steps:"}
                 </p>
               </div>
               <button

@@ -37,7 +37,7 @@ export function addContact(c: Omit<Contact, "id" | "avatarHue" | "about" | "onli
     name: c.name,
     phone: c.phone,
     avatarHue: c.avatarHue ?? Math.floor(Math.random() * 360),
-    about: c.about ?? "Hey there! I am using ChatWave.",
+    about: c.about ?? "Hey there! I am using KOTHRIX.",
     online: c.online ?? false,
   };
   const next = [newContact, ...list];

@@ -6,10 +6,10 @@ import { useSecurity } from "@/lib/privacy-store";
 export const Route = createFileRoute("/settings/app-lock")({
   head: () => ({
     meta: [
-      { title: "App Lock | ChatBharat" },
-      { name: "description", content: "Manage the ChatBharat app lock preference." },
-      { property: "og:title", content: "App Lock | ChatBharat" },
-      { property: "og:description", content: "Manage the ChatBharat app lock preference." },
+      { title: "App Lock | KOTHRIX" },
+      { name: "description", content: "Manage the KOTHRIX app lock preference." },
+      { property: "og:title", content: "App Lock | KOTHRIX" },
+      { property: "og:description", content: "Manage the KOTHRIX app lock preference." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -41,7 +41,7 @@ function AppLockPage() {
         <div className="w-14 h-14 rounded-full mx-auto flex items-center justify-center text-2xl"
           style={{ background: "color-mix(in oklab, var(--color-primary) 15%, transparent)" }}>🔐</div>
         <p className="text-xs text-muted-foreground mt-3 max-w-xs mx-auto">
-          Require authentication to open ChatWave. Notifications still arrive.
+          Require authentication to open KOTHRIX. Notifications still arrive.
         </p>
       </div>
 

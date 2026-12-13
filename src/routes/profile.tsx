@@ -12,10 +12,10 @@ import { useCallback } from "react";
 export const Route = createFileRoute("/profile")({
   head: () => ({
     meta: [
-      { title: "Your Profile | ChatBharat" },
-      { name: "description", content: "View and update your ChatBharat profile and personal invite code." },
-      { property: "og:title", content: "Your Profile | ChatBharat" },
-      { property: "og:description", content: "View and update your ChatBharat profile and personal invite code." },
+      { title: "Your Profile | KOTHRIX" },
+      { name: "description", content: "View and update your KOTHRIX profile and personal invite code." },
+      { property: "og:title", content: "Your Profile | KOTHRIX" },
+      { property: "og:description", content: "View and update your KOTHRIX profile and personal invite code." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -44,7 +44,7 @@ function Profile() {
 
   const shareInvite = useCallback(async () => {
     if (!inviteUrl) return;
-    const shareData = { title: "ChatBharat", text: lang === "hi" ? "मुझसे ChatBharat पर जुड़ें" : "Join me on ChatBharat", url: inviteUrl };
+    const shareData = { title: "KOTHRIX", text: lang === "hi" ? "मुझसे KOTHRIX पर जुड़ें" : "Join me on KOTHRIX", url: inviteUrl };
     try {
       if (navigator.share) {
         await navigator.share(shareData);
@@ -248,7 +248,7 @@ function Profile() {
 
       {user && (
         <section id="invite" className="px-4 pt-8 scroll-mt-4">
-          <div className="text-lg font-semibold">{lang === "hi" ? "दोस्तों को ChatBharat पर बुलाएँ" : "Invite friends to ChatBharat"}</div>
+          <div className="text-lg font-semibold">{lang === "hi" ? "दोस्तों को KOTHRIX पर बुलाएँ" : "Invite friends to KOTHRIX"}</div>
           <p className="text-sm text-muted-foreground mt-1 mb-4">
             {lang === "hi" ? "आपका लिंक खोलने पर सीधे आपकी निजी चैट खुलेगी।" : "Your personal link opens a private chat with you."}
           </p>

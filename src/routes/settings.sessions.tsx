@@ -5,10 +5,10 @@ import { useSessions } from "@/lib/privacy-store";
 export const Route = createFileRoute("/settings/sessions")({
   head: () => ({
     meta: [
-      { title: "Active Sessions | ChatBharat" },
-      { name: "description", content: "Review active ChatBharat account sessions." },
-      { property: "og:title", content: "Active Sessions | ChatBharat" },
-      { property: "og:description", content: "Review active ChatBharat account sessions." },
+      { title: "Active Sessions | KOTHRIX" },
+      { name: "description", content: "Review active KOTHRIX account sessions." },
+      { property: "og:title", content: "Active Sessions | KOTHRIX" },
+      { property: "og:description", content: "Review active KOTHRIX account sessions." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

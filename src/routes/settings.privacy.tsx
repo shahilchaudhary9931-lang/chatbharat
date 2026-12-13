@@ -6,9 +6,9 @@ import { usePrivacy, type Audience } from "@/lib/privacy-store";
 export const Route = createFileRoute("/settings/privacy")({
   head: () => ({
     meta: [
-      { title: "Privacy Settings | ChatBharat" },
+      { title: "Privacy Settings | KOTHRIX" },
       { name: "description", content: "Review personal information visibility and messaging preferences." },
-      { property: "og:title", content: "Privacy Settings | ChatBharat" },
+      { property: "og:title", content: "Privacy Settings | KOTHRIX" },
       { property: "og:description", content: "Review personal information visibility and messaging preferences." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

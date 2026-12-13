@@ -98,9 +98,9 @@ const defaultSecurity: SecuritySettings = {
 };
 
 const seedDevices: Device[] = [
-  { id: "d1", name: "iPhone 15 Pro", platform: "iOS · ChatWave Mobile", location: "Mumbai, IN", lastActive: Date.now(), current: true, trusted: true },
+  { id: "d1", name: "iPhone 15 Pro", platform: "iOS · KOTHRIX Mobile", location: "Mumbai, IN", lastActive: Date.now(), current: true, trusted: true },
   { id: "d2", name: "Chrome on MacBook", platform: "Web · macOS", location: "Mumbai, IN", lastActive: Date.now() - 3600_000 * 4, current: false, trusted: true },
-  { id: "d3", name: "Unknown Android", platform: "ChatWave Mobile", location: "Pune, IN", lastActive: Date.now() - 3600_000 * 26, current: false, trusted: false },
+  { id: "d3", name: "Unknown Android", platform: "KOTHRIX Mobile", location: "Pune, IN", lastActive: Date.now() - 3600_000 * 26, current: false, trusted: false },
 ];
 
 const seedSessions: Session[] = [

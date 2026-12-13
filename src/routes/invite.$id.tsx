@@ -6,10 +6,10 @@ import { rememberInvitePeer, UUID_RE } from "@/lib/invites";
 export const Route = createFileRoute("/invite/$id")({
   head: () => ({
     meta: [
-      { title: "Join ChatBharat | ChatBharat" },
-      { name: "description", content: "Open a personal ChatBharat invitation and start a private chat." },
-      { property: "og:title", content: "Join ChatBharat | ChatBharat" },
-      { property: "og:description", content: "Open a personal ChatBharat invitation and start a private chat." },
+      { title: "Join KOTHRIX | KOTHRIX" },
+      { name: "description", content: "Open a personal KOTHRIX invitation and start a private chat." },
+      { property: "og:title", content: "Join KOTHRIX | KOTHRIX" },
+      { property: "og:description", content: "Open a personal KOTHRIX invitation and start a private chat." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -38,7 +38,7 @@ function Invite() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background text-sm text-muted-foreground" aria-live="polite">
-      Opening your ChatBharat invitation…
+      Opening your KOTHRIX invitation…
     </div>
   );
 }

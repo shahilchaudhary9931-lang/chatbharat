@@ -790,7 +790,7 @@ export function RealChat({ peerId }: { peerId: string }) {
             <div className="text-xs text-muted-foreground">{online ? L.online : lastSeenText(peerLastSeen, hi)}</div>
             <div className="w-full mt-4">
               <div className="text-xs text-muted-foreground uppercase tracking-wide font-semibold">{L.about}</div>
-              <div className="text-sm mt-1">{peerAbout || "Hey there! I am using ChatWave."}</div>
+              <div className="text-sm mt-1">{peerAbout || "Hey there! I am using KOTHRIX."}</div>
             </div>
             <div className="w-full flex gap-2 mt-5">
               <button onClick={() => { setShowInfo(false); void toggleBlock(); }} className="flex-1 py-2.5 rounded-full text-sm border border-border press">{blocked ? L.unblock : L.block}</button>
