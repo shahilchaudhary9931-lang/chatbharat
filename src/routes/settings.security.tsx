@@ -77,7 +77,7 @@ function SecurityPage() {
         <SettingsRow
           icon="🔒"
           title="App lock"
-          subtitle={s.appLock === "off" ? "Off" : `On · ${s.appLock}`}
+          subtitle={s.appLock === "pin" && s.appLockPin ? "On · PIN" : s.appLockCred ? "On · Fingerprint / Face" : "Off"}
           onClick={() => navigate({ to: "/settings/app-lock" })}
           right={<span className="text-muted-foreground">›</span>}
         />

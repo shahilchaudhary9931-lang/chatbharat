@@ -24,8 +24,9 @@ export interface PrivacySettings {
 export interface SecuritySettings {
   twoStepEnabled: boolean;
   twoStepPin: string | null;
-  appLock: "off" | "pin" | "fingerprint" | "face";
+  appLock: "off" | "pin" | "biometric" | "fingerprint" | "face";
   appLockPin: string | null;
+  appLockCred: string | null;
   autoLogoutUnknown: boolean;
   e2eeEnabled: boolean;
   secureBackup: boolean;
@@ -89,6 +90,7 @@ const defaultSecurity: SecuritySettings = {
   twoStepPin: null,
   appLock: "off",
   appLockPin: null,
+  appLockCred: null,
   autoLogoutUnknown: true,
   e2eeEnabled: true,
   secureBackup: false,
