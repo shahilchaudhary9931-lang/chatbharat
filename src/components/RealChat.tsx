@@ -30,6 +30,7 @@ import { useContactNames } from "@/lib/contact-names";
 import { notifyNewMessage } from "@/lib/push.functions";
 import { useIsOnline } from "@/lib/presence";
 import { readPrivacy } from "@/lib/privacy-store";
+import { useChatWallpaper } from "@/lib/chat-wallpaper";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { Button } from "@/components/ui/button";
 import { compressChatImage } from "@/lib/image-compression";
@@ -496,11 +497,12 @@ export function RealChat({ peerId }: { peerId: string }) {
     flash(L.reported);
   };
 
+  const wallpaper = useChatWallpaper();
   const hideSeen = readPrivacy().lastSeen === "nobody";
   const status = peerTyping ? L.typing : hideSeen ? "" : online ? L.online : lastSeenText(peerLastSeen, hi);
 
   return (
-    <div className="h-[100dvh] flex flex-col overflow-hidden" style={{ background: "var(--color-chat-bg)" }}>
+    <div className="h-[100dvh] flex flex-col overflow-hidden" style={wallpaper.style}>
       <header
         className="px-2 py-2 flex items-center gap-2 z-20 shrink-0"
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}
@@ -652,7 +654,7 @@ export function RealChat({ peerId }: { peerId: string }) {
           {L.blockedBar} · <span className="text-primary font-semibold">{L.unblock}</span>
         </button>
       ) : (
-        <div className="shrink-0 px-2 py-2" style={{ background: "var(--color-chat-bg)" }}>
+        <div className="shrink-0 px-2 py-2">
           {replyTo && (
             <div className="mx-1 mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
               <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
