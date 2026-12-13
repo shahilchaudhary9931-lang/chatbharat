@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { claimUsername } from "@/lib/username.functions";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
@@ -41,6 +42,8 @@ function EditProfile() {
     saving: lang === "hi" ? "सेव हो रहा है…" : "Saving…",
     saved: lang === "hi" ? "प्रोफ़ाइल अपडेट हो गई" : "Profile updated",
     error: lang === "hi" ? "सेव नहीं हो सका" : "Couldn't save changes",
+    taken: lang === "hi" ? "यह यूज़रनेम पहले से किसी ने ले रखा है" : "This username is already taken",
+    invalid: lang === "hi" ? "यूज़रनेम 3-20 अक्षर का हो: a-z, 0-9, . या _" : "Username must be 3-20 characters: a-z, 0-9, . or _",
     nameHint: lang === "hi" ? "यह नाम आपकी चैट और संपर्कों में दिखेगा" : "This name appears in your chats and contacts",
   };
 
@@ -64,9 +67,24 @@ function EditProfile() {
     if (!user) return;
     setSaving(true);
     setError(null);
+    let usernameProblem: string | null = null;
+    const wanted = name.trim();
+    if (wanted && wanted.toLowerCase() !== (profile?.username ?? "").toLowerCase()) {
+      try {
+        const res = await claimUsername({ data: { username: wanted } });
+        if (!res.ok) usernameProblem = res.reason === "taken" ? L.taken : L.invalid;
+      } catch {
+        usernameProblem = L.error;
+      }
+    }
+    if (usernameProblem) {
+      setError(usernameProblem);
+      setSaving(false);
+      return;
+    }
     const { error: err } = await supabase
       .from("profiles")
-      .update({ username: name.trim() || null, avatar_url: photo, about: about.trim() || null })
+      .update({ avatar_url: photo, about: about.trim() || null })
       .eq("id", user.id);
     if (err) {
       setError(L.error);

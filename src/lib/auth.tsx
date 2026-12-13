@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -42,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .maybeSingle();
     if (data) {
       setProfile(data as Profile);
+      void ensureUnique(userId);
       return;
     }
     // Fallback if the auto-created row is missing.
@@ -51,6 +52,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select("id, username, email, about, avatar_url, phone_number")
       .maybeSingle();
     setProfile((created as Profile) ?? null);
+    void ensureUnique(userId);
+  };
+
+  // Make sure no two accounts share a username (case-insensitive); refresh the profile if it changed.
+  const checkedFor = useRef<string | null>(null);
+  const ensureUnique = async (userId: string) => {
+    if (checkedFor.current === userId) return;
+    checkedFor.current = userId;
+    try {
+      const { claimUsername } = await import("@/lib/username.functions");
+      const res = await claimUsername({ data: {} });
+      if (res.ok) setProfile((p) => (p && p.username !== res.username ? { ...p, username: res.username } : p));
+    } catch {
+      checkedFor.current = null;
+    }
   };
 
   useEffect(() => {
