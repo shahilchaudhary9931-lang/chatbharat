@@ -31,6 +31,7 @@ import { notifyNewMessage } from "@/lib/push.functions";
 import { useIsOnline } from "@/lib/presence";
 import { readPrivacy } from "@/lib/privacy-store";
 import { useChatWallpaper } from "@/lib/chat-wallpaper";
+import { WallpaperPicker } from "@/components/WallpaperPicker";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { Button } from "@/components/ui/button";
 import { compressChatImage } from "@/lib/image-compression";
@@ -105,6 +106,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [uploading, setUploading] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
@@ -534,9 +536,21 @@ export function RealChat({ peerId }: { peerId: string }) {
           {menuOpen && (
             <div className="absolute right-0 top-11 w-48 rounded-xl bg-card text-foreground border border-border shadow-xl overflow-hidden anim-pop z-30">
               <button onClick={() => { setMenuOpen(false); setShowInfo(true); }} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60">{L.info}</button>
+              <button onClick={() => { setMenuOpen(false); setThemeOpen(true); }} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60">{hi ? "चैट थीम" : "Chat theme"}</button>
               <button onClick={() => { setMenuOpen(false); setConfirmClear(true); }} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60">{hi ? "चैट साफ़ करें" : "Clear chat"}</button>
               <button onClick={() => void toggleBlock()} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60">{blocked ? L.unblock : L.block}</button>
               <button onClick={() => { setMenuOpen(false); setReporting(true); }} className="w-full text-left px-4 py-3 text-sm text-destructive hover:bg-muted/60">{L.report}</button>
+            </div>
+          )}
+          {themeOpen && (
+            <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50" onClick={() => setThemeOpen(false)}>
+              <div className="w-full max-w-md max-h-[85dvh] overflow-y-auto rounded-t-2xl bg-card text-foreground p-5 shadow-2xl anim-slide-up" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="font-semibold text-base">{hi ? "चैट थीम" : "Chat theme"}</div>
+                  <button onClick={() => setThemeOpen(false)} className="px-3 py-1.5 rounded-full text-sm font-semibold bg-muted press">{hi ? "हो गया" : "Done"}</button>
+                </div>
+                <WallpaperPicker />
+              </div>
             </div>
           )}
           {confirmClear && (
