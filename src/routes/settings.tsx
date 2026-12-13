@@ -1,6 +1,8 @@
 import { createFileRoute, Link, Outlet, useLocation } from "@tanstack/react-router";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
+import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import { ThemePicker } from "@/components/ThemePicker";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -18,6 +20,7 @@ export const Route = createFileRoute("/settings")({
 
 function SettingsHub() {
   const { lang } = useI18n();
+  const [showThemes, setShowThemes] = useState(false);
   const pathname = useLocation({ select: (l) => l.pathname });
   // /settings is a layout route: show the child page (privacy, security, ...) when one is open.
   if (pathname.replace(/\/+$/, "") !== "/settings") return <Outlet />;
@@ -34,6 +37,7 @@ function SettingsHub() {
           right={<Chev/>}
           onClick={() => window.dispatchEvent(new Event("chatbharat:install"))}
         />
+        <SettingsRow icon="🎨" title={lang === "hi" ? "थीम" : "Themes"} subtitle={lang === "hi" ? "थीम गैलरी और क्लासिक थीम" : "Theme gallery and classic themes"} right={<Chev/>} onClick={() => setShowThemes(true)} />
         <Link to="/settings/privacy"><SettingsRow icon="🔒" title="Privacy" subtitle="Last seen, profile photo, blocked" right={<Chev/>} /></Link>
         <Link to="/settings/security"><SettingsRow icon="🛡️" title="Security" subtitle="Two-step verification, encryption" right={<Chev/>} /></Link>
         <Link to="/settings/app-lock"><SettingsRow icon="🔐" title="App lock" subtitle="Fingerprint, Face, PIN" right={<Chev/>} /></Link>
@@ -41,6 +45,7 @@ function SettingsHub() {
       <Section title="Account & devices">
         <Link to="/settings/blocked"><SettingsRow icon="🚫" title="Blocked users" right={<Chev/>} /></Link>
       </Section>
+      {showThemes && <ThemePicker onClose={() => setShowThemes(false)} />}
       <Section title="Safety">
         <Link to="/settings/safety"><SettingsRow icon="🛟" title="Safety center" subtitle="Spam, abuse, reports" right={<Chev/>} /></Link>
       </Section>

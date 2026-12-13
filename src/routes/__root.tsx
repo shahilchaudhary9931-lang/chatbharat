@@ -59,6 +59,12 @@ function ErrorComponent({ error, reset }: import("@tanstack/react-router").Error
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
+    scripts: [
+      {
+        children:
+          'try{var t=localStorage.getItem("cw_color_theme");if(t)document.documentElement.setAttribute("data-theme",t);if(localStorage.getItem("cw_theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}',
+      },
+    ],
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1" },
@@ -93,7 +99,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="yellow" suppressHydrationWarning>
       <head><HeadContent /></head>
       <body>
         {children}
