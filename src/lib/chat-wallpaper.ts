@@ -9,7 +9,7 @@ export const WALLPAPERS: { id: WallpaperId; name: string; style: CSSProperties }
     style: {
       backgroundColor: "var(--cw-doodle-bg)",
       backgroundImage: "var(--cw-doodle-img)",
-      backgroundSize: "360px 360px",
+      backgroundSize: "380px auto",
       backgroundRepeat: "repeat",
     },
   },
