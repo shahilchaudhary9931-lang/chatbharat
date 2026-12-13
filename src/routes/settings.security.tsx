@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { SettingsHeader, SettingsRow, Section, Toggle } from "@/components/SettingsShell";
+import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
 import { useSecurity } from "@/lib/privacy-store";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/settings/security")({
   head: () => ({
@@ -18,48 +20,62 @@ export const Route = createFileRoute("/settings/security")({
 });
 
 function SecurityPage() {
-  const [s, update] = useSecurity();
+  const [s] = useSecurity();
   const navigate = useNavigate();
-  const [showPin, setShowPin] = useState(false);
-  const [pin, setPin] = useState("");
+  const { signOut } = useAuth();
+  const [showPw, setShowPw] = useState(false);
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const enable2FA = () => {
-    if (pin.length !== 6) return;
-    update({ twoStepEnabled: true, twoStepPin: pin });
-    setShowPin(false); setPin("");
+  const changePassword = async () => {
+    if (pw.length < 8) return setMsg({ ok: false, text: "Password must be at least 8 characters." });
+    if (pw !== pw2) return setMsg({ ok: false, text: "Passwords don't match." });
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password: pw });
+    setBusy(false);
+    if (error) return setMsg({ ok: false, text: error.message });
+    setMsg({ ok: true, text: "Password changed." });
+    setPw(""); setPw2(""); setShowPw(false);
+  };
+
+  const signOutOthers = async () => {
+    setBusy(true);
+    const { error } = await supabase.auth.signOut({ scope: "others" });
+    setBusy(false);
+    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: "Signed out from all other devices." });
   };
 
   return (
     <div className="min-h-screen bg-background pb-12">
       <SettingsHeader title="Security" back="/settings" />
 
-      {/* Hero */}
       <div className="px-6 py-8 text-center bg-card border-b border-border">
         <div className="w-16 h-16 rounded-full mx-auto flex items-center justify-center text-3xl"
              style={{ background: "color-mix(in oklab, var(--color-primary) 15%, transparent)" }}>🛡️</div>
-        <h2 className="mt-3 font-semibold text-lg">Your chats are protected</h2>
+        <h2 className="mt-3 font-semibold text-lg">Your account security</h2>
         <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-          End-to-end encryption keeps your personal messages and calls between you and the people you choose. Not even KOTHRIX can read them.
+          Only you and the person you chat with can open your conversation in the app. Keep your password private and sign out of devices you don&apos;t use.
         </p>
       </div>
 
+      {msg && (
+        <div className={`mx-4 mt-3 rounded-lg px-3 py-2 text-xs font-medium ${msg.ok ? "bg-primary/15 text-foreground" : "bg-destructive/10 text-destructive"}`}>
+          {msg.text}
+        </div>
+      )}
+
       <Section title="Account protection">
         <SettingsRow
-          icon="🔐"
-          title="End-to-end encryption"
-          subtitle="All chats protected by default"
-          right={<Toggle checked={s.e2eeEnabled} onChange={(v) => update({ e2eeEnabled: v })} />}
-        />
-        <SettingsRow
-          icon="🔢"
-          title="Two-step verification"
-          subtitle={s.twoStepEnabled ? "Enabled · 6-digit PIN" : "Add an extra PIN to protect your account"}
-          right={s.twoStepEnabled
-            ? <button onClick={() => update({ twoStepEnabled: false, twoStepPin: null })} className="text-xs text-destructive font-semibold">Disable</button>
-            : <button onClick={() => setShowPin(true)} className="text-xs font-semibold" style={{ color: "var(--color-primary)" }}>Enable</button>}
-        />
-        <SettingsRow
           icon="🔑"
+          title="Change password"
+          subtitle="Use a long password you don't use anywhere else"
+          onClick={() => { setMsg(null); setShowPw(true); }}
+          right={<span className="text-muted-foreground">›</span>}
+        />
+        <SettingsRow
+          icon="🔒"
           title="App lock"
           subtitle={s.appLock === "off" ? "Off" : `On · ${s.appLock}`}
           onClick={() => navigate({ to: "/settings/app-lock" })}
@@ -67,63 +83,42 @@ function SecurityPage() {
         />
       </Section>
 
-      <Section title="Devices & sessions">
-        <Link to="/settings/devices"><SettingsRow icon="📱" title="Linked devices" subtitle="Manage where you are signed in" right={<span className="text-muted-foreground">›</span>} /></Link>
-        <Link to="/settings/sessions"><SettingsRow icon="🖥️" title="Active sessions" subtitle="Recent logins" right={<span className="text-muted-foreground">›</span>} /></Link>
+      <Section title="Devices">
         <SettingsRow
           icon="🚪"
-          title="Auto logout from unknown devices"
-          subtitle="Sign out devices that haven't been verified"
-          right={<Toggle checked={s.autoLogoutUnknown} onChange={(v) => update({ autoLogoutUnknown: v })} />}
+          title="Sign out from other devices"
+          subtitle="Ends every login except this one"
+          onClick={busy ? undefined : () => void signOutOthers()}
+          right={<span className="text-xs font-semibold text-destructive">Sign out</span>}
+        />
+        <SettingsRow
+          icon="↩️"
+          title="Sign out from this device"
+          onClick={() => void signOut().then(() => navigate({ to: "/login" }))}
+          danger
         />
       </Section>
 
-      <Section title="Backups & spam">
-        <SettingsRow
-          icon="☁️"
-          title="Secure cloud backup"
-          subtitle="Encrypted backups, only you hold the key"
-          right={<Toggle checked={s.secureBackup} onChange={(v) => update({ secureBackup: v })} />}
-        />
-        <SettingsRow
-          icon="🛑"
-          title="Anti-spam protection"
-          subtitle="Detect and filter spam messages"
-          right={<Toggle checked={s.spamProtection} onChange={(v) => update({ spamProtection: v })} />}
-        />
-        <SettingsRow
-          icon="🤖"
-          title="Fake account detection"
-          subtitle="Warn about suspicious or newly created accounts"
-          right={<Toggle checked={s.fakeAccountDetection} onChange={(v) => update({ fakeAccountDetection: v })} />}
-        />
-        <SettingsRow
-          icon="⏱️"
-          title="Rate limiting"
-          subtitle="Throttle excessive messages and OTP requests"
-          right={<Toggle checked={s.rateLimit} onChange={(v) => update({ rateLimit: v })} />}
-        />
+      <Section title="Safety">
+        <Link to="/settings/blocked"><SettingsRow icon="🚫" title="Blocked users" right={<span className="text-muted-foreground">›</span>} /></Link>
+        <Link to="/settings/safety"><SettingsRow icon="🛟" title="Safety center" subtitle="Report abuse and stay safe" right={<span className="text-muted-foreground">›</span>} /></Link>
       </Section>
 
-      {showPin && (
+      {showPw && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 anim-page">
           <div className="bg-card w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl p-5 anim-slide-up">
-            <h3 className="font-semibold text-lg">Set 6-digit PIN</h3>
-            <p className="text-xs text-muted-foreground mt-1">You'll need this PIN to verify your account in the future.</p>
-            <input
-              autoFocus
-              inputMode="numeric"
-              maxLength={6}
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              className="mt-4 w-full text-center text-2xl tracking-[0.5em] font-bold py-3 rounded-lg bg-muted outline-none focus:ring-2 focus:ring-primary"
-              placeholder="••••••"
-            />
+            <h3 className="font-semibold text-lg">Change password</h3>
+            <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)}
+              placeholder="New password (min 8 characters)"
+              className="mt-4 w-full py-3 px-4 rounded-lg bg-muted outline-none focus:ring-2 focus:ring-primary text-sm" />
+            <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)}
+              placeholder="Repeat new password"
+              className="mt-3 w-full py-3 px-4 rounded-lg bg-muted outline-none focus:ring-2 focus:ring-primary text-sm" />
             <div className="flex gap-2 mt-5 justify-end">
-              <button onClick={() => { setShowPin(false); setPin(""); }} className="px-4 py-2 rounded-full text-sm font-semibold border border-border press">Cancel</button>
-              <button onClick={enable2FA} disabled={pin.length !== 6}
-                className="px-5 py-2 rounded-full text-sm font-semibold text-white shadow disabled:opacity-50 press"
-                style={{ background: "var(--color-primary)" }}>Enable</button>
+              <button onClick={() => { setShowPw(false); setPw(""); setPw2(""); }} className="px-4 py-2 rounded-full text-sm font-semibold border border-border press">Cancel</button>
+              <button onClick={() => void changePassword()} disabled={busy || !pw}
+                className="px-5 py-2 rounded-full text-sm font-semibold text-primary-foreground shadow disabled:opacity-50 press"
+                style={{ background: "var(--color-primary)" }}>Save</button>
             </div>
           </div>
         </div>

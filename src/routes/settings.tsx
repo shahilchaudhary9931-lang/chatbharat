@@ -36,8 +36,6 @@ function SettingsHub() {
         <Link to="/settings/app-lock"><SettingsRow icon="🔐" title="App lock" subtitle="Fingerprint, Face, PIN" right={<Chev/>} /></Link>
       </Section>
       <Section title="Account & devices">
-        <Link to="/settings/devices"><SettingsRow icon="📱" title="Linked devices" subtitle="Manage where you are signed in" right={<Chev/>} /></Link>
-        <Link to="/settings/sessions"><SettingsRow icon="🖥️" title="Active sessions" subtitle="Recent logins" right={<Chev/>} /></Link>
         <Link to="/settings/blocked"><SettingsRow icon="🚫" title="Blocked users" right={<Chev/>} /></Link>
       </Section>
       <Section title="Safety">

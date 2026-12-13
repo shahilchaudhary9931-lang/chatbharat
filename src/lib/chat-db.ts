@@ -83,7 +83,7 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
 
   const { data: profiles } = await supabase
     .from("profiles")
-    .select("id, username, email, avatar_url")
+    .select("id, username, avatar_url")
     .in("id", peerIds);
   const profilesById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
 
@@ -93,7 +93,7 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
     const profile = profilesById.get(peerId);
     return [{
       peerId,
-      peerName: profile?.username || profile?.email || "Unknown",
+      peerName: profile?.username || "Unknown",
       peerAvatar: profile?.avatar_url ?? null,
       lastMessage: clearedOnly.has(peerId) ? "" : previewOf(message),
       lastAt: message.created_at,

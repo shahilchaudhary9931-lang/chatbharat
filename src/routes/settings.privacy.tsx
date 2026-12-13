@@ -47,6 +47,15 @@ function PrivacyPage() {
         </div>
       )}
 
+      <div className="mx-4 mt-4 rounded-xl border border-border bg-muted/50 px-4 py-3 text-xs text-muted-foreground">
+        <div className="font-semibold text-foreground text-sm mb-1">Coming soon</div>
+        These visibility options are a preview and don&apos;t change what other people can see yet. Blocking someone already works.
+      </div>
+      <Section title="Active now">
+        <Link to="/settings/blocked"><SettingsRow icon="🚫" title="Blocked users" subtitle="People who can't message you" right={<span className="text-muted-foreground">›</span>} /></Link>
+      </Section>
+
+      <div className="opacity-50 pointer-events-none select-none" aria-disabled="true">
       <Section title="Quick controls">
         <SettingsRow
           icon="👁️"
@@ -146,6 +155,7 @@ function PrivacyPage() {
       <Section title="Lists">
         <Link to="/settings/blocked"><SettingsRow icon="🚫" title="Blocked users" right={<span className="text-muted-foreground">›</span>} /></Link>
       </Section>
+      </div>
     </div>
   );
 }
