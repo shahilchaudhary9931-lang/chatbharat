@@ -32,6 +32,7 @@ import { useIsOnline } from "@/lib/presence";
 import { readPrivacy } from "@/lib/privacy-store";
 import { useChatWallpaper } from "@/lib/chat-wallpaper";
 import { WallpaperPicker } from "@/components/WallpaperPicker";
+import { Linkify } from "@/components/Linkify";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { Button } from "@/components/ui/button";
 import { compressChatImage } from "@/lib/image-compression";
@@ -623,7 +624,7 @@ export function RealChat({ peerId }: { peerId: string }) {
                       </div>
                     )}
                     <Attachment m={m} />
-                    {m.message_text && <span className="whitespace-pre-wrap break-words">{m.message_text}</span>}
+                    {m.message_text && <span className="whitespace-pre-wrap break-words"><Linkify text={m.message_text} /></span>}
                   </>
                 )}
                 <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
