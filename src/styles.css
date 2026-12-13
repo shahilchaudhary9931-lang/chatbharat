@@ -335,3 +335,34 @@
   --bubble-out-foreground: oklch(0.97 0.005 295);
   --unread: oklch(0.7 0.17 300);
 }
+/* Custom theme: Yellow (ChatBharat) */
+:root {
+  --primary: oklch(0.82 0.17 85);
+  --primary-foreground: oklch(0.2 0.03 80);
+  --ring: oklch(0.82 0.17 85);
+  --accent: oklch(0.88 0.14 90);
+  --accent-foreground: oklch(0.2 0.03 80);
+  --secondary: oklch(0.97 0.03 95);
+  --secondary-foreground: oklch(0.25 0.04 80);
+  --muted: oklch(0.97 0.015 95);
+  --header: oklch(0.98 0.03 95);
+  --header-foreground: oklch(0.2 0.02 80);
+  --chat-bg: oklch(0.98 0.02 95);
+  --bubble-out: oklch(0.91 0.11 92);
+  --bubble-out-foreground: oklch(0.2 0.03 80);
+  --unread: oklch(0.8 0.17 80);
+}
+.dark {
+  --primary: oklch(0.82 0.17 85);
+  --primary-foreground: oklch(0.18 0.03 80);
+  --ring: oklch(0.82 0.17 85);
+  --accent: oklch(0.7 0.14 85);
+  --secondary: oklch(0.26 0.02 85);
+  --muted: oklch(0.24 0.018 85);
+  --header: oklch(0.24 0.03 85);
+  --header-foreground: oklch(0.96 0.02 95);
+  --chat-bg: oklch(0.14 0.015 85);
+  --bubble-out: oklch(0.45 0.1 88);
+  --bubble-out-foreground: oklch(0.98 0.01 95);
+  --unread: oklch(0.8 0.17 85);
+}
