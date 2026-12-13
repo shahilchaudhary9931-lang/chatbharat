@@ -529,3 +529,13 @@ html[data-theme="classic-slate"].dark {
 }
 
 /* Theme: classic-green uses the base :root / .dark values above. */
+
+/* Classic Doodle chat wallpaper (faded so chats stay easy to read) */
+:root {
+  --cw-doodle-bg: #f6f0e1;
+  --cw-doodle-img: url("/chat-doodle-light.jpg");
+}
+.dark {
+  --cw-doodle-bg: #16130f;
+  --cw-doodle-img: url("/chat-doodle-dark.jpg");
+}

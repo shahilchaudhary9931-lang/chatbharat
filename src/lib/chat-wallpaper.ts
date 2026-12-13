@@ -7,10 +7,10 @@ export const WALLPAPERS: { id: WallpaperId; name: string; style: CSSProperties }
     id: "doodle",
     name: "Classic Doodle",
     style: {
-      backgroundColor: "var(--color-chat-bg)",
-      backgroundImage:
-        "radial-gradient(circle at 20% 20%, color-mix(in oklab, var(--color-primary) 10%, transparent) 0 1.5px, transparent 1.5px), radial-gradient(circle at 70% 60%, color-mix(in oklab, var(--color-primary) 8%, transparent) 0 1.5px, transparent 1.5px), radial-gradient(circle at 40% 80%, color-mix(in oklab, var(--color-primary) 6%, transparent) 0 1.5px, transparent 1.5px)",
-      backgroundSize: "28px 28px, 36px 36px, 22px 22px",
+      backgroundColor: "var(--cw-doodle-bg)",
+      backgroundImage: "var(--cw-doodle-img)",
+      backgroundSize: "360px 360px",
+      backgroundRepeat: "repeat",
     },
   },
   { id: "cream", name: "Soft Cream", style: { backgroundColor: "#f6f0e1", backgroundImage: "linear-gradient(135deg, rgba(255,255,255,.55), rgba(0,0,0,.03))" } },
