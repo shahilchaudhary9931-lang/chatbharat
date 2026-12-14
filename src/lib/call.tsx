@@ -16,8 +16,23 @@ import { isBlockedByMe } from "@/lib/chat-db";
 type Phase = "idle" | "calling" | "incoming" | "connecting" | "active";
 type CallInfo = { callId: string; peerId: string; peerName: string };
 
+// STUN finds each phone's public address. TURN relays the audio when two phones can't reach each other
+// directly (typical on mobile data). The TURN entries below are the free public Open Relay servers (best effort,
+// shared and rate limited). For reliable calls, replace them with your own TURN account.
 const ICE: RTCConfiguration = {
-  iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
+  iceServers: [
+    { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+    {
+      urls: [
+        "turn:openrelay.metered.ca:80",
+        "turn:openrelay.metered.ca:443",
+        "turn:openrelay.metered.ca:443?transport=tcp",
+        "turns:openrelay.metered.ca:443?transport=tcp",
+      ],
+      username: "openrelayproject",
+      credential: "openrelayproject",
+    },
+  ],
 };
 const RING_TIMEOUT_MS = 45_000;
 
