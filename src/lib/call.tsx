@@ -78,7 +78,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [seconds, setSeconds] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [needsTap, setNeedsTap] = useState(false);
-  const [stats, setStats] = useState<{ sent: number; recv: number; remote: boolean } | null>(null);
+  const [stats, setStats] = useState<{ sent: number; recv: number; remote: boolean; micLvl: number; hearLvl: number; route: string } | null>(null);
+  const [altAudio, setAltAudio] = useState(false);
+  const altRef = useRef<{ ctx: AudioContext; src: MediaStreamAudioSourceNode } | null>(null);
   const gotRemote = useRef(false);
 
   const phaseRef = useRef<Phase>("idle");
@@ -99,9 +101,41 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const playRemote = () => {
     const el = audioRef.current;
     if (!el) return;
-    el.muted = false;
+    el.muted = !!altRef.current;
     el.volume = 1;
     el.play().then(() => setNeedsTap(false)).catch(() => setNeedsTap(true));
+  };
+
+  const stopAlt = () => {
+    if (altRef.current) {
+      try { altRef.current.src.disconnect(); void altRef.current.ctx.close(); } catch { /* ignore */ }
+      altRef.current = null;
+    }
+  };
+  // Alternate playback path: element stays muted (keeps the stream alive), sound goes through Web Audio.
+  const toggleAlt = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (altRef.current) {
+      stopAlt(); setAltAudio(false);
+      playRemote();
+      return;
+    }
+    const stream = el.srcObject as MediaStream | null;
+    if (!stream) return;
+    try {
+      const ctx = new AudioContext();
+      void ctx.resume();
+      const src = ctx.createMediaStreamSource(stream);
+      const gain = ctx.createGain();
+      gain.gain.value = 1.5;
+      src.connect(gain); gain.connect(ctx.destination);
+      altRef.current = { ctx, src };
+      el.muted = true;
+      void el.play().catch(() => {});
+      setAltAudio(true);
+      setNeedsTap(false);
+    } catch { flash("Alternate sound not supported."); }
   };
 
   // Called from a tap (Call / Accept) so the browser lets sound play later
@@ -147,7 +181,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (ringTimer.current) clearTimeout(ringTimer.current);
     if (tickTimer.current) clearInterval(tickTimer.current);
     ringTimer.current = null; tickTimer.current = null;
-    stopRing();
+    stopRing(); stopAlt(); setAltAudio(false);
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     pcRef.current?.close();
@@ -176,6 +210,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (audioRef.current) {
         audioRef.current.srcObject = e.streams[0] ?? new MediaStream([e.track]);
         playRemote();
+        setTimeout(playRemote, 800);
+        e.track.onunmute = () => playRemote();
       }
     };
     pc.onconnectionstatechange = () => {
@@ -192,7 +228,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const getMic = async (): Promise<MediaStream | null> => {
     try {
-      return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch {
       flash("Microphone permission is needed for calls.");
       return null;
@@ -361,12 +397,21 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const pc = pcRef.current;
       if (!pc) return;
       try {
-        let sent = 0, recv = 0;
-        (await pc.getStats()).forEach((r) => {
+        let sent = 0, recv = 0, micLvl = 0, hearLvl = 0, route = "?";
+        const rep = await pc.getStats();
+        const byId = new Map<string, any>();
+        rep.forEach((r) => byId.set(r.id, r));
+        rep.forEach((r: any) => {
           if (r.type === "outbound-rtp" && r.kind === "audio") sent += r.bytesSent ?? 0;
-          if (r.type === "inbound-rtp" && r.kind === "audio") recv += r.bytesReceived ?? 0;
+          if (r.type === "inbound-rtp" && r.kind === "audio") { recv += r.bytesReceived ?? 0; hearLvl = Math.max(hearLvl, r.audioLevel ?? 0); }
+          if (r.type === "media-source" && r.kind === "audio") micLvl = Math.max(micLvl, r.audioLevel ?? 0);
+          if (r.type === "candidate-pair" && (r.selected || (r.nominated && r.state === "succeeded"))) {
+            const l = byId.get(r.localCandidateId)?.candidateType;
+            const rm = byId.get(r.remoteCandidateId)?.candidateType;
+            if (l || rm) route = l === "relay" || rm === "relay" ? "relay" : "direct";
+          }
         });
-        setStats({ sent: Math.round(sent / 1024), recv: Math.round(recv / 1024), remote: gotRemote.current });
+        setStats({ sent: Math.round(sent / 1024), recv: Math.round(recv / 1024), remote: gotRemote.current, micLvl, hearLvl, route });
         if (audioRef.current && audioRef.current.paused && gotRemote.current) setNeedsTap(true);
       } catch { /* ignore */ }
     }, 1000);
@@ -407,9 +452,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
                 Tap to turn on sound
               </button>
             )}
+            {phase === "active" && gotRemote.current && !needsTap && (
+              <button onClick={toggleAlt} className="mt-3 px-4 py-1.5 rounded-full bg-white/15 text-white text-xs font-medium press">
+                {altAudio ? "Sound mode: B (tap to switch back)" : "No sound? Tap here"}
+              </button>
+            )}
             {stats && (
-              <p className="mt-2 text-[11px] opacity-60">
-                mic sent {stats.sent} KB · heard {stats.recv} KB
+              <p className="mt-2 text-[11px] opacity-60 text-center leading-relaxed">
+                sent {stats.sent} KB · got {stats.recv} KB · {stats.route}<br />
+                my mic {stats.micLvl > 0.01 ? "OK" : "silent"} · their voice {stats.hearLvl > 0.01 ? "OK" : "silent"}
               </p>
             )}
           </div>
