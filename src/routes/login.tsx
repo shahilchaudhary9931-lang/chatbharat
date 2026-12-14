@@ -6,6 +6,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { takePendingInvitePeer } from "@/lib/invites";
 
+// "Failed to fetch" gives no clue which server the app is talking to; show it so a wrong setup is easy to spot.
+function explainError(message: string) {
+  if (!/failed to fetch|networkerror|load failed/i.test(message)) return message;
+  let host = "unknown";
+  try { host = new URL(String(import.meta.env.VITE_SUPABASE_URL)).host; } catch { /* ignore */ }
+  return `${message} (server: ${host})`;
+}
+
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
@@ -85,7 +93,7 @@ function Login() {
       const { error: err } = await supabase.auth.signInWithPassword({ email: value, password });
       setBusy(false);
       if (err) {
-        setError(/invalid/i.test(err.message) ? (hi ? "ईमेल या पासवर्ड गलत है" : "Incorrect email or password") : err.message);
+        setError(/invalid/i.test(err.message) ? (hi ? "ईमेल या पासवर्ड गलत है" : "Incorrect email or password") : explainError(err.message));
         return;
       }
       goAfterAuthentication();
@@ -97,7 +105,7 @@ function Login() {
       });
       setBusy(false);
       if (err) {
-        setError(err.message);
+        setError(explainError(err.message));
         return;
       }
       if (data.session) goAfterAuthentication();
