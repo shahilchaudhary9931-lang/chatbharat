@@ -17,20 +17,21 @@ type Phase = "idle" | "calling" | "incoming" | "connecting" | "active";
 type CallInfo = { callId: string; peerId: string; peerName: string };
 
 // STUN finds each phone's public address. TURN relays the audio when two phones can't reach each other
-// directly (typical on mobile data). The TURN entries below are the free public Open Relay servers (best effort,
-// shared and rate limited). For reliable calls, replace them with your own TURN account.
+// directly (typical on mobile data). These are this app's own Metered TURN credentials. A TURN login is
+// always visible to the app's users, so it is not a private key; if it is ever abused, rotate it in the Metered dashboard.
 const ICE: RTCConfiguration = {
   iceServers: [
-    { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+    { urls: "stun:stun.relay.metered.ca:80" },
+    { urls: "stun:stun.l.google.com:19302" },
     {
       urls: [
-        "turn:openrelay.metered.ca:80",
-        "turn:openrelay.metered.ca:443",
-        "turn:openrelay.metered.ca:443?transport=tcp",
-        "turns:openrelay.metered.ca:443?transport=tcp",
+        "turn:global.relay.metered.ca:80",
+        "turn:global.relay.metered.ca:80?transport=tcp",
+        "turn:global.relay.metered.ca:443",
+        "turns:global.relay.metered.ca:443?transport=tcp",
       ],
-      username: "openrelayproject",
-      credential: "openrelayproject",
+      username: "f534b9394ec7cc9e53f48bc2",
+      credential: "tPJXZkzJuKQtOGjn",
     },
   ],
 };
