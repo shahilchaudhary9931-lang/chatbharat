@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { I18nProvider } from "@/lib/i18n";
 import { ThemeProvider } from "@/lib/theme";
 import { AppLockGate } from "@/components/AppLockGate";
+import { CallProvider } from "@/lib/call";
 import { AuthProvider } from "@/lib/auth";
 import { MessageNotifier } from "@/components/MessageNotifier";
 import { InstallAppPrompt } from "@/components/InstallAppPrompt";
@@ -117,6 +118,7 @@ function RootComponent() {
       <ThemeProvider>
         <I18nProvider>
           <AuthProvider>
+          <CallProvider>
           <div className="app-shell">
             <div key={pathname} className="anim-page">
               <Outlet />
@@ -125,6 +127,7 @@ function RootComponent() {
             <MessageNotifier />
             <InstallAppPrompt />
           </div>
+          </CallProvider>
           </AuthProvider>
         </I18nProvider>
       </ThemeProvider>

@@ -1,0 +1,378 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/auth";
+import { isBlockedByMe } from "@/lib/chat-db";
+
+/**
+ * 1-to-1 voice calls over WebRTC.
+ * Signalling uses Supabase Realtime broadcast only (no database tables):
+ *   - `call-in:<userId>`  : a user's "doorbell" (offer / cancel)
+ *   - `call:<callId>`     : the private line of one call (answer / decline / hangup)
+ * Offers and answers carry complete SDP (ICE gathered first) so no trickle signalling is needed.
+ * Limits: the other person must have the app open; without a TURN server some mobile networks can't connect.
+ */
+
+type Phase = "idle" | "calling" | "incoming" | "connecting" | "active";
+type CallInfo = { callId: string; peerId: string; peerName: string };
+
+const ICE: RTCConfiguration = {
+  iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
+};
+const RING_TIMEOUT_MS = 45_000;
+
+interface Ctx {
+  phase: Phase;
+  startCall: (peerId: string, peerName: string) => void;
+}
+const CallContext = createContext<Ctx>({ phase: "idle", startCall: () => {} });
+export const useCall = () => useContext(CallContext);
+
+function waitIce(pc: RTCPeerConnection): Promise<void> {
+  return new Promise((resolve) => {
+    if (pc.iceGatheringState === "complete") return resolve();
+    const done = () => {
+      clearTimeout(t);
+      pc.removeEventListener("icegatheringstatechange", check);
+      resolve();
+    };
+    const check = () => { if (pc.iceGatheringState === "complete") done(); };
+    const t = setTimeout(done, 3500);
+    pc.addEventListener("icegatheringstatechange", check);
+  });
+}
+
+function subscribe(ch: RealtimeChannel): Promise<boolean> {
+  return new Promise((resolve) => {
+    ch.subscribe((s) => {
+      if (s === "SUBSCRIBED") resolve(true);
+      else if (s === "CHANNEL_ERROR" || s === "TIMED_OUT" || s === "CLOSED") resolve(false);
+    });
+  });
+}
+
+function fmt(sec: number) {
+  return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+export function CallProvider({ children }: { children: ReactNode }) {
+  const { user, profile } = useAuth();
+  const [phase, setPhaseState] = useState<Phase>("idle");
+  const [info, setInfo] = useState<CallInfo | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const phaseRef = useRef<Phase>("idle");
+  const infoRef = useRef<CallInfo | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const lineRef = useRef<RealtimeChannel | null>(null); // call:<id>
+  const doorbellRef = useRef<RealtimeChannel | null>(null); // caller's channel to callee's doorbell
+  const pendingOffer = useRef<string | null>(null);
+  const ringTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tickTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const ringCtx = useRef<{ ctx: AudioContext; timer: ReturnType<typeof setInterval> } | null>(null);
+
+  const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
+  const flash = useCallback((m: string) => { setNotice(m); setTimeout(() => setNotice(null), 2800); }, []);
+
+  const stopRing = () => {
+    if (ringCtx.current) {
+      clearInterval(ringCtx.current.timer);
+      void ringCtx.current.ctx.close().catch(() => {});
+      ringCtx.current = null;
+    }
+    try { navigator.vibrate?.(0); } catch { /* ignore */ }
+  };
+  const startRing = () => {
+    stopRing();
+    try {
+      const ctx = new AudioContext();
+      const beep = () => {
+        [0, 0.35].forEach((delay) => {
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.frequency.value = 440;
+          g.gain.value = 0.08;
+          o.connect(g); g.connect(ctx.destination);
+          o.start(ctx.currentTime + delay);
+          o.stop(ctx.currentTime + delay + 0.25);
+        });
+        try { navigator.vibrate?.([300, 150, 300]); } catch { /* ignore */ }
+      };
+      beep();
+      ringCtx.current = { ctx, timer: setInterval(beep, 2200) };
+    } catch { /* audio may be blocked until the user taps */ }
+  };
+
+  const cleanup = useCallback(() => {
+    if (ringTimer.current) clearTimeout(ringTimer.current);
+    if (tickTimer.current) clearInterval(tickTimer.current);
+    ringTimer.current = null; tickTimer.current = null;
+    stopRing();
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    pcRef.current?.close();
+    pcRef.current = null;
+    if (lineRef.current) void supabase.removeChannel(lineRef.current);
+    if (doorbellRef.current) void supabase.removeChannel(doorbellRef.current);
+    lineRef.current = null; doorbellRef.current = null;
+    pendingOffer.current = null;
+    if (audioRef.current) audioRef.current.srcObject = null;
+    infoRef.current = null;
+    setInfo(null); setMuted(false); setSeconds(0);
+    setPhase("idle");
+  }, []);
+
+  const end = useCallback((message?: string) => {
+    cleanup();
+    if (message) flash(message);
+  }, [cleanup, flash]);
+
+  const makePc = useCallback((): RTCPeerConnection => {
+    const pc = new RTCPeerConnection(ICE);
+    pc.ontrack = (e) => {
+      if (audioRef.current) {
+        audioRef.current.srcObject = e.streams[0] ?? new MediaStream([e.track]);
+        void audioRef.current.play().catch(() => {});
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected") {
+        if (ringTimer.current) { clearTimeout(ringTimer.current); ringTimer.current = null; }
+        setPhase("active");
+        if (!tickTimer.current) tickTimer.current = setInterval(() => setSeconds((s) => s + 1), 1000);
+      } else if (pc.connectionState === "failed") {
+        end("Couldn't connect. Try on Wi-Fi.");
+      }
+    };
+    return pc;
+  }, [end]);
+
+  const getMic = async (): Promise<MediaStream | null> => {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch {
+      flash("Microphone permission is needed for calls.");
+      return null;
+    }
+  };
+
+  const joinLine = async (callId: string): Promise<RealtimeChannel | null> => {
+    const ch = supabase.channel(`call:${callId}`);
+    ch.on("broadcast", { event: "answer" }, async ({ payload }) => {
+      const pc = pcRef.current;
+      if (!pc || pc.signalingState !== "have-local-offer") return;
+      try {
+        await pc.setRemoteDescription({ type: "answer", sdp: String(payload?.sdp ?? "") });
+        if (phaseRef.current === "calling") setPhase("connecting");
+      } catch { end("Call failed"); }
+    });
+    ch.on("broadcast", { event: "decline" }, () => end(infoRef.current ? "Call declined" : undefined));
+    ch.on("broadcast", { event: "hangup" }, () => end("Call ended"));
+    const ok = await subscribe(ch);
+    if (!ok) { void supabase.removeChannel(ch); return null; }
+    lineRef.current = ch;
+    return ch;
+  };
+
+  const startCall = useCallback((peerId: string, peerName: string) => {
+    if (!user || phaseRef.current !== "idle") return;
+    void (async () => {
+      if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+        flash("Calls aren't supported on this browser.");
+        return;
+      }
+      const callId = crypto.randomUUID();
+      const ci: CallInfo = { callId, peerId, peerName };
+      infoRef.current = ci; setInfo(ci); setPhase("calling");
+      const stream = await getMic();
+      if (!stream) return cleanup();
+      streamRef.current = stream;
+      try {
+        const pc = makePc();
+        pcRef.current = pc;
+        stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+        const line = await joinLine(callId);
+        if (!line) return end("Couldn't start the call. Check your connection.");
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await waitIce(pc);
+        const bell = supabase.channel(`call-in:${peerId}`);
+        if (!(await subscribe(bell))) { void supabase.removeChannel(bell); return end("Couldn't reach the other person."); }
+        doorbellRef.current = bell;
+        await bell.send({
+          type: "broadcast",
+          event: "offer",
+          payload: { callId, from: user.id, name: profile?.username || "Someone", sdp: pc.localDescription?.sdp },
+        });
+        ringTimer.current = setTimeout(() => {
+          void bell.send({ type: "broadcast", event: "cancel", payload: { callId } });
+          end("No answer");
+        }, RING_TIMEOUT_MS);
+      } catch {
+        end("Call failed");
+      }
+    })();
+  }, [user, profile?.username, cleanup, end, flash, makePc]);
+
+  const accept = async () => {
+    const ci = infoRef.current;
+    const sdp = pendingOffer.current;
+    if (!ci || !sdp || phaseRef.current !== "incoming") return;
+    stopRing();
+    if (ringTimer.current) { clearTimeout(ringTimer.current); ringTimer.current = null; }
+    setPhase("connecting");
+    const stream = await getMic();
+    if (!stream) {
+      const l = await joinLine(ci.callId);
+      void l?.send({ type: "broadcast", event: "decline", payload: {} });
+      return cleanup();
+    }
+    streamRef.current = stream;
+    try {
+      const pc = makePc();
+      pcRef.current = pc;
+      stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+      await pc.setRemoteDescription({ type: "offer", sdp });
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await waitIce(pc);
+      const line = await joinLine(ci.callId);
+      if (!line) return end("Couldn't join the call.");
+      await line.send({ type: "broadcast", event: "answer", payload: { sdp: pc.localDescription?.sdp } });
+    } catch {
+      end("Call failed");
+    }
+  };
+
+  const decline = async () => {
+    const ci = infoRef.current;
+    if (!ci) return;
+    const line = await joinLine(ci.callId);
+    void line?.send({ type: "broadcast", event: "decline", payload: {} });
+    setTimeout(cleanup, 150);
+  };
+
+  const hangup = () => {
+    if (phaseRef.current === "calling" && doorbellRef.current && infoRef.current) {
+      void doorbellRef.current.send({ type: "broadcast", event: "cancel", payload: { callId: infoRef.current.callId } });
+    }
+    void lineRef.current?.send({ type: "broadcast", event: "hangup", payload: {} });
+    setTimeout(() => end(), 120);
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = !next; });
+    setMuted(next);
+  };
+
+  // Listen on my own doorbell while signed in
+  useEffect(() => {
+    if (!user) return;
+    const bell = supabase.channel(`call-in:${user.id}`);
+    bell.on("broadcast", { event: "offer" }, ({ payload }) => {
+      void (async () => {
+        const callId = String(payload?.callId ?? "");
+        const from = String(payload?.from ?? "");
+        const sdp = String(payload?.sdp ?? "");
+        if (!callId || !from || !sdp || from === user.id) return;
+        const tell = async (event: string) => {
+          const l = supabase.channel(`call:${callId}`);
+          if (await subscribe(l)) {
+            await l.send({ type: "broadcast", event, payload: {} });
+          }
+          setTimeout(() => void supabase.removeChannel(l), 500);
+        };
+        if (phaseRef.current !== "idle") return void tell("decline"); // busy
+        // Only ring for people I've chatted with and haven't blocked
+        const [blocked, chat] = await Promise.all([
+          isBlockedByMe(from),
+          supabase.from("messages").select("id").or(`sender_id.eq.${from},receiver_id.eq.${from}`).limit(1),
+        ]);
+        if (blocked || !chat.data || chat.data.length === 0) return;
+        if (phaseRef.current !== "idle") return void tell("decline");
+        const ci: CallInfo = { callId, peerId: from, peerName: String(payload?.name ?? "Someone") };
+        infoRef.current = ci; setInfo(ci);
+        pendingOffer.current = sdp;
+        setPhase("incoming");
+        startRing();
+        ringTimer.current = setTimeout(() => end(`Missed call from ${ci.peerName}`), RING_TIMEOUT_MS);
+      })();
+    });
+    bell.on("broadcast", { event: "cancel" }, ({ payload }) => {
+      if (phaseRef.current === "incoming" && infoRef.current?.callId === payload?.callId) {
+        end(`Missed call from ${infoRef.current?.peerName ?? "someone"}`);
+      }
+    });
+    void subscribe(bell);
+    return () => { void supabase.removeChannel(bell); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // Safety: release mic if the provider goes away
+  useEffect(() => () => cleanup(), [cleanup]);
+
+  const name = info?.peerName ?? "";
+  const status =
+    phase === "calling" ? "Calling…" :
+    phase === "incoming" ? "Incoming voice call" :
+    phase === "connecting" ? "Connecting…" :
+    phase === "active" ? fmt(seconds) : "";
+
+  return (
+    <CallContext.Provider value={{ phase, startCall }}>
+      {children}
+      <audio ref={audioRef} autoPlay playsInline />
+      {notice && phase === "idle" && (
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[95] px-4 py-2 rounded-full text-sm font-medium bg-foreground text-background shadow-lg anim-pop">
+          {notice}
+        </div>
+      )}
+      {phase !== "idle" && (
+        <div className="fixed inset-0 z-[90] flex flex-col items-center justify-between py-16 px-6 text-white anim-page"
+          style={{ background: "linear-gradient(180deg, #1f2937 0%, #0b1220 100%)" }}>
+          <div className="flex flex-col items-center gap-3 mt-10">
+            <div className={`w-28 h-28 rounded-full flex items-center justify-center text-5xl font-bold text-primary-foreground ${phase === "calling" || phase === "incoming" ? "animate-pulse" : ""}`}
+              style={{ background: "var(--color-primary)" }}>
+              {(name[0] ?? "?").toUpperCase()}
+            </div>
+            <h2 className="text-2xl font-semibold mt-2">{name}</h2>
+            <p className="text-sm opacity-80">{status}</p>
+          </div>
+
+          {phase === "incoming" ? (
+            <div className="flex gap-16 mb-6">
+              <CallBtn color="#ef4444" label="Decline" onClick={() => void decline()}><PhoneDown /></CallBtn>
+              <CallBtn color="#22c55e" label="Accept" onClick={() => void accept()}><PhoneUp /></CallBtn>
+            </div>
+          ) : (
+            <div className="flex gap-10 mb-6 items-end">
+              <CallBtn color={muted ? "#f8fafc" : "#334155"} dark={muted} label={muted ? "Unmute" : "Mute"} onClick={toggleMute}><MicIcon off={muted} /></CallBtn>
+              <CallBtn color="#ef4444" label="End" onClick={hangup}><PhoneDown /></CallBtn>
+            </div>
+          )}
+        </div>
+      )}
+    </CallContext.Provider>
+  );
+}
+
+function CallBtn({ children, color, label, onClick, dark }: { children: ReactNode; color: string; label: string; onClick: () => void; dark?: boolean }) {
+  return (
+    <button onClick={onClick} className="flex flex-col items-center gap-2 press" aria-label={label}>
+      <span className="w-16 h-16 rounded-full flex items-center justify-center shadow-lg" style={{ background: color, color: dark ? "#0f172a" : "#fff" }}>{children}</span>
+      <span className="text-xs opacity-80">{label}</span>
+    </button>
+  );
+}
+const ic = { width: 28, height: 28, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+const PHONE = "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z";
+const PhoneUp = () => <svg {...ic}><path d={PHONE} /></svg>;
+const PhoneDown = () => <svg {...ic} style={{ transform: "rotate(135deg)" }}><path d={PHONE} /></svg>;
+const MicIcon = ({ off }: { off: boolean }) => (
+  <svg {...ic}><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" />{off && <path d="M3 3l18 18" />}</svg>
+);
