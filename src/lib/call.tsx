@@ -83,6 +83,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [altAudio, setAltAudio] = useState(false);
   const altRef = useRef<{ ctx: AudioContext; src: MediaStreamAudioSourceNode } | null>(null);
   const gotRemote = useRef(false);
+  const peak = useRef({ mic: 0, hear: 0, t: 0 });
 
   const phaseRef = useRef<Phase>("idle");
   const infoRef = useRef<CallInfo | null>(null);
@@ -412,7 +413,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
             if (l || rm) route = l === "relay" || rm === "relay" ? "relay" : "direct";
           }
         });
-        setStats({ sent: Math.round(sent / 1024), recv: Math.round(recv / 1024), remote: gotRemote.current, micLvl, hearLvl, route });
+        // keep the loudest level of the last ~4 seconds so a pause in speech doesn't read as "silent"
+        const now = Date.now();
+        if (now - peak.current.t > 4000) peak.current = { mic: 0, hear: 0, t: now };
+        peak.current.mic = Math.max(peak.current.mic, micLvl);
+        peak.current.hear = Math.max(peak.current.hear, hearLvl);
+        setStats({ sent: Math.round(sent / 1024), recv: Math.round(recv / 1024), remote: gotRemote.current, micLvl: peak.current.mic, hearLvl: peak.current.hear, route });
         if (audioRef.current && audioRef.current.paused && gotRemote.current) setNeedsTap(true);
       } catch { /* ignore */ }
     }, 1000);
