@@ -240,7 +240,6 @@
               box-shadow 180ms ease,
               background-color 180ms ease,
               opacity 180ms ease;
-  will-change: transform;
 }
 .press:hover { transform: translateY(-1px); }
 .press:active { transform: scale(0.96); transition-duration: 90ms; }

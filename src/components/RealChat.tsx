@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -82,6 +82,87 @@ function Attachment({ m }: { m: DbMessage }) {
     </a>
   );
 }
+
+type RowProps = {
+  m: ChatMessage;
+  fromMe: boolean;
+  quoted?: DbMessage;
+  quotedMine: boolean;
+  shownName: string;
+  highlighted: boolean;
+  pinned: boolean;
+  rxEmoji: string;
+  rxCount: number;
+  receipts: boolean;
+  animate: boolean;
+  L: Record<string, string>;
+  onPress: (m: DbMessage) => void;
+  onCancel: () => void;
+  onActions: (m: DbMessage) => void;
+  onRetry: (m: ChatMessage) => void;
+};
+
+// One chat bubble. Memoised so typing in the composer doesn't re-render every message.
+const MessageRow = memo(function MessageRow({
+  m, fromMe, quoted, quotedMine, shownName, highlighted, pinned, rxEmoji, rxCount, receipts, animate, L,
+  onPress, onCancel, onActions, onRetry,
+}: RowProps) {
+  return (
+    <div id={`msg-${m.id}`} className={`flex rounded-xl transition-colors duration-500 ${highlighted ? "bg-primary/15" : ""} ${fromMe ? "justify-end" : "justify-start"}`}>
+      <div
+        className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-sm ${animate ? "anim-bubble" : ""} select-none ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"}`}
+        style={{
+          background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
+          color: "var(--color-foreground)",
+        }}
+        onPointerDown={() => !m.deleted_for_everyone && onPress(m)}
+        onPointerUp={onCancel}
+        onPointerLeave={onCancel}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          if (!m.deleted_for_everyone) onActions(m);
+        }}
+      >
+        {m.deleted_for_everyone ? (
+          <span className="italic text-muted-foreground">{L.deleted}</span>
+        ) : (
+          <>
+            {quoted && (
+              <div className="mb-1 rounded-lg bg-black/5 border-l-4 border-primary px-2 py-1 text-xs">
+                <div className="font-semibold text-primary">{quotedMine ? L.you : shownName}</div>
+                <div className="truncate text-muted-foreground">{previewOf(quoted)}</div>
+              </div>
+            )}
+            <Attachment m={m} />
+            {m.message_text && <span className="whitespace-pre-wrap break-words"><Linkify text={m.message_text} /></span>}
+          </>
+        )}
+        <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
+          {pinned && !m.deleted_for_everyone && <span aria-label="pinned">📌</span>}
+          {timeOf(m.created_at)}
+        {fromMe && !m.deleted_for_everyone && <Ticks status={m.deliveryState === "sending" ? "sent" : m.read_at && receipts ? "seen" : "delivered"} />}
+        {m.deliveryState === "failed" && (
+          <span className="ml-1 inline-flex items-center gap-1 align-bottom">
+            <span className="text-[10px] text-destructive">{L.failed}</span>
+            <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => onRetry(m)}>{L.retry}</Button>
+          </span>
+        )}
+        </span>
+        {!m.deleted_for_everyone && rxCount > 0 && (
+          <div className={`-mb-4 mt-1 flex ${fromMe ? "justify-end" : "justify-start"}`}>
+            <button
+              onClick={() => onActions(m)}
+              className="inline-flex items-center gap-0.5 rounded-full bg-card border border-border px-1.5 py-0.5 text-xs shadow-sm anim-pop"
+            >
+              {rxEmoji}
+              {rxCount > 1 && <span className="text-[10px] text-muted-foreground ml-0.5">{rxCount}</span>}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
 
 export function RealChat({ peerId }: { peerId: string }) {
   const { user, loading } = useAuth();
@@ -501,6 +582,16 @@ export function RealChat({ peerId }: { peerId: string }) {
   };
 
   const wallpaper = useChatWallpaper();
+  const receiptsOn = readPrivacy().readReceipts;
+  // Stable callbacks so memoised rows don't re-render on every keystroke
+  const fnRef = useRef({ startPress, cancelPress, retryText });
+  fnRef.current = { startPress, cancelPress, retryText };
+  const onPress = useCallback((m: DbMessage) => fnRef.current.startPress(m), []);
+  const onCancel = useCallback(() => fnRef.current.cancelPress(), []);
+  const onRetry = useCallback((m: ChatMessage) => fnRef.current.retryText(m), []);
+  // Only messages that arrive after the chat opened get the pop-in animation
+  const initialIds = useRef<Set<string> | null>(null);
+  if (ready && initialIds.current === null) initialIds.current = new Set(messages.map((m) => m.id));
   const hideSeen = readPrivacy().lastSeen === "nobody";
   const status = peerTyping ? L.typing : hideSeen ? "" : online ? L.online : lastSeenText(peerLastSeen, hi);
 
@@ -597,60 +688,27 @@ export function RealChat({ peerId }: { peerId: string }) {
         {messages.map((m) => {
           const fromMe = m.sender_id === user?.id;
           const quoted = m.reply_to_id ? byId.get(m.reply_to_id) : undefined;
+          const rx = reactionsOf(m.id);
           return (
-            <div key={m.id} id={`msg-${m.id}`} className={`flex rounded-xl transition-colors duration-500 ${highlightId === m.id ? "bg-primary/15" : ""} ${fromMe ? "justify-end" : "justify-start"}`}>
-              <div
-                className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-sm anim-bubble select-none ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"}`}
-                style={{
-                  background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
-                  color: "var(--color-foreground)",
-                }}
-                onPointerDown={() => !m.deleted_for_everyone && startPress(m)}
-                onPointerUp={cancelPress}
-                onPointerLeave={cancelPress}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  if (!m.deleted_for_everyone) setActionMsg(m);
-                }}
-              >
-                {m.deleted_for_everyone ? (
-                  <span className="italic text-muted-foreground">{L.deleted}</span>
-                ) : (
-                  <>
-                    {quoted && (
-                      <div className="mb-1 rounded-lg bg-black/5 border-l-4 border-primary px-2 py-1 text-xs">
-                        <div className="font-semibold text-primary">{quoted.sender_id === user?.id ? L.you : shownName}</div>
-                        <div className="truncate text-muted-foreground">{previewOf(quoted)}</div>
-                      </div>
-                    )}
-                    <Attachment m={m} />
-                    {m.message_text && <span className="whitespace-pre-wrap break-words"><Linkify text={m.message_text} /></span>}
-                  </>
-                )}
-                <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
-                  {isPinned(m.id) && !m.deleted_for_everyone && <span aria-label="pinned">📌</span>}
-                  {timeOf(m.created_at)}
-                {fromMe && !m.deleted_for_everyone && <Ticks status={m.deliveryState === "sending" ? "sent" : m.read_at && readPrivacy().readReceipts ? "seen" : "delivered"} />}
-                {m.deliveryState === "failed" && (
-                  <span className="ml-1 inline-flex items-center gap-1 align-bottom">
-                    <span className="text-[10px] text-destructive">{L.failed}</span>
-                    <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => retryText(m)}>{L.retry}</Button>
-                  </span>
-                )}
-                </span>
-                {!m.deleted_for_everyone && reactionsOf(m.id).length > 0 && (
-                  <div className={`-mb-4 mt-1 flex ${fromMe ? "justify-end" : "justify-start"}`}>
-                    <button
-                      onClick={() => setActionMsg(m)}
-                      className="inline-flex items-center gap-0.5 rounded-full bg-card border border-border px-1.5 py-0.5 text-xs shadow-sm anim-pop"
-                    >
-                      {[...new Set(reactionsOf(m.id).map((r) => r.emoji))].join("")}
-                      {reactionsOf(m.id).length > 1 && <span className="text-[10px] text-muted-foreground ml-0.5">{reactionsOf(m.id).length}</span>}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+            <MessageRow
+              key={m.id}
+              m={m}
+              fromMe={fromMe}
+              quoted={quoted}
+              quotedMine={quoted?.sender_id === user?.id}
+              shownName={shownName}
+              highlighted={highlightId === m.id}
+              pinned={isPinned(m.id)}
+              rxEmoji={[...new Set(rx.map((r) => r.emoji))].join("")}
+              rxCount={rx.length}
+              receipts={receiptsOn}
+              animate={!initialIds.current?.has(m.id)}
+              L={L}
+              onPress={onPress}
+              onCancel={onCancel}
+              onActions={setActionMsg}
+              onRetry={onRetry}
+            />
           );
         })}
         {peerTyping && (

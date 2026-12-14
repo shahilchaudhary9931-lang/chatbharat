@@ -429,7 +429,7 @@ function Home() {
 
 
       {/* Bottom navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-border bg-background/95 backdrop-blur py-1.5">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-border bg-background py-1.5">
         {[
           { label: lang === "hi" ? "चैट" : "Chats", icon: "chat", onClick: () => setTab("chats"), active: tab === "chats" },
           { label: lang === "hi" ? "स्टेटस" : "Status", icon: "camera", onClick: () => navigate({ to: "/status" }), active: false },
