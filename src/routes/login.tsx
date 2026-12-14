@@ -10,7 +10,7 @@ import { takePendingInvitePeer } from "@/lib/invites";
 function explainError(message: string) {
   if (!/failed to fetch|networkerror|load failed/i.test(message)) return message;
   let host = "unknown";
-  try { host = new URL(String(import.meta.env.VITE_SUPABASE_URL)).host; } catch { /* ignore */ }
+  try { host = new URL(String(import.meta.env.VITE_SUPABASE_URL).replace(/\s+/g, "")).host; } catch { /* ignore */ }
   return `${message} (server: ${host})`;
 }
 
