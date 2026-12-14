@@ -3,6 +3,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { isBlockedByMe } from "@/lib/chat-db";
+import { addCallLog } from "@/lib/call-log";
 
 /**
  * 1-to-1 voice calls over WebRTC.
@@ -83,6 +84,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [altAudio, setAltAudio] = useState(false);
   const altRef = useRef<{ ctx: AudioContext; src: MediaStreamAudioSourceNode } | null>(null);
   const gotRemote = useRef(false);
+  const dirRef = useRef<"out" | "in">("out");
+  const connectedAt = useRef(0);
   const peak = useRef({ mic: 0, hear: 0, t: 0 });
 
   const phaseRef = useRef<Phase>("idle");
@@ -180,6 +183,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
   };
 
   const cleanup = useCallback(() => {
+    const ci = infoRef.current;
+    if (ci) {
+      const duration = connectedAt.current ? Math.round((Date.now() - connectedAt.current) / 1000) : 0;
+      const kind = dirRef.current === "out" ? "out" : connectedAt.current ? "in" : "missed";
+      addCallLog({ id: ci.callId, peerId: ci.peerId, name: ci.peerName, kind, ts: Date.now(), duration });
+    }
+    connectedAt.current = 0;
     if (ringTimer.current) clearTimeout(ringTimer.current);
     if (tickTimer.current) clearInterval(tickTimer.current);
     ringTimer.current = null; tickTimer.current = null;
@@ -218,6 +228,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "connected") {
+        if (!connectedAt.current) connectedAt.current = Date.now();
         if (ringTimer.current) { clearTimeout(ringTimer.current); ringTimer.current = null; }
         setPhase("active");
         if (!tickTimer.current) tickTimer.current = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -263,6 +274,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         return;
       }
       primeAudio();
+      dirRef.current = "out";
       const callId = crypto.randomUUID();
       const ci: CallInfo = { callId, peerId, peerName };
       infoRef.current = ci; setInfo(ci); setPhase("calling");
@@ -377,6 +389,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         const ci: CallInfo = { callId, peerId: from, peerName: String(payload?.name ?? "Someone") };
         infoRef.current = ci; setInfo(ci);
         pendingOffer.current = sdp;
+        dirRef.current = "in";
         setPhase("incoming");
         startRing();
         ringTimer.current = setTimeout(() => end(`Missed call from ${ci.peerName}`), RING_TIMEOUT_MS);

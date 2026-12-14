@@ -3,13 +3,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useContactNames } from "@/lib/contact-names";
 const stories: typeof import("@/lib/mock-data").stories = [];
-const calls: typeof import("@/lib/mock-data").calls = [];
 const chats: typeof import("@/lib/mock-data").chats = [];
 import { Avatar } from "@/components/Avatar";
 import { Ticks } from "@/components/Ticks";
 import { useAuth } from "@/lib/auth";
 import { fetchConversations, deleteConversation, type Conversation, type DbMessage } from "@/lib/chat-db";
 import { supabase } from "@/integrations/supabase/client";
+import { useCall } from "@/lib/call";
+import { readCallLog, clearCallLog, hueFor, formatCallTime, formatDuration, type CallLogEntry } from "@/lib/call-log";
 import { loadStatusMeta, getStatusUrl, type StatusMeta } from "@/lib/status-store";
 
 
@@ -33,6 +34,14 @@ function Home() {
   const { t, lang } = useI18n();
   const { displayName } = useContactNames();
   const [tab, setTab] = useState<Tab>("chats");
+  const call = useCall();
+  const [callLog, setCallLog] = useState<CallLogEntry[]>([]);
+  useEffect(() => {
+    const load = () => setCallLog(readCallLog());
+    load();
+    window.addEventListener("cw-call-log", load);
+    return () => window.removeEventListener("cw-call-log", load);
+  }, []);
   const [q, setQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -402,28 +411,48 @@ function Home() {
       )}
 
       {tab === "calls" && (
-        <ul key="calls" className="flex-1 anim-stagger">
-          {calls.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 hover-lift">
-
-              <Avatar name={c.name} hue={c.avatarHue} size={48} />
-              <div className="flex-1 min-w-0 border-b border-border/60 pb-3 -mb-3">
-                <div className={`font-semibold truncate ${c.direction === "missed" ? "text-destructive" : ""}`}>{c.name}</div>
-                <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                  <ArrowIcon direction={c.direction} />
-                  <span>{c.time}</span>
-                </div>
-              </div>
+        <div key="calls" className="flex-1">
+          {callLog.length === 0 ? (
+            <div className="px-8 py-16 text-center text-muted-foreground">
+              <div className="text-base font-semibold text-foreground mb-1">{lang === "hi" ? "अभी कोई कॉल नहीं" : "No calls yet"}</div>
+              <p className="text-sm">{lang === "hi" ? "चैट में 📞 दबाकर वॉइस कॉल करें। हिस्ट्री इसी फ़ोन में रहती है।" : "Tap 📞 inside a chat to make a voice call. History is kept on this phone."}</p>
+            </div>
+          ) : (
+            <>
+              <ul className="anim-stagger">
+                {callLog.map((c) => (
+                  <li key={c.id} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 hover-lift">
+                    <Avatar name={c.name} hue={hueFor(c.name)} size={48} />
+                    <div className="flex-1 min-w-0 border-b border-border/60 pb-3 -mb-3">
+                      <div className={`font-semibold truncate ${c.kind === "missed" ? "text-destructive" : ""}`}>{c.name}</div>
+                      <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                        <ArrowIcon direction={c.kind === "out" ? "outgoing" : c.kind === "in" ? "incoming" : "missed"} />
+                        <span>
+                          {formatCallTime(c.ts)}
+                          {c.duration > 0 ? ` · ${formatDuration(c.duration)}` : c.kind === "out" ? ` · ${lang === "hi" ? "जवाब नहीं मिला" : "No answer"}` : c.kind === "missed" ? ` · ${lang === "hi" ? "मिस्ड" : "Missed"}` : ""}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => call.startCall(c.peerId, c.name)}
+                      disabled={call.phase !== "idle"}
+                      className="p-2 rounded-full text-primary press disabled:opacity-40"
+                      aria-label="Voice call"
+                    >
+                      <PhoneIcon />
+                    </button>
+                  </li>
+                ))}
+              </ul>
               <button
-                onClick={() => alert(`${c.type === "video" ? "Video" : "Voice"} call · ${c.name}`)}
-                className="p-2 rounded-full text-primary press"
-                aria-label={c.type}
+                onClick={() => { if (confirm(lang === "hi" ? "कॉल हिस्ट्री साफ़ करें?" : "Clear call history?")) clearCallLog(); }}
+                className="block mx-auto my-4 text-xs text-muted-foreground underline press"
               >
-                {c.type === "video" ? <VideoIcon /> : <PhoneIcon />}
+                {lang === "hi" ? "हिस्ट्री साफ़ करें" : "Clear history"}
               </button>
-            </li>
-          ))}
-        </ul>
+            </>
+          )}
+        </div>
       )}
 
 
