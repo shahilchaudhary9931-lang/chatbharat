@@ -394,6 +394,10 @@ export function RealChat({ peerId }: { peerId: string }) {
 
   const send = () => {
     const text = draft.trim();
+    if (text.length > 4000) {
+      setSendError(hi ? "संदेश बहुत लंबा है (4000 अक्षर तक)" : "Message is too long (max 4000 characters)");
+      return;
+    }
     if (!text || !user || blocked) return;
     const reply = replyTo;
     const optimistic: ChatMessage = {

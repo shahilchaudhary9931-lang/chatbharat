@@ -17,7 +17,11 @@ function toHref(raw: string): string | null {
 }
 
 /** Turns URLs inside a chat message into tappable links. Only http/https are linked. */
-export function Linkify({ text }: { text: string }) {
+export const MAX_RENDERED_CHARS = 5000;
+
+export function Linkify({ text: fullText }: { text: string }) {
+  // Very long messages are cut for display so they can't slow down or freeze the chat
+  const text = fullText.length > MAX_RENDERED_CHARS ? `${fullText.slice(0, MAX_RENDERED_CHARS)}… (message cut)` : fullText;
   const parts: ReactNode[] = [];
   let last = 0;
   let key = 0;

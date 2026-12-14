@@ -18,7 +18,7 @@ export const searchProfilesByUsername = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let request = supabaseAdmin
       .from("profiles")
-      .select("id, username, about, avatar_url")
+      .select("id, username, avatar_url")
       .neq("id", context.userId)
       .not("username", "is", null)
       .order("username", { ascending: true })
@@ -56,6 +56,17 @@ export const getChatProfile = createServerFn({ method: "POST" })
       console.error("Chat profile lookup failed", { code: error.code });
       throw new Error("Unable to open this chat right now");
     }
+    if (!profile) return profile;
+
+    // Strangers only get the basics. "About" and "last seen" are shared once the two have chatted.
+    const { data: shared } = await supabaseAdmin
+      .from("messages")
+      .select("id")
+      .or(
+        `and(sender_id.eq.${context.userId},receiver_id.eq.${data.profileId}),and(sender_id.eq.${data.profileId},receiver_id.eq.${context.userId})`,
+      )
+      .limit(1);
+    if (!shared?.length) return { ...profile, about: null, last_seen: null };
 
     return profile;
   });

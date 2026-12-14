@@ -47,6 +47,26 @@ export const notifyNewMessage = createServerFn({ method: "POST" })
     const { buildPushPayload } = await import("@block65/webcrypto-web-push");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    // Only allow an alert for a message this user really just sent to this receiver,
+    // and never to someone who blocked them.
+    const since = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+    const [{ data: recent }, { data: blocked }] = await Promise.all([
+      supabaseAdmin
+        .from("messages")
+        .select("id")
+        .eq("sender_id", context.userId)
+        .eq("receiver_id", data.receiverId)
+        .gte("created_at", since)
+        .limit(1),
+      supabaseAdmin
+        .from("user_blocks")
+        .select("blocked_id")
+        .eq("blocker_id", data.receiverId)
+        .eq("blocked_id", context.userId)
+        .limit(1),
+    ]);
+    if (!recent?.length || blocked?.length) return { sent: 0 };
+
     const [{ data: sender }, { data: subs }] = await Promise.all([
       supabaseAdmin.from("profiles").select("username").eq("id", context.userId).maybeSingle(),
       supabaseAdmin
