@@ -62,6 +62,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [needsTap, setNeedsTap] = useState(false);
+  const [stats, setStats] = useState<{ sent: number; recv: number; remote: boolean } | null>(null);
+  const gotRemote = useRef(false);
 
   const phaseRef = useRef<Phase>("idle");
   const infoRef = useRef<CallInfo | null>(null);
@@ -77,6 +80,24 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const setPhase = (p: Phase) => { phaseRef.current = p; setPhaseState(p); };
   const flash = useCallback((m: string) => { setNotice(m); setTimeout(() => setNotice(null), 2800); }, []);
+
+  const playRemote = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.muted = false;
+    el.volume = 1;
+    el.play().then(() => setNeedsTap(false)).catch(() => setNeedsTap(true));
+  };
+
+  // Called from a tap (Call / Accept) so the browser lets sound play later
+  const primeAudio = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    try {
+      if (!el.srcObject) el.srcObject = new MediaStream();
+      void el.play().catch(() => {});
+    } catch { /* ignore */ }
+  };
 
   const stopRing = () => {
     if (ringCtx.current) {
@@ -122,6 +143,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     pendingOffer.current = null;
     if (audioRef.current) audioRef.current.srcObject = null;
     infoRef.current = null;
+    gotRemote.current = false;
+    setNeedsTap(false); setStats(null);
     setInfo(null); setMuted(false); setSeconds(0);
     setPhase("idle");
   }, []);
@@ -134,9 +157,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const makePc = useCallback((): RTCPeerConnection => {
     const pc = new RTCPeerConnection(ICE);
     pc.ontrack = (e) => {
+      gotRemote.current = true;
       if (audioRef.current) {
         audioRef.current.srcObject = e.streams[0] ?? new MediaStream([e.track]);
-        void audioRef.current.play().catch(() => {});
+        playRemote();
       }
     };
     pc.onconnectionstatechange = () => {
@@ -185,6 +209,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         flash("Calls aren't supported on this browser.");
         return;
       }
+      primeAudio();
       const callId = crypto.randomUUID();
       const ci: CallInfo = { callId, peerId, peerName };
       infoRef.current = ci; setInfo(ci); setPhase("calling");
@@ -223,6 +248,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const sdp = pendingOffer.current;
     if (!ci || !sdp || phaseRef.current !== "incoming") return;
     stopRing();
+    primeAudio();
     if (ringTimer.current) { clearTimeout(ringTimer.current); ringTimer.current = null; }
     setPhase("connecting");
     const stream = await getMic();
@@ -313,6 +339,25 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
+  // Live numbers so a silent call can be diagnosed: how much audio is sent / received
+  useEffect(() => {
+    if (phase !== "active" && phase !== "connecting") return;
+    const id = setInterval(async () => {
+      const pc = pcRef.current;
+      if (!pc) return;
+      try {
+        let sent = 0, recv = 0;
+        (await pc.getStats()).forEach((r) => {
+          if (r.type === "outbound-rtp" && r.kind === "audio") sent += r.bytesSent ?? 0;
+          if (r.type === "inbound-rtp" && r.kind === "audio") recv += r.bytesReceived ?? 0;
+        });
+        setStats({ sent: Math.round(sent / 1024), recv: Math.round(recv / 1024), remote: gotRemote.current });
+        if (audioRef.current && audioRef.current.paused && gotRemote.current) setNeedsTap(true);
+      } catch { /* ignore */ }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [phase]);
+
   // Safety: release mic if the provider goes away
   useEffect(() => () => cleanup(), [cleanup]);
 
@@ -342,6 +387,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
             </div>
             <h2 className="text-2xl font-semibold mt-2">{name}</h2>
             <p className="text-sm opacity-80">{status}</p>
+            {needsTap && (
+              <button onClick={playRemote} className="mt-3 px-5 py-2 rounded-full bg-white text-black text-sm font-semibold press">
+                Tap to turn on sound
+              </button>
+            )}
+            {stats && (
+              <p className="mt-2 text-[11px] opacity-60">
+                mic sent {stats.sent} KB · heard {stats.recv} KB
+              </p>
+            )}
           </div>
 
           {phase === "incoming" ? (
