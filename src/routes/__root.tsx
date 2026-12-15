@@ -68,7 +68,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1, interactive-widget=resizes-content" },
       { title: "KOTHRIX — Simple, secure messaging" },
       { name: "description", content: "KOTHRIX: a clean, modern bilingual (English / हिंदी) chat experience." },
       { name: "theme-color", content: "#FACC15" },

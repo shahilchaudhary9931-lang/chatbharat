@@ -198,6 +198,26 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [toast, setToast] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [dbg, setDbg] = useState("");
+  // Keep the chat pinned to the visible area so the header never scrolls away when the keyboard opens.
+  const [vv, setVv] = useState<{ h: number; top: number } | null>(null);
+  const stableH = useRef(0);
+  useEffect(() => {
+    const v = window.visualViewport;
+    const update = () => {
+      stableH.current = Math.max(stableH.current, window.innerHeight, v?.height ?? 0);
+      if (v) setVv({ h: v.height, top: v.offsetTop });
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    update();
+    v?.addEventListener("resize", update);
+    v?.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    return () => {
+      v?.removeEventListener("resize", update);
+      v?.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
   const { displayName, setContactName: saveContactName } = useContactNames();
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -619,7 +639,15 @@ export function RealChat({ peerId }: { peerId: string }) {
   const status = peerTyping ? L.typing : hideSeen ? "" : online ? L.online : lastSeenText(peerLastSeen, hi);
 
   return (
-    <div className="h-[100dvh] flex flex-col overflow-hidden" style={wallpaper.style}>
+    <div
+      className="fixed left-0 right-0 flex flex-col overflow-hidden isolate"
+      style={{ top: vv ? vv.top : 0, height: vv ? vv.h : "100dvh" }}
+    >
+      <div
+        aria-hidden
+        className="absolute left-0 top-0 w-full pointer-events-none"
+        style={{ ...wallpaper.style, height: stableH.current || "100lvh", zIndex: -1 }}
+      />
       <header
         className="px-2 py-2 flex items-center gap-2 z-20 shrink-0"
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}
