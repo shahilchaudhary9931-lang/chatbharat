@@ -102,8 +102,10 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
   });
 }
 
+export const threadDebug = { rows: 0, hidden: 0, err: "" };
+
 export async function fetchThread(userId: string, peerId: string): Promise<DbMessage[]> {
-  const [{ data }, hidden] = await Promise.all([
+  const [{ data, error }, hidden] = await Promise.all([
     supabase
       .from("messages")
       .select(MSG_COLS)
@@ -114,7 +116,12 @@ export async function fetchThread(userId: string, peerId: string): Promise<DbMes
       .limit(500),
     hiddenIds(),
   ]);
-  return ((data as DbMessage[]) ?? []).filter((m) => !hidden.has(m.id));
+  const rows = (data as DbMessage[]) ?? [];
+  const shown = rows.filter((m) => !hidden.has(m.id));
+  threadDebug.rows = rows.length;
+  threadDebug.hidden = rows.length - shown.length;
+  threadDebug.err = error ? error.message : "";
+  return shown;
 }
 
 export async function sendDbMessage(

@@ -8,6 +8,7 @@ import { Avatar } from "@/components/Avatar";
 import { Ticks } from "@/components/Ticks";
 import {
   fetchThread,
+  threadDebug,
   sendDbMessage,
   uploadAttachment,
   attachmentUrl,
@@ -264,6 +265,9 @@ export function RealChat({ peerId }: { peerId: string }) {
       setPeerLastSeen(prof?.last_seen ?? null);
       setBlocked(isBlocked);
       setMessages(thread);
+      if (thread.length === 0 && (threadDebug.rows > 0 || threadDebug.err)) {
+        flash(`Chat khali: DB rows=${threadDebug.rows}, hidden=${threadDebug.hidden}${threadDebug.err ? ", err=" + threadDebug.err : ""}`);
+      }
       fetchReactions(thread.map((m) => m.id)).then((r) => active && setReactions(r));
       fetchPins(thread.map((m) => m.id)).then((p) => active && setPins(p));
       setReady(true);
