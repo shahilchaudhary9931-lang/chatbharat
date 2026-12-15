@@ -197,6 +197,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [reporting, setReporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [dbg, setDbg] = useState("");
   const { displayName, setContactName: saveContactName } = useContactNames();
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -266,6 +267,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       setBlocked(isBlocked);
       setMessages(thread);
       if (true) {
+        setDbg(`Load: shown=${thread.length}, DB rows=${threadDebug.rows}, hidden=${threadDebug.hidden}${threadDebug.err ? ", err=" + threadDebug.err : ""}`);
         flash(`Load: shown=${thread.length}, DB rows=${threadDebug.rows}, hidden=${threadDebug.hidden}${threadDebug.err ? ", err=" + threadDebug.err : ""}`);
       }
       fetchReactions(thread.map((m) => m.id)).then((r) => active && setReactions(r));
@@ -742,6 +744,7 @@ export function RealChat({ peerId }: { peerId: string }) {
         )}
       </div>
 
+      {dbg && <div className="text-center text-[10px] text-muted-foreground pb-0.5">{dbg}</div>}
       {sendError && <div className="text-center text-xs text-destructive pb-1">{sendError}</div>}
 
       {blocked ? (
