@@ -254,10 +254,19 @@ export function RealChat({ peerId }: { peerId: string }) {
     }
     let active = true;
     (async () => {
+      let profErr = "";
       const [prof, thread, isBlocked] = await Promise.all([
-        fetchChatProfile({ data: { profileId: peerId } }),
-        fetchThread(user.id, peerId),
-        isBlockedByMe(peerId),
+        fetchChatProfile({ data: { profileId: peerId } }).catch(async (e: unknown) => {
+          profErr = e instanceof Error ? e.message : String(e);
+          const { data: p } = await supabase
+            .from("profiles")
+            .select("id, username, avatar_url")
+            .eq("id", peerId)
+            .maybeSingle();
+          return p ? { ...p, about: null, last_seen: null } : null;
+        }),
+        fetchThread(user.id, peerId).catch(() => [] as DbMessage[]),
+        isBlockedByMe(peerId).catch(() => false),
       ]);
       if (!active) return;
       setPeerName(prof?.username || "Chat");
@@ -267,7 +276,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       setBlocked(isBlocked);
       setMessages(thread);
       if (true) {
-        setDbg(`Load: shown=${thread.length}, DB rows=${threadDebug.rows}, hidden=${threadDebug.hidden}${threadDebug.err ? ", err=" + threadDebug.err : ""}`);
+        setDbg(`Load: shown=${thread.length}, DB rows=${threadDebug.rows}, hidden=${threadDebug.hidden}${threadDebug.err ? ", err=" + threadDebug.err : ""}${profErr ? ", profile-err=" + profErr : ""}`);
         flash(`Load: shown=${thread.length}, DB rows=${threadDebug.rows}, hidden=${threadDebug.hidden}${threadDebug.err ? ", err=" + threadDebug.err : ""}`);
       }
       fetchReactions(thread.map((m) => m.id)).then((r) => active && setReactions(r));
