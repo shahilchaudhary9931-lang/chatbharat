@@ -265,8 +265,8 @@ export function RealChat({ peerId }: { peerId: string }) {
       setPeerLastSeen(prof?.last_seen ?? null);
       setBlocked(isBlocked);
       setMessages(thread);
-      if (thread.length === 0 && (threadDebug.rows > 0 || threadDebug.err)) {
-        flash(`Chat khali: DB rows=${threadDebug.rows}, hidden=${threadDebug.hidden}${threadDebug.err ? ", err=" + threadDebug.err : ""}`);
+      if (true) {
+        flash(`Load: shown=${thread.length}, DB rows=${threadDebug.rows}, hidden=${threadDebug.hidden}${threadDebug.err ? ", err=" + threadDebug.err : ""}`);
       }
       fetchReactions(thread.map((m) => m.id)).then((r) => active && setReactions(r));
       fetchPins(thread.map((m) => m.id)).then((p) => active && setPins(p));
@@ -382,6 +382,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       reply_to_id: message.reply_to_id,
     });
     if (error) {
+      flash("Send error: " + error.message);
       setMessages((prev) => prev.map((item) => item.id === message.id && item.deliveryState === "sending"
         ? { ...item, deliveryState: "failed" }
         : item));
@@ -389,6 +390,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       setTimeout(() => setSendError(null), 2500);
       return;
     }
+    if (!data) flash("Send: saved? no row returned");
     if (data) {
       setMessages((prev) => prev.map((item) => item.id === message.id ? data as DbMessage : item));
       setSendError(null);
