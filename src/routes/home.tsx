@@ -51,10 +51,11 @@ function Home() {
   const { user, profile } = useAuth();
   const [convos, setConvos] = useState<Conversation[]>([]);
   const [deletingPeer, setDeletingPeer] = useState<Conversation | null>(null);
+  const [deleteArmed, setDeleteArmed] = useState(false);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startPress = (c: Conversation) => {
-    pressTimer.current = setTimeout(() => setDeletingPeer(c), 450);
+    pressTimer.current = setTimeout(() => { setDeleteArmed(false); setDeletingPeer(c); }, 700);
   };
   const cancelPress = () => {
     if (pressTimer.current) clearTimeout(pressTimer.current);
@@ -231,9 +232,10 @@ function Home() {
                 onPointerDown={() => startPress(c)}
                 onPointerUp={cancelPress}
                 onPointerLeave={cancelPress}
+                onPointerCancel={cancelPress}
+                onPointerMove={(e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) cancelPress(); }}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setDeletingPeer(c);
                 }}
               >
                 <Link
@@ -494,13 +496,13 @@ function Home() {
               {deletingPeer.peerName}
             </div>
             <button
-              onClick={() => void confirmDeleteChat()}
+              onClick={() => { if (deleteArmed) void confirmDeleteChat(); else setDeleteArmed(true); }}
               className="w-full px-4 py-3.5 text-sm font-semibold text-destructive hover:bg-muted/60 press flex items-center justify-center gap-2"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
               </svg>
-              Delete chat
+              {deleteArmed ? "Tap again to delete this chat" : "Delete chat"}
             </button>
             <button
               onClick={() => setDeletingPeer(null)}
