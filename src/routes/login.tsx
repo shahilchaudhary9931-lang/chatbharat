@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 import { takePendingInvitePeer } from "@/lib/invites";
 
 // "Failed to fetch" gives no clue which server the app is talking to; show it so a wrong setup is easy to spot.
@@ -117,17 +116,19 @@ function Login() {
     setError(null);
     setInfo(null);
     setBusy(true);
-    const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
+    const { error: err } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin },
     });
-    if (result.error) {
+    if (err) {
       setBusy(false);
-      setError(result.error.message);
-      return;
+      setError(
+        /provider is not enabled|Unsupported provider/i.test(err.message)
+          ? (hi ? "Google लॉगिन अभी चालू नहीं है।" : "Google sign-in isn't turned on yet.")
+          : err.message,
+      );
     }
-    if (result.redirected) return;
-    setBusy(false);
-    goAfterAuthentication();
+    // On success the browser is redirected to Google, then back here signed in.
   };
 
   const onForgot = async () => {
