@@ -8,6 +8,7 @@ import { Avatar } from "@/components/Avatar";
 import { Ticks } from "@/components/Ticks";
 import {
   fetchThread,
+  fetchProfilesByIds,
   threadDebug,
   sendDbMessage,
   uploadAttachment,
@@ -278,11 +279,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       const [prof, thread, isBlocked] = await Promise.all([
         fetchChatProfile({ data: { profileId: peerId } }).catch(async (e: unknown) => {
           profErr = e instanceof Error ? e.message : String(e);
-          const { data: p } = await supabase
-            .from("profiles")
-            .select("id, username, avatar_url")
-            .eq("id", peerId)
-            .maybeSingle();
+          const p = (await fetchProfilesByIds([peerId])).get(peerId);
           return p ? { ...p, about: null, last_seen: null } : null;
         }),
         fetchThread(user.id, peerId).catch(() => [] as DbMessage[]),

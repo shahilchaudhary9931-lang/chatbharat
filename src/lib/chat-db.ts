@@ -50,6 +50,24 @@ export function previewOf(m: Pick<DbMessage, "message_text" | "attachment_type" 
   return m.message_text;
 }
 
+export interface MiniProfile {
+  id: string;
+  username: string | null;
+  avatar_url: string | null;
+}
+
+/** Names/photos of other people. Direct reads of `profiles` are blocked by RLS (02_privacy.sql);
+ *  this RPC returns them and applies each person's privacy settings (e.g. profile photo). */
+export async function fetchProfilesByIds(ids: string[]): Promise<Map<string, MiniProfile>> {
+  const out = new Map<string, MiniProfile>();
+  const unique = Array.from(new Set(ids));
+  if (unique.length === 0) return out;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data } = await (supabase as any).rpc("get_visible_profiles", { ids: unique });
+  for (const row of (data ?? []) as MiniProfile[]) out.set(row.id, row);
+  return out;
+}
+
 export async function fetchConversations(userId: string): Promise<Conversation[]> {
   const [{ data: msgs, error }, hidden] = await Promise.all([
     supabase.from("messages").select(MSG_COLS).order("created_at", { ascending: false }).limit(500),
@@ -81,11 +99,7 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
   const peerIds = [...byPeer.keys()];
   if (peerIds.length === 0) return [];
 
-  const { data: profiles } = await supabase
-    .from("profiles")
-    .select("id, username, avatar_url")
-    .in("id", peerIds);
-  const profilesById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+  const profilesById = await fetchProfilesByIds(peerIds);
 
   return peerIds.flatMap((peerId) => {
     const message = byPeer.get(peerId);

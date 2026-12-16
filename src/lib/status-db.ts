@@ -2,6 +2,7 @@
 // bucket: status-media. Run 04_status.sql in Supabase once before using.
 import { supabase } from "@/integrations/supabase/client";
 import { compressChatImage } from "@/lib/image-compression";
+import { fetchProfilesByIds } from "@/lib/chat-db";
 
 // The generated Database types don't know the status tables yet, so use a loosely typed handle.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -56,17 +57,14 @@ export async function fetchStatusFeed(
   if (others.length === 0) return { mine, groups: [], error: "" };
 
   const ids = Array.from(new Set(others.map((r) => r.user_id)));
-  const [{ data: profs }, { data: seen }] = await Promise.all([
-    db.from("profiles").select("id, username, avatar_url").in("id", ids),
+  const [profMap, { data: seen }] = await Promise.all([
+    fetchProfilesByIds(ids),
     db.from("status_views").select("status_id").eq("viewer_id", myId).in(
       "status_id",
       others.map((r) => r.id),
     ),
   ]);
   const seenSet = new Set(((seen ?? []) as { status_id: string }[]).map((v) => v.status_id));
-  const profMap = new Map(
-    ((profs ?? []) as { id: string; username: string | null; avatar_url: string | null }[]).map((p) => [p.id, p]),
-  );
 
   const groups: StatusGroup[] = ids.map((uid) => {
     const items = others.filter((r) => r.user_id === uid);
@@ -153,13 +151,7 @@ export async function fetchMyViewers(statusIds: string[]): Promise<Record<string
     .order("viewed_at", { ascending: false });
   const views = (data ?? []) as { status_id: string; viewer_id: string; viewed_at: string }[];
   if (views.length === 0) return out;
-  const { data: profs } = await db
-    .from("profiles")
-    .select("id, username, avatar_url")
-    .in("id", Array.from(new Set(views.map((v) => v.viewer_id))));
-  const map = new Map(
-    ((profs ?? []) as { id: string; username: string | null; avatar_url: string | null }[]).map((p) => [p.id, p]),
-  );
+  const map = await fetchProfilesByIds(views.map((v) => v.viewer_id));
   for (const v of views) {
     const p = map.get(v.viewer_id);
     (out[v.status_id] ||= []).push({
