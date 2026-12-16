@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCall } from "@/lib/call";
 import { readCallLog, clearCallLog, hueFor, formatCallTime, formatDuration, type CallLogEntry } from "@/lib/call-log";
 import { StatusViewer } from "@/components/StatusViewer";
+import { fetchMyGroups, type GroupConversation } from "@/lib/group-db";
 import {
   fetchStatusFeed, signStatusUrls, markStatusViewed, timeAgo,
   type StatusRow, type StatusGroup,
@@ -56,6 +57,7 @@ function Home() {
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const [convos, setConvos] = useState<Conversation[]>([]);
+  const [groupConvos, setGroupConvos] = useState<GroupConversation[]>([]);
   const [deletingPeer, setDeletingPeer] = useState<Conversation | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -76,7 +78,7 @@ function Home() {
   };
 
   useEffect(() => {
-    if (!user) { setConvos([]); return; }
+    if (!user) { setConvos([]); setGroupConvos([]); return; }
     let active = true;
     let loadingConversations = false;
     let reloadAfterCurrent = false;
@@ -87,8 +89,14 @@ function Home() {
       }
       loadingConversations = true;
       try {
-        const c = await fetchConversations(user.id);
-        if (active) setConvos(c);
+        const [c, g] = await Promise.all([
+          fetchConversations(user.id),
+          fetchMyGroups(user.id).catch(() => [] as GroupConversation[]),
+        ]);
+        if (active) {
+          setConvos(c);
+          setGroupConvos(g.sort((a, b) => b.lastAt.localeCompare(a.lastAt)));
+        }
       } finally {
         loadingConversations = false;
         if (active && reloadAfterCurrent) {
@@ -113,6 +121,8 @@ function Home() {
         if (participants.length > 0 && !participants.includes(user.id)) return;
         scheduleLoad();
       })
+      .on("postgres_changes", { event: "*", schema: "public", table: "group_messages" }, () => scheduleLoad())
+      .on("postgres_changes", { event: "*", schema: "public", table: "group_members" }, () => scheduleLoad())
       .subscribe();
     return () => {
       active = false;
@@ -178,6 +188,9 @@ function Home() {
 
             {menuOpen && (
               <div className="absolute right-0 top-11 bg-popover text-popover-foreground shadow-lg rounded-lg py-2 min-w-44 z-30 border border-border anim-pop origin-top-right">
+                <Link to="/new-group" className="block px-4 py-2 text-sm hover:bg-muted press" onClick={() => setMenuOpen(false)}>
+                  {t("newGroup")}
+                </Link>
                 <Link to="/profile" className="block px-4 py-2 text-sm hover:bg-muted press" onClick={() => setMenuOpen(false)}>
                   Profile
                 </Link>
@@ -232,6 +245,38 @@ function Home() {
       {/* Body */}
       {tab === "chats" && (
         <ul key="chats" className="flex-1 anim-stagger">
+          {groupConvos
+            .filter((g) => !q.trim() || g.name.toLowerCase().includes(q.toLowerCase()) || g.lastMessage.toLowerCase().includes(q.toLowerCase()))
+            .map((g) => (
+              <li key={`g-${g.groupId}`}>
+                <Link
+                  to="/group/$id"
+                  params={{ id: g.groupId }}
+                  className="flex items-center gap-3 px-4 py-3 active:bg-muted/60 hover:bg-muted/40 hover-lift press"
+                >
+                  <Avatar name={g.name} hue={140} size={52} />
+                  <div className="flex-1 min-w-0 border-b border-border/60 pb-3 -mb-3">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold truncate">👥 {g.name}</span>
+                      <span className={`text-xs ${g.unread > 0 ? "text-primary font-semibold" : "text-muted-foreground"}`}>
+                        {new Date(g.lastAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 mt-0.5">
+                      <div className="text-sm truncate text-muted-foreground">{g.lastMessage || (lang === "hi" ? "ग्रुप बन गया" : "Group created")}</div>
+                      {g.unread > 0 && (
+                        <span
+                          className="min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold text-primary-foreground flex items-center justify-center anim-pop"
+                          style={{ background: "var(--color-unread)" }}
+                        >
+                          {g.unread}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              </li>
+            ))}
           {convos
             .filter((c) => !q.trim() || displayName(c.peerId, c.peerName).toLowerCase().includes(q.toLowerCase()) || c.lastMessage.toLowerCase().includes(q.toLowerCase()))
             .map((c) => (
@@ -274,7 +319,7 @@ function Home() {
                 </Link>
               </li>
             ))}
-          {user && convos.length === 0 && (
+          {user && convos.length === 0 && groupConvos.length === 0 && (
           <li className="flex flex-col items-center gap-4 px-4 py-12 text-center text-sm text-muted-foreground">
   <style>{`
     @keyframes cbFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }

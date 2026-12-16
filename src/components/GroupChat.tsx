@@ -1,0 +1,514 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate } from "@tanstack/react-router";
+import { Avatar } from "@/components/Avatar";
+import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
+import { Linkify } from "@/components/Linkify";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n";
+import { useChatWallpaper } from "@/lib/chat-wallpaper";
+import { hueFor } from "@/lib/call-log";
+import {
+  addGroupMembers, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
+  removeGroupMember, renameGroup, sendGroupMessage,
+  type GroupInfo, type GroupMessage,
+} from "@/lib/group-db";
+
+// Overlays are portalled to <body>: pages animate with transform, which traps `fixed` children.
+function Sheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 anim-fade" onClick={onClose}>
+      <div
+        className="w-full max-w-md max-h-[85dvh] flex flex-col overflow-hidden rounded-t-2xl bg-card text-foreground shadow-2xl anim-slide-up"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function GroupChat({ groupId }: { groupId: string }) {
+  const { user, loading } = useAuth();
+  const { lang } = useI18n();
+  const hi = lang === "hi";
+  const navigate = useNavigate();
+  const wallpaper = useChatWallpaper();
+
+  const [group, setGroup] = useState<GroupInfo | null>(null);
+  const [messages, setMessages] = useState<GroupMessage[]>([]);
+  const [ready, setReady] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [toast, setToast] = useState("");
+  const [showInfo, setShowInfo] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [picked, setPicked] = useState<Map<string, PickProfile>>(new Map());
+  const [actionMsg, setActionMsg] = useState<GroupMessage | null>(null);
+  const [nameDraft, setNameDraft] = useState("");
+  const [confirm, setConfirm] = useState<"leave" | "delete" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const flash = (t: string) => {
+    setToast(t);
+    setTimeout(() => setToast(""), 2600);
+  };
+
+  // Keep the chat pinned to the visible area so the header stays put when the keyboard opens.
+  const [vvH, setVvH] = useState<number | null>(null);
+  const stableH = useRef(0);
+  useEffect(() => {
+    const v = window.visualViewport;
+    const update = () => {
+      stableH.current = Math.max(stableH.current, window.innerHeight, v?.height ?? 0);
+      if (v) setVvH(v.height);
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    update();
+    v?.addEventListener("resize", update);
+    v?.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    return () => {
+      v?.removeEventListener("resize", update);
+      v?.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
+  const reloadGroup = useCallback(async () => {
+    const g = await fetchGroup(groupId).catch(() => null);
+    if (!g) {
+      setMissing(true);
+      return;
+    }
+    setGroup(g);
+    setNameDraft(g.name);
+  }, [groupId]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!user) {
+      void navigate({ to: "/login" });
+      return;
+    }
+    let active = true;
+    void (async () => {
+      const [g, thread] = await Promise.all([
+        fetchGroup(groupId).catch(() => null),
+        fetchGroupThread(groupId).catch(() => [] as GroupMessage[]),
+      ]);
+      if (!active) return;
+      if (!g) {
+        setMissing(true);
+      } else {
+        setGroup(g);
+        setNameDraft(g.name);
+        setMessages(thread);
+        markGroupRead(groupId);
+      }
+      setReady(true);
+    })();
+
+    const channel = supabase
+      .channel(`group-${groupId}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "group_messages", filter: `group_id=eq.${groupId}` },
+        (payload) => {
+          const m = payload.new as GroupMessage;
+          setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => (x.id === m.id ? m : x)) : [...prev, m]));
+          markGroupRead(groupId);
+        },
+      )
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "group_messages" }, (payload) => {
+        const old = payload.old as { id?: string };
+        if (old?.id) setMessages((prev) => prev.filter((x) => x.id !== old.id));
+      })
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "group_members", filter: `group_id=eq.${groupId}` },
+        () => void reloadGroup(),
+      )
+      .subscribe();
+
+    // Safety net if realtime is slow: refresh when the app comes back to the foreground.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetchGroupThread(groupId).then((t) => active && setMessages(t)).catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisible);
+      void supabase.removeChannel(channel);
+    };
+  }, [user, loading, groupId, navigate, reloadGroup]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [messages.length, ready]);
+
+  const nameOf = useMemo(() => {
+    const map = new Map<string, string>();
+    group?.members.forEach((m) => map.set(m.user_id, m.name));
+    return (id: string) => map.get(id) || (hi ? "पूर्व सदस्य" : "Former member");
+  }, [group, hi]);
+
+  const me = group?.members.find((m) => m.user_id === user?.id);
+  const isAdmin = me?.role === "admin";
+
+  const transmit = async (msg: GroupMessage) => {
+    const { data, error } = await sendGroupMessage(groupId, msg.id, msg.message_text);
+    if (error) {
+      setMessages((prev) => prev.map((x) => (x.id === msg.id ? { ...x, deliveryState: "failed" } : x)));
+      flash((hi ? "भेज नहीं सके: " : "Couldn't send: ") + error);
+      return;
+    }
+    if (data) setMessages((prev) => prev.map((x) => (x.id === msg.id ? data : x)));
+  };
+
+  const send = () => {
+    const text = draft.trim();
+    if (!text || !user) return;
+    if (text.length > 4000) {
+      flash(hi ? "संदेश बहुत लंबा है" : "Message is too long");
+      return;
+    }
+    const msg: GroupMessage = {
+      id: crypto.randomUUID(),
+      group_id: groupId,
+      sender_id: user.id,
+      message_text: text,
+      created_at: new Date().toISOString(),
+      deliveryState: "sending",
+    };
+    setMessages((prev) => [...prev, msg]);
+    setDraft("");
+    void transmit(msg);
+  };
+
+  const retry = (m: GroupMessage) => {
+    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, deliveryState: "sending" } : x)));
+    void transmit(m);
+  };
+
+  const doDelete = async () => {
+    if (!actionMsg) return;
+    const id = actionMsg.id;
+    setActionMsg(null);
+    setMessages((prev) => prev.filter((x) => x.id !== id));
+    const { error } = await deleteGroupMessage(id);
+    if (error) flash(hi ? "हटा नहीं सके" : "Couldn't delete");
+  };
+
+  const doAdd = async () => {
+    if (picked.size === 0) return;
+    setBusy(true);
+    const { error } = await addGroupMembers(groupId, [...picked.keys()]);
+    setBusy(false);
+    if (error) {
+      flash(error);
+      return;
+    }
+    setPicked(new Map());
+    setAdding(false);
+    await reloadGroup();
+    flash(hi ? "सदस्य जुड़ गए" : "Members added");
+  };
+
+  const doRemove = async (uid: string) => {
+    const { error } = await removeGroupMember(groupId, uid);
+    if (error) {
+      flash(error);
+      return;
+    }
+    await reloadGroup();
+  };
+
+  const doRename = async () => {
+    const n = nameDraft.trim();
+    if (!group || !n || n === group.name) return;
+    const { error } = await renameGroup(groupId, n);
+    if (error) {
+      flash(error);
+      return;
+    }
+    setGroup({ ...group, name: n });
+    flash(hi ? "नाम बदल गया" : "Group renamed");
+  };
+
+  const doLeave = async () => {
+    if (!user) return;
+    setBusy(true);
+    const { error } = await removeGroupMember(groupId, user.id);
+    setBusy(false);
+    if (error) {
+      flash(error);
+      return;
+    }
+    void navigate({ to: "/home" });
+  };
+
+  const doDeleteGroup = async () => {
+    setBusy(true);
+    const { error } = await deleteGroup(groupId);
+    setBusy(false);
+    if (error) {
+      flash(error);
+      return;
+    }
+    void navigate({ to: "/home" });
+  };
+
+  const title = group?.name || (hi ? "ग्रुप" : "Group");
+
+  if (ready && missing) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-8 text-center bg-background">
+        <div className="text-4xl">👥</div>
+        <p className="text-sm text-muted-foreground">
+          {hi ? "ये ग्रुप नहीं मिला, या आप अब इसके सदस्य नहीं हैं।" : "This group wasn't found, or you're no longer a member."}
+        </p>
+        <button onClick={() => navigate({ to: "/home" })} className="px-5 py-2.5 rounded-full text-sm font-semibold text-primary-foreground press" style={{ background: "var(--color-primary)" }}>
+          {hi ? "वापस जाएँ" : "Back to chats"}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex flex-col overflow-hidden isolate" style={{ height: vvH ?? "100dvh" }}>
+      <div
+        aria-hidden
+        className="absolute left-0 top-0 w-full pointer-events-none"
+        style={{ ...wallpaper.style, height: stableH.current || "100lvh", zIndex: -1 }}
+      />
+
+      <header
+        className="px-2 py-2 flex items-center gap-2 z-20 shrink-0"
+        style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}
+      >
+        <button onClick={() => navigate({ to: "/home" })} className="p-1.5 rounded-full hover:bg-white/10 press" aria-label="back">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+        </button>
+        <button onClick={() => setShowInfo(true)} className="flex items-center gap-2 flex-1 min-w-0 text-left">
+          <Avatar name={title} hue={140} size={38} />
+          <div className="flex-1 min-w-0">
+            <div className="font-semibold leading-tight truncate">{title}</div>
+            <div className="text-[11px] opacity-80 truncate">
+              {group ? `${group.members.length} ${hi ? "सदस्य" : group.members.length === 1 ? "member" : "members"}` : ""}
+            </div>
+          </div>
+        </button>
+        <button onClick={() => setShowInfo(true)} className="p-2 rounded-full hover:bg-white/10 press" aria-label="info">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+        </button>
+      </header>
+
+      <main className="flex-1 overflow-y-auto px-3 py-3 space-y-1.5">
+        {ready && messages.length === 0 && (
+          <div className="text-center text-xs text-muted-foreground py-10">
+            {hi ? "अभी कोई संदेश नहीं। पहला संदेश भेजें!" : "No messages yet. Say hi!"}
+          </div>
+        )}
+        {messages.map((m, i) => {
+          const fromMe = m.sender_id === user?.id;
+          const prev = messages[i - 1];
+          const showName = !fromMe && prev?.sender_id !== m.sender_id;
+          return (
+            <div key={m.id} className={`flex ${fromMe ? "justify-end" : "justify-start"}`}>
+              <div
+                className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"}`}
+                style={{
+                  background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
+                  color: "var(--color-foreground)",
+                }}
+                onClick={() => (fromMe && !m.deliveryState ? setActionMsg(m) : m.deliveryState === "failed" ? retry(m) : undefined)}
+              >
+                {showName && (
+                  <div className="text-xs font-semibold mb-0.5" style={{ color: `hsl(${hueFor(m.sender_id)} 65% 55%)` }}>
+                    {nameOf(m.sender_id)}
+                  </div>
+                )}
+                <span className="whitespace-pre-wrap break-words">
+                  <Linkify text={m.message_text} />
+                </span>
+                <span className="ml-2 float-right text-[10px] text-muted-foreground mt-1.5">
+                  {m.deliveryState === "sending"
+                    ? "🕓"
+                    : m.deliveryState === "failed"
+                      ? (hi ? "⚠ फिर भेजें" : "⚠ tap to retry")
+                      : new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={bottomRef} />
+      </main>
+
+      {toast && (
+        <div className="text-center text-xs text-destructive pb-1 px-3">{toast}</div>
+      )}
+
+      <div className="px-3 pb-3 pt-1 shrink-0">
+        <div className="flex items-end gap-2">
+          <div className="flex-1 flex items-center bg-card rounded-full px-4 py-2.5 shadow-sm border border-border">
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && send()}
+              placeholder={hi ? "संदेश लिखें" : "Type a message"}
+              className="flex-1 bg-transparent outline-none text-sm"
+            />
+          </div>
+          <button
+            onClick={send}
+            disabled={!draft.trim()}
+            className="w-11 h-11 rounded-full flex items-center justify-center text-white shadow press disabled:opacity-50"
+            style={{ background: "var(--color-primary)" }}
+            aria-label="send"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M2 21l21-9L2 3v7l15 2-15 2v7Z" /></svg>
+          </button>
+        </div>
+      </div>
+
+      {actionMsg && (
+        <Sheet onClose={() => setActionMsg(null)}>
+          <button onClick={() => void doDelete()} className="w-full px-4 py-4 text-sm text-destructive hover:bg-muted/60 text-left">
+            {hi ? "संदेश हटाएँ (सबके लिए)" : "Delete message (for everyone)"}
+          </button>
+          <button onClick={() => setActionMsg(null)} className="w-full px-4 py-4 text-sm hover:bg-muted/60 border-t border-border text-left">
+            {hi ? "रद्द करें" : "Cancel"}
+          </button>
+        </Sheet>
+      )}
+
+      {showInfo && group && !adding && !confirm && (
+        <Sheet onClose={() => setShowInfo(false)}>
+          <div className="overflow-y-auto">
+            <div className="flex flex-col items-center px-5 pt-5">
+              <Avatar name={group.name} hue={140} size={80} />
+              {isAdmin ? (
+                <div className="mt-3 w-full flex gap-2">
+                  <input
+                    value={nameDraft}
+                    maxLength={60}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    className="flex-1 bg-muted rounded-full px-4 py-2 text-sm outline-none text-center font-semibold"
+                  />
+                  {nameDraft.trim() && nameDraft.trim() !== group.name && (
+                    <button onClick={() => void doRename()} className="px-4 rounded-full text-sm font-semibold text-primary-foreground press" style={{ background: "var(--color-primary)" }}>
+                      {hi ? "सेव" : "Save"}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-3 text-lg font-semibold">{group.name}</div>
+              )}
+              <div className="text-xs text-muted-foreground mt-1">
+                {group.members.length} {hi ? "सदस्य" : group.members.length === 1 ? "member" : "members"}
+              </div>
+            </div>
+
+            {isAdmin && (
+              <button onClick={() => setAdding(true)} className="w-full flex items-center gap-3 px-5 py-3 mt-3 hover:bg-muted/40 press text-left">
+                <span className="w-10 h-10 rounded-full flex items-center justify-center text-primary-foreground text-xl" style={{ background: "var(--color-primary)" }}>+</span>
+                <span className="font-medium">{hi ? "सदस्य जोड़ें" : "Add members"}</span>
+              </button>
+            )}
+
+            <div className="mt-1">
+              {group.members.map((m) => (
+                <div key={m.user_id} className="flex items-center gap-3 px-5 py-2.5">
+                  <Avatar name={m.name} hue={hueFor(m.user_id)} size={40} src={m.avatar} />
+                  <div className="flex-1 min-w-0">
+                    <div className="font-medium truncate">{m.user_id === user?.id ? (hi ? "आप" : "You") : m.name}</div>
+                    {m.role === "admin" && <div className="text-[11px] text-primary font-semibold">{hi ? "एडमिन" : "Admin"}</div>}
+                  </div>
+                  {isAdmin && m.user_id !== user?.id && (
+                    <button onClick={() => void doRemove(m.user_id)} className="text-xs px-3 py-1.5 rounded-full border border-destructive text-destructive press">
+                      {hi ? "हटाएँ" : "Remove"}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-border mt-2">
+              <button onClick={() => setConfirm("leave")} className="w-full px-5 py-4 text-sm text-destructive hover:bg-muted/40 text-left">
+                {hi ? "ग्रुप छोड़ें" : "Leave group"}
+              </button>
+              {isAdmin && (
+                <button onClick={() => setConfirm("delete")} className="w-full px-5 py-4 text-sm text-destructive hover:bg-muted/40 text-left border-t border-border">
+                  {hi ? "ग्रुप डिलीट करें (सबके लिए)" : "Delete group (for everyone)"}
+                </button>
+              )}
+            </div>
+          </div>
+        </Sheet>
+      )}
+
+      {showInfo && adding && (
+        <Sheet onClose={() => { setAdding(false); setPicked(new Map()); }}>
+          <div className="px-4 py-3 font-semibold border-b border-border">{hi ? "सदस्य जोड़ें" : "Add members"}</div>
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            <MemberPicker
+              hi={hi}
+              selected={picked}
+              excludeIds={group?.members.map((m) => m.user_id) ?? []}
+              onToggle={(p) =>
+                setPicked((prev) => {
+                  const next = new Map(prev);
+                  if (next.has(p.id)) next.delete(p.id);
+                  else next.set(p.id, p);
+                  return next;
+                })
+              }
+            />
+          </div>
+          <div className="p-3 border-t border-border flex gap-2">
+            <button onClick={() => { setAdding(false); setPicked(new Map()); }} className="flex-1 py-2.5 rounded-full text-sm border border-border press">
+              {hi ? "रद्द करें" : "Cancel"}
+            </button>
+            <button
+              onClick={() => void doAdd()}
+              disabled={busy || picked.size === 0}
+              className="flex-1 py-2.5 rounded-full text-sm font-semibold text-primary-foreground press disabled:opacity-50"
+              style={{ background: "var(--color-primary)" }}
+            >
+              {hi ? "जोड़ें" : "Add"} {picked.size > 0 ? `(${picked.size})` : ""}
+            </button>
+          </div>
+        </Sheet>
+      )}
+
+      {showInfo && confirm && (
+        <Sheet onClose={() => setConfirm(null)}>
+          <div className="px-5 py-5 text-sm">
+            {confirm === "leave"
+              ? (hi ? "क्या आप इस ग्रुप को छोड़ना चाहते हैं?" : "Leave this group? You won't see its messages anymore.")
+              : (hi ? "ग्रुप सबके लिए डिलीट हो जाएगा। पक्का?" : "This deletes the group and all its messages for everyone. Sure?")}
+          </div>
+          <div className="p-3 border-t border-border flex gap-2">
+            <button onClick={() => setConfirm(null)} className="flex-1 py-2.5 rounded-full text-sm border border-border press">
+              {hi ? "रद्द करें" : "Cancel"}
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => void (confirm === "leave" ? doLeave() : doDeleteGroup())}
+              className="flex-1 py-2.5 rounded-full text-sm font-semibold bg-destructive text-destructive-foreground press disabled:opacity-60"
+            >
+              {confirm === "leave" ? (hi ? "छोड़ें" : "Leave") : (hi ? "डिलीट करें" : "Delete")}
+            </button>
+          </div>
+        </Sheet>
+      )}
+    </div>
+  );
+}

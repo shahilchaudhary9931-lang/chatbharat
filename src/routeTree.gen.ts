@@ -23,6 +23,7 @@ import { Route as StatusRouteImport } from './routes/status'
 import { Route as Char91DotmcpChar93ListToolsRouteImport } from './routes/[.mcp]/list-tools'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as ChatIdRouteImport } from './routes/chat.$id'
+import { Route as GroupIdRouteImport } from './routes/group.$id'
 import { Route as InviteIdRouteImport } from './routes/invite.$id'
 import { Route as SettingsAppLockRouteImport } from './routes/settings.app-lock'
 import { Route as SettingsBlockedRouteImport } from './routes/settings.blocked'
@@ -106,6 +107,11 @@ const ChatIdRoute = ChatIdRouteImport.update({
   path: '/chat/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GroupIdRoute = GroupIdRouteImport.update({
+  id: '/group/$id',
+  path: '/group/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InviteIdRoute = InviteIdRouteImport.update({
   id: '/invite/$id',
   path: '/invite/$id',
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/chat/$id': typeof ChatIdRoute
+  '/group/$id': typeof GroupIdRoute
   '/invite/$id': typeof InviteIdRoute
   '/settings/app-lock': typeof SettingsAppLockRoute
   '/settings/blocked': typeof SettingsBlockedRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByTo {
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/chat/$id': typeof ChatIdRoute
+  '/group/$id': typeof GroupIdRoute
   '/invite/$id': typeof InviteIdRoute
   '/settings/app-lock': typeof SettingsAppLockRoute
   '/settings/blocked': typeof SettingsBlockedRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/chat/$id': typeof ChatIdRoute
+  '/group/$id': typeof GroupIdRoute
   '/invite/$id': typeof InviteIdRoute
   '/settings/app-lock': typeof SettingsAppLockRoute
   '/settings/blocked': typeof SettingsBlockedRoute
@@ -254,6 +263,7 @@ export interface FileRouteTypes {
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
     | '/chat/$id'
+    | '/group/$id'
     | '/invite/$id'
     | '/settings/app-lock'
     | '/settings/blocked'
@@ -280,6 +290,7 @@ export interface FileRouteTypes {
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
     | '/chat/$id'
+    | '/group/$id'
     | '/invite/$id'
     | '/settings/app-lock'
     | '/settings/blocked'
@@ -306,6 +317,7 @@ export interface FileRouteTypes {
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
     | '/chat/$id'
+    | '/group/$id'
     | '/invite/$id'
     | '/settings/app-lock'
     | '/settings/blocked'
@@ -333,6 +345,7 @@ export interface RootRouteChildren {
   Char91DotmcpChar93ListToolsRoute: typeof Char91DotmcpChar93ListToolsRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   ChatIdRoute: typeof ChatIdRoute
+  GroupIdRoute: typeof GroupIdRoute
   InviteIdRoute: typeof InviteIdRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
   Char91DotmcpChar93InvokeToolToolRoute: typeof Char91DotmcpChar93InvokeToolToolRoute
@@ -436,6 +449,13 @@ declare module '@tanstack/react-router' {
       path: '/chat/$id'
       fullPath: '/chat/$id'
       preLoaderRoute: typeof ChatIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/group/$id': {
+      id: '/group/$id'
+      path: '/group/$id'
+      fullPath: '/group/$id'
+      preLoaderRoute: typeof GroupIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invite/$id': {
@@ -551,6 +571,7 @@ const rootRouteChildren: RootRouteChildren = {
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
   ChatIdRoute: ChatIdRoute,
+  GroupIdRoute: GroupIdRoute,
   InviteIdRoute: InviteIdRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
   Char91DotmcpChar93InvokeToolToolRoute: Char91DotmcpChar93InvokeToolToolRoute,

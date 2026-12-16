@@ -1,0 +1,187 @@
+// Group chat data layer. Tables: groups, group_members, group_messages (05_groups.sql).
+import { supabase } from "@/integrations/supabase/client";
+import { fetchProfilesByIds, type MiniProfile } from "@/lib/chat-db";
+
+// The generated Database types don't know the group tables yet, so use a loosely typed handle.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+export interface GroupMessage {
+  id: string;
+  group_id: string;
+  sender_id: string;
+  message_text: string;
+  created_at: string;
+  deliveryState?: "sending" | "failed";
+}
+
+export interface GroupMember {
+  user_id: string;
+  role: "admin" | "member";
+  name: string;
+  avatar: string | null;
+}
+
+export interface GroupInfo {
+  id: string;
+  name: string;
+  created_by: string;
+  members: GroupMember[];
+}
+
+export interface GroupConversation {
+  groupId: string;
+  name: string;
+  lastMessage: string;
+  lastAt: string;
+  unread: number;
+}
+
+const MSG_COLS = "id, group_id, sender_id, message_text, created_at";
+
+// ---- "read up to" markers (local to this phone) ----
+const readKey = (gid: string) => `cw_group_read_${gid}`;
+export function markGroupRead(groupId: string) {
+  try {
+    localStorage.setItem(readKey(groupId), new Date().toISOString());
+  } catch {
+    /* ignore */
+  }
+}
+function readAt(groupId: string): string {
+  try {
+    return localStorage.getItem(readKey(groupId)) || "";
+  } catch {
+    return "";
+  }
+}
+
+export async function createGroup(name: string, memberIds: string[]): Promise<{ id: string | null; error: string }> {
+  const { data, error } = await db.from("groups").insert({ name: name.trim() }).select("id").single();
+  if (error || !data) return { id: null, error: (error?.message as string) || "Couldn't create group" };
+  const id = data.id as string;
+  if (memberIds.length > 0) {
+    const { error: mErr } = await db
+      .from("group_members")
+      .insert(memberIds.map((user_id) => ({ group_id: id, user_id })));
+    if (mErr) return { id, error: mErr.message as string };
+  }
+  return { id, error: "" };
+}
+
+export async function fetchMyGroups(userId: string): Promise<GroupConversation[]> {
+  const { data, error } = await db
+    .from("group_members")
+    .select("group_id, groups(id, name)")
+    .eq("user_id", userId);
+  if (error || !data) return [];
+  const groups = (data as { group_id: string; groups: { id: string; name: string } | null }[])
+    .filter((r) => r.groups)
+    .map((r) => r.groups as { id: string; name: string });
+  if (groups.length === 0) return [];
+
+  const ids = groups.map((g) => g.id);
+  const { data: msgs } = await db
+    .from("group_messages")
+    .select(MSG_COLS)
+    .in("group_id", ids)
+    .order("created_at", { ascending: false })
+    .limit(400);
+  const rows = (msgs ?? []) as GroupMessage[];
+
+  const last = new Map<string, GroupMessage>();
+  const unread = new Map<string, number>();
+  for (const m of rows) {
+    if (!last.has(m.group_id)) last.set(m.group_id, m);
+    if (m.sender_id !== userId && m.created_at > readAt(m.group_id)) {
+      unread.set(m.group_id, (unread.get(m.group_id) ?? 0) + 1);
+    }
+  }
+
+  const senders = await fetchProfilesByIds(Array.from(last.values()).map((m) => m.sender_id));
+  const { data: created } = await db.from("groups").select("id, created_at").in("id", ids);
+  const createdAt = new Map(((created ?? []) as { id: string; created_at: string }[]).map((g) => [g.id, g.created_at]));
+
+  return groups.map((g) => {
+    const m = last.get(g.id);
+    const who = m ? (m.sender_id === userId ? "You" : senders.get(m.sender_id)?.username || "Someone") : "";
+    return {
+      groupId: g.id,
+      name: g.name,
+      lastMessage: m ? `${who}: ${m.message_text}` : "",
+      lastAt: m?.created_at ?? createdAt.get(g.id) ?? new Date(0).toISOString(),
+      unread: unread.get(g.id) ?? 0,
+    };
+  });
+}
+
+export async function fetchGroup(groupId: string): Promise<GroupInfo | null> {
+  const [{ data: g }, { data: mem }] = await Promise.all([
+    db.from("groups").select("id, name, created_by").eq("id", groupId).maybeSingle(),
+    db.from("group_members").select("user_id, role").eq("group_id", groupId),
+  ]);
+  if (!g) return null;
+  const members = (mem ?? []) as { user_id: string; role: "admin" | "member" }[];
+  const profs = await fetchProfilesByIds(members.map((m) => m.user_id));
+  return {
+    id: g.id,
+    name: g.name,
+    created_by: g.created_by,
+    members: members
+      .map((m) => {
+        const p: MiniProfile | undefined = profs.get(m.user_id);
+        return { user_id: m.user_id, role: m.role, name: p?.username || "Unknown", avatar: p?.avatar_url ?? null };
+      })
+      .sort((a, b) => Number(b.role === "admin") - Number(a.role === "admin") || a.name.localeCompare(b.name)),
+  };
+}
+
+export async function fetchGroupThread(groupId: string): Promise<GroupMessage[]> {
+  const { data } = await db
+    .from("group_messages")
+    .select(MSG_COLS)
+    .eq("group_id", groupId)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  return ((data ?? []) as GroupMessage[]).reverse();
+}
+
+export async function sendGroupMessage(groupId: string, id: string, text: string) {
+  const { data, error } = await db
+    .from("group_messages")
+    .insert({ id, group_id: groupId, message_text: text })
+    .select(MSG_COLS)
+    .maybeSingle();
+  return { data: (data ?? null) as GroupMessage | null, error: error ? (error.message as string) : "" };
+}
+
+export async function deleteGroupMessage(id: string) {
+  const { error } = await db.from("group_messages").delete().eq("id", id);
+  return { error: error ? (error.message as string) : "" };
+}
+
+export async function addGroupMembers(groupId: string, userIds: string[]) {
+  if (userIds.length === 0) return { error: "" };
+  const { error } = await db
+    .from("group_members")
+    .upsert(userIds.map((user_id) => ({ group_id: groupId, user_id })), {
+      onConflict: "group_id,user_id",
+      ignoreDuplicates: true,
+    });
+  return { error: error ? (error.message as string) : "" };
+}
+
+export async function removeGroupMember(groupId: string, userId: string) {
+  const { error } = await db.from("group_members").delete().eq("group_id", groupId).eq("user_id", userId);
+  return { error: error ? (error.message as string) : "" };
+}
+
+export async function renameGroup(groupId: string, name: string) {
+  const { error } = await db.from("groups").update({ name: name.trim() }).eq("id", groupId);
+  return { error: error ? (error.message as string) : "" };
+}
+
+export async function deleteGroup(groupId: string) {
+  const { error } = await db.from("groups").delete().eq("id", groupId);
+  return { error: error ? (error.message as string) : "" };
+}
