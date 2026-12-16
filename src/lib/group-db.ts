@@ -37,6 +37,8 @@ export interface GroupConversation {
   unread: number;
 }
 
+export const MAX_GROUP_MEMBERS = 50;
+
 const MSG_COLS = "id, group_id, sender_id, message_text, created_at";
 
 // ---- "read up to" markers (local to this phone) ----

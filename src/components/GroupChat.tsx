@@ -10,7 +10,7 @@ import { useI18n } from "@/lib/i18n";
 import { useChatWallpaper } from "@/lib/chat-wallpaper";
 import { hueFor } from "@/lib/call-log";
 import {
-  addGroupMembers, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
+  addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
   type GroupInfo, type GroupMessage,
 } from "@/lib/group-db";
@@ -462,14 +462,18 @@ export function GroupChat({ groupId }: { groupId: string }) {
               hi={hi}
               selected={picked}
               excludeIds={group?.members.map((m) => m.user_id) ?? []}
-              onToggle={(p) =>
+              onToggle={(p) => {
+                if (!picked.has(p.id) && (group?.members.length ?? 0) + picked.size >= MAX_GROUP_MEMBERS) {
+                  flash(hi ? `ग्रुप में अधिकतम ${MAX_GROUP_MEMBERS} सदस्य` : `Max ${MAX_GROUP_MEMBERS} members per group`);
+                  return;
+                }
                 setPicked((prev) => {
                   const next = new Map(prev);
                   if (next.has(p.id)) next.delete(p.id);
                   else next.set(p.id, p);
                   return next;
-                })
-              }
+                });
+              }}
             />
           </div>
           <div className="p-3 border-t border-border flex gap-2">

@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
-import { createGroup } from "@/lib/group-db";
+import { createGroup, MAX_GROUP_MEMBERS } from "@/lib/group-db";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/new-group")({
@@ -29,13 +29,19 @@ function NewGroup() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const toggle = (p: PickProfile) =>
+  const toggle = (p: PickProfile) => {
+    if (!picked.has(p.id) && picked.size >= MAX_GROUP_MEMBERS - 1) {
+      setError(hi ? `ग्रुप में अधिकतम ${MAX_GROUP_MEMBERS} सदस्य (आप सहित)` : `A group can have at most ${MAX_GROUP_MEMBERS} members (including you)`);
+      return;
+    }
+    setError("");
     setPicked((prev) => {
       const next = new Map(prev);
       if (next.has(p.id)) next.delete(p.id);
       else next.set(p.id, p);
       return next;
     });
+  };
 
   const create = async () => {
     if (busy || !name.trim() || picked.size === 0) return;
