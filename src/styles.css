@@ -538,3 +538,9 @@ html[data-theme="classic-slate"].dark {
   --cw-doodle-bg: #16130f;
   --cw-doodle-img: url("/chat-doodle-dark.jpg");
 }
+
+/* Status viewer progress bar */
+@keyframes status-fill {
+  from { width: 0%; }
+  to   { width: 100%; }
+}

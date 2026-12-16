@@ -1,9 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import { useAuth } from "@/lib/auth";
+import { StatusViewer } from "@/components/StatusViewer";
 import {
-  loadStatusMeta, saveStatusMeta, putBlob, delBlob, getStatusUrl, MAX_STATUS_BYTES, type StatusMeta,
-} from "@/lib/status-store";
+  fetchStatusFeed, signStatusUrls, postStatus, deleteStatus, purgeMyExpired, fetchMyViewers,
+  MAX_STATUS_BYTES, type StatusRow, type StatusViewer as Viewer,
+} from "@/lib/status-db";
 
 export const Route = createFileRoute("/status")({
   head: () => ({
@@ -23,8 +26,11 @@ function StatusPage() {
   const { lang } = useI18n();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [stories, setStories] = useState<StatusMeta[]>([]);
+  const { user, profile } = useAuth();
+  const [stories, setStories] = useState<StatusRow[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  const [viewers, setViewers] = useState<Record<string, Viewer[]>>({});
+  const [openIdx, setOpenIdx] = useState<number | null>(null);
   const [pending, setPending] = useState<{ file: File; src: string; kind: "image" | "video" } | null>(null);
   const [caption, setCaption] = useState("");
   const [toast, setToast] = useState<string | null>(null);
@@ -32,33 +38,35 @@ function StatusPage() {
 
   const flash = (m: string) => {
     setToast(m);
-    setTimeout(() => setToast(null), 2200);
+    setTimeout(() => setToast(null), 2600);
+  };
+
+  const reload = async () => {
+    if (!user) return;
+    const { mine, error } = await fetchStatusFeed(user.id);
+    if (error) {
+      flash(lang === "hi" ? "स्टेटस लोड नहीं हुए: " + error : "Couldn't load status: " + error);
+      return;
+    }
+    const mineNewestFirst = [...mine].reverse();
+    setStories(mineNewestFirst);
+    const [signed, v] = await Promise.all([
+      signStatusUrls(mineNewestFirst.map((m) => m.media_path)),
+      fetchMyViewers(mineNewestFirst.map((m) => m.id)),
+    ]);
+    setUrls(signed);
+    setViewers(v);
   };
 
   useEffect(() => {
-    setStories(loadStatusMeta());
+    if (!user) return;
+    void purgeMyExpired(user.id).catch(() => {});
+    void reload();
     // Auto-open picker on first mount
     const t = setTimeout(() => fileRef.current?.click(), 150);
     return () => clearTimeout(t);
-  }, []);
-
-  // Resolve stored blobs to object URLs for display
-  useEffect(() => {
-    let active = true;
-    const made: string[] = [];
-    (async () => {
-      const next: Record<string, string> = {};
-      for (const s of stories) {
-        const u = await getStatusUrl(s.id);
-        if (u) { next[s.id] = u; made.push(u); }
-      }
-      if (active) setUrls(next);
-    })();
-    return () => {
-      active = false;
-      made.forEach((u) => URL.revokeObjectURL(u));
-    };
-  }, [stories]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   useEffect(() => () => { if (pending) URL.revokeObjectURL(pending.src); }, [pending]);
 
@@ -75,31 +83,28 @@ function StatusPage() {
   };
 
   const publish = async () => {
-    if (!pending || saving) return;
+    if (!pending || saving || !user) return;
     setSaving(true);
-    const id = "s" + Date.now();
-    try {
-      await putBlob(id, pending.file);
-      const next: StatusMeta = { id, kind: pending.kind, caption: caption.trim(), createdAt: Date.now() };
-      const updated = [next, ...stories];
-      saveStatusMeta(updated);
-      setStories(updated);
-      setPending(null);
-      setCaption("");
-      flash(lang === "hi" ? "स्टेटस लग गया" : "Status posted");
-    } catch {
-      void delBlob(id).catch(() => {});
-      flash(lang === "hi" ? "स्टेटस सेव नहीं हो सका" : "Couldn't save status");
-    } finally {
-      setSaving(false);
+    const { error } = await postStatus(user.id, pending.file, pending.kind, caption.trim());
+    setSaving(false);
+    if (error) {
+      flash((lang === "hi" ? "स्टेटस नहीं लगा: " : "Couldn't post: ") + error);
+      return;
     }
+    setPending(null);
+    setCaption("");
+    flash(lang === "hi" ? "स्टेटस लग गया" : "Status posted");
+    void reload();
   };
 
-  const remove = (id: string) => {
-    const updated = stories.filter((s) => s.id !== id);
-    setStories(updated);
-    saveStatusMeta(updated);
-    void delBlob(id).catch(() => {});
+  const remove = async (row: StatusRow) => {
+    const { error } = await deleteStatus(row);
+    if (error) {
+      flash(lang === "hi" ? "हटा नहीं सका" : "Couldn't delete");
+      return;
+    }
+    setOpenIdx(null);
+    setStories((prev) => prev.filter((x) => x.id !== row.id));
   };
 
   const L = {
@@ -163,20 +168,25 @@ function StatusPage() {
         <>
           <div className="px-4 pt-2 pb-1 text-[11px] uppercase tracking-wider font-semibold text-muted-foreground">{L.recent}</div>
           <ul className="grid grid-cols-3 gap-1.5 px-1.5">
-            {stories.map((s) => (
+            {stories.map((s, i) => (
               <li key={s.id} className="relative aspect-[3/4] rounded-xl overflow-hidden bg-muted anim-pop">
-                {urls[s.id] && (s.kind === "image" ? (
-                  <img src={urls[s.id]} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <video src={urls[s.id]} className="w-full h-full object-cover" muted playsInline />
-                ))}
+                <button className="absolute inset-0 w-full h-full" onClick={() => setOpenIdx(i)} aria-label="open">
+                  {urls[s.media_path] && (s.kind === "image" ? (
+                    <img src={urls[s.media_path]} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <video src={urls[s.media_path]} className="w-full h-full object-cover" muted playsInline />
+                  ))}
+                </button>
                 {s.caption && (
-                  <div className="absolute bottom-0 inset-x-0 p-1.5 text-[11px] text-white bg-gradient-to-t from-black/70 to-transparent truncate">
+                  <div className="absolute bottom-0 inset-x-0 p-1.5 pr-10 text-[11px] text-white bg-gradient-to-t from-black/70 to-transparent truncate pointer-events-none">
                     {s.caption}
                   </div>
                 )}
+                <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/60 text-white text-[10px] pointer-events-none">
+                  👁 {(viewers[s.id] ?? []).length}
+                </div>
                 <button
-                  onClick={() => remove(s.id)}
+                  onClick={() => void remove(s)}
                   className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center text-xs press"
                   aria-label={L.delete}
                 >
@@ -186,6 +196,20 @@ function StatusPage() {
             ))}
           </ul>
         </>
+      )}
+
+      {openIdx !== null && stories.length > 0 && (
+        <StatusViewer
+          name={profile?.username || (lang === "hi" ? "मेरा स्टेटस" : "My status")}
+          avatar={profile?.avatar_url ?? null}
+          items={[...stories].reverse()}
+          urls={urls}
+          startIndex={stories.length - 1 - openIdx}
+          hi={lang === "hi"}
+          viewers={viewers}
+          onDelete={(row) => void remove(row)}
+          onClose={() => setOpenIdx(null)}
+        />
       )}
 
       {pending && (

@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useContactNames } from "@/lib/contact-names";
-const stories: typeof import("@/lib/mock-data").stories = [];
 const chats: typeof import("@/lib/mock-data").chats = [];
 import { Avatar } from "@/components/Avatar";
 import { Ticks } from "@/components/Ticks";
@@ -11,7 +10,11 @@ import { fetchConversations, deleteConversation, type Conversation, type DbMessa
 import { supabase } from "@/integrations/supabase/client";
 import { useCall } from "@/lib/call";
 import { readCallLog, clearCallLog, hueFor, formatCallTime, formatDuration, type CallLogEntry } from "@/lib/call-log";
-import { loadStatusMeta, getStatusUrl, type StatusMeta } from "@/lib/status-store";
+import { StatusViewer } from "@/components/StatusViewer";
+import {
+  fetchStatusFeed, signStatusUrls, markStatusViewed, timeAgo,
+  type StatusRow, type StatusGroup,
+} from "@/lib/status-db";
 
 
 export const Route = createFileRoute("/home")({
@@ -45,8 +48,11 @@ function Home() {
   const [q, setQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [myStories, setMyStories] = useState<StatusMeta[]>([]);
-  const [latestUrl, setLatestUrl] = useState<string | null>(null);
+  const [myStories, setMyStories] = useState<StatusRow[]>([]); // newest first
+  const [groups, setGroups] = useState<StatusGroup[]>([]);
+  const [statusUrls, setStatusUrls] = useState<Record<string, string>>({});
+  const [viewing, setViewing] = useState<StatusGroup | null>(null);
+  const [viewedIds, setViewedIds] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const [convos, setConvos] = useState<Conversation[]>([]);
@@ -117,24 +123,26 @@ function Home() {
   }, [user]);
 
   useEffect(() => {
-    setMyStories(loadStatusMeta());
-  }, [tab]);
+    if (tab !== "status" || !user) return;
+    let active = true;
+    void (async () => {
+      const { mine, groups: g } = await fetchStatusFeed(user.id);
+      if (!active) return;
+      const mineNewest = [...mine].reverse();
+      setMyStories(mineNewest);
+      setGroups(g);
+      const paths = [
+        ...(mineNewest[0] ? [mineNewest[0].media_path] : []),
+        ...g.flatMap((grp) => grp.items.map((i) => i.media_path)),
+      ];
+      const signed = await signStatusUrls(paths);
+      if (active) setStatusUrls(signed);
+    })();
+    return () => { active = false; };
+  }, [tab, user]);
 
   const latestMine = myStories[0];
-  const latestId = latestMine?.id;
-  useEffect(() => {
-    let url: string | null = null;
-    let active = true;
-    setLatestUrl(null);
-    if (latestId) {
-      void getStatusUrl(latestId).then((u) => {
-        if (!active) { if (u) URL.revokeObjectURL(u); return; }
-        url = u;
-        setLatestUrl(u);
-      });
-    }
-    return () => { active = false; if (url) URL.revokeObjectURL(url); };
-  }, [latestId]);
+  const latestUrl = latestMine ? statusUrls[latestMine.media_path] ?? null : null;
 
   const filtered = useMemo(() => {
     if (!q.trim()) return chats;
@@ -383,32 +391,55 @@ function Home() {
             {t("recentUpdates")}
           </div>
           <ul className="anim-stagger">
-            {stories.map((s) => (
-              <li key={s.id}>
-                <button
-                  onClick={() => navigate({ to: "/status" })}
-                  className="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-muted/40 hover-lift press"
-                >
-                  <div
-                    className="rounded-full p-[2.5px]"
-                    style={{
-                      background: s.viewed
-                        ? "var(--color-border)"
-                        : "conic-gradient(var(--color-primary), var(--color-accent), var(--color-primary))",
-                    }}
-                  >
-                    <div className="rounded-full p-[2px] bg-background">
-                      <Avatar name={s.name} hue={s.avatarHue} size={48} />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="font-semibold">{s.name}</div>
-                    <div className="text-xs text-muted-foreground">{s.time}{s.caption ? ` · ${s.caption}` : ""}</div>
-                  </div>
-                </button>
+            {groups.length === 0 && (
+              <li className="px-8 py-10 text-center text-sm text-muted-foreground">
+                {lang === "hi" ? "अभी किसी का स्टेटस नहीं। जिनसे आपने चैट की है उनके स्टेटस यहाँ दिखेंगे।" : "No status updates yet. Updates from people you've chatted with show up here."}
               </li>
-            ))}
+            )}
+            {groups.map((g) => {
+              const seen = g.allViewed || g.items.every((i) => viewedIds.has(i.id));
+              return (
+                <li key={g.userId}>
+                  <button
+                    onClick={() => setViewing(g)}
+                    className="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-muted/40 hover-lift press"
+                  >
+                    <div
+                      className="rounded-full p-[2.5px]"
+                      style={{
+                        background: seen
+                          ? "var(--color-border)"
+                          : "conic-gradient(var(--color-primary), var(--color-accent), var(--color-primary))",
+                      }}
+                    >
+                      <div className="rounded-full p-[2px] bg-background">
+                        <Avatar name={g.name} hue={hueFor(g.userId)} size={48} src={g.avatar} />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-semibold">{g.name}</div>
+                      <div className="text-xs text-muted-foreground">{timeAgo(g.latestAt, lang === "hi")}</div>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
+          {viewing && (
+            <StatusViewer
+              name={viewing.name}
+              avatar={viewing.avatar}
+              items={viewing.items}
+              urls={statusUrls}
+              startIndex={Math.max(0, viewing.items.findIndex((i) => !viewedIds.has(i.id)))}
+              hi={lang === "hi"}
+              onViewed={(row) => {
+                setViewedIds((prev) => (prev.has(row.id) ? prev : new Set(prev).add(row.id)));
+                void markStatusViewed(row.id);
+              }}
+              onClose={() => setViewing(null)}
+            />
+          )}
         </div>
       )}
 
