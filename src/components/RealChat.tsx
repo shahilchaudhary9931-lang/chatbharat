@@ -640,8 +640,8 @@ export function RealChat({ peerId }: { peerId: string }) {
 
   return (
     <div
-      className="fixed left-0 right-0 flex flex-col overflow-hidden isolate"
-      style={{ top: vv ? vv.top : 0, height: vv ? vv.h : "100dvh" }}
+      className="relative flex flex-col overflow-hidden isolate"
+      style={{ height: vv ? vv.h : "100dvh" }}
     >
       <div
         aria-hidden
