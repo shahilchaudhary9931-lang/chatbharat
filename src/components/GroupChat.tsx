@@ -59,6 +59,62 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const firstScroll = useRef(true);
+
+  // Soft elastic stretch at the top/bottom of the message list, springing back smoothly.
+  useEffect(() => {
+    const el = mainRef.current;
+    const inner = innerRef.current;
+    if (!el || !inner) return;
+    let startY = 0;
+    let pull = 0;
+    let active = false;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const apply = (y: number, animate: boolean) => {
+      inner.style.transition = animate ? "transform 520ms cubic-bezier(.22,1.2,.36,1)" : "none";
+      inner.style.transform = y ? `translateY(${y}px)` : "";
+    };
+    const onStart = (e: TouchEvent) => {
+      startY = e.touches[0].clientY;
+      pull = 0;
+      active = true;
+      inner.style.transition = "none";
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!active || reduce) return;
+      const dy = e.touches[0].clientY - startY;
+      const atTop = el.scrollTop <= 0;
+      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+      if ((atTop && dy > 0) || (atBottom && dy < 0)) {
+        // rubber-band: the further you drag, the harder it resists
+        const sign = dy > 0 ? 1 : -1;
+        pull = sign * Math.min(90, Math.pow(Math.abs(dy), 0.8) * 1.6);
+        if (e.cancelable) e.preventDefault();
+        apply(pull, false);
+      } else if (pull !== 0) {
+        pull = 0;
+        apply(0, true);
+      }
+    };
+    const onEnd = () => {
+      active = false;
+      if (pull !== 0) {
+        pull = 0;
+        apply(0, true);
+      }
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    el.addEventListener("touchcancel", onEnd, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, [ready]);
 
   const flash = (t: string) => {
     setToast(t);
@@ -193,7 +249,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
   useEffect(() => {
     // Scroll only the message list (scrollIntoView would also shift the header off-screen)
     const el = mainRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: firstScroll.current ? "auto" : "smooth" });
+    if (ready) firstScroll.current = false;
   }, [messages.length, ready]);
 
   const nameOf = useMemo(() => {
@@ -390,7 +447,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
         </button>
       </header>
 
-      <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-1.5">
+      <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto overscroll-none px-3 py-3" style={{ scrollBehavior: "smooth", WebkitOverflowScrolling: "touch" }}>
+        <div ref={innerRef} className="space-y-1.5" style={{ willChange: "transform" }}>
         {ready && messages.length === 0 && (
           <div className="text-center text-xs text-muted-foreground py-10">
             {hi ? "अभी कोई संदेश नहीं। पहला संदेश भेजें!" : "No messages yet. Say hi!"}
@@ -404,7 +462,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           return (
             <div key={m.id} className={`flex flex-col ${fromMe ? "items-end" : "items-start"}`}>
               <div
-                className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"}`}
+                className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? "anim-bubble" : ""}`}
                 style={{
                   background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
                   color: "var(--color-foreground)",
@@ -449,6 +507,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           );
         })}
         <div ref={bottomRef} />
+        </div>
       </main>
 
       {toast && (
