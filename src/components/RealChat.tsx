@@ -25,6 +25,15 @@ import {
   type DbMessage,
 } from "@/lib/chat-db";
 import { fetchReactions, setReaction, removeReaction, type Reaction, fetchPins, pinMessage, unpinMessage, type Pin } from "@/lib/chat-db";
+// Frosted-glass look for the message action sheet
+const GLASS = {
+  background: "rgba(255,255,255,0.16)",
+  backdropFilter: "blur(22px) saturate(170%)",
+  WebkitBackdropFilter: "blur(22px) saturate(170%)",
+  border: "1px solid rgba(255,255,255,0.35)",
+  boxShadow: "0 8px 32px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.4)",
+};
+
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 import { useI18n } from "@/lib/i18n";
 import { getChatProfile } from "@/lib/profile-lookup.functions";
@@ -864,43 +873,57 @@ export function RealChat({ peerId }: { peerId: string }) {
       )}
 
       {actionMsg && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 anim-fade" onClick={() => setActionMsg(null)}>
-          <div className="w-full max-w-sm m-3 rounded-2xl bg-card border border-border shadow-xl overflow-hidden anim-slide-up" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-around px-2 py-3 border-b border-border">
-              {REACTION_EMOJIS.map((e) => {
-                const active = reactions.some((r) => r.message_id === actionMsg.id && r.user_id === user?.id && r.emoji === e);
-                return (
-                  <button
-                    key={e}
-                    onClick={() => { void toggleReaction(actionMsg.id, e); setActionMsg(null); }}
-                    className={`text-2xl rounded-full w-11 h-11 press ${active ? "bg-primary/15" : ""}`}
-                  >
-                    {e}
-                  </button>
-                );
-              })}
-            </div>
+        <div
+          className="fixed inset-0 z-40 flex flex-col items-center justify-end gap-2 px-4 pb-8 bg-black/35 anim-fade"
+          onClick={() => setActionMsg(null)}
+        >
+          {/* reactions: small frosted-glass pill */}
+          <div
+            className="flex items-center gap-0.5 px-2 py-1.5 rounded-full anim-slide-up"
+            style={GLASS}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {REACTION_EMOJIS.map((e) => {
+              const active = reactions.some((r) => r.message_id === actionMsg.id && r.user_id === user?.id && r.emoji === e);
+              return (
+                <button
+                  key={e}
+                  onClick={() => { void toggleReaction(actionMsg.id, e); setActionMsg(null); }}
+                  className={`text-xl rounded-full w-9 h-9 press ${active ? "bg-white/30" : "hover:bg-white/15"}`}
+                >
+                  {e}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* actions: compact frosted-glass card */}
+          <div
+            className="w-full max-w-[16rem] rounded-2xl overflow-hidden text-white anim-slide-up"
+            style={GLASS}
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               onClick={() => { setReplyTo(actionMsg); setActionMsg(null); }}
-              className="w-full px-4 py-3.5 text-sm font-semibold hover:bg-muted/60 press"
+              className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/10 press"
             >
               ↩ {L.reply}
             </button>
             <button
               onClick={() => { void togglePin(actionMsg.id); setActionMsg(null); }}
-              className="w-full px-4 py-3.5 text-sm font-semibold hover:bg-muted/60 press border-t border-border"
+              className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/10 press border-t border-white/20"
             >
               📌 {myPin(actionMsg.id) ? (hi ? "अनपिन करें" : "Unpin") : (hi ? "पिन करें" : "Pin")}
             </button>
-            <button onClick={() => void doDeleteForMe()} className="w-full px-4 py-3.5 text-sm text-destructive hover:bg-muted/60 press border-t border-border">
+            <button onClick={() => void doDeleteForMe()} className="w-full px-4 py-2.5 text-[13px] text-red-300 hover:bg-white/10 press border-t border-white/20">
               {L.delMe}
             </button>
             {actionMsg.sender_id === user?.id && (
-              <button onClick={() => void doDeleteForAll()} className="w-full px-4 py-3.5 text-sm font-semibold text-destructive hover:bg-muted/60 press border-t border-border">
+              <button onClick={() => void doDeleteForAll()} className="w-full px-4 py-2.5 text-[13px] font-semibold text-red-300 hover:bg-white/10 press border-t border-white/20">
                 {L.delAll}
               </button>
             )}
-            <button onClick={() => setActionMsg(null)} className="w-full px-4 py-3.5 text-sm hover:bg-muted/60 press border-t border-border">
+            <button onClick={() => setActionMsg(null)} className="w-full px-4 py-2.5 text-[13px] hover:bg-white/10 press border-t border-white/20">
               {L.cancel}
             </button>
           </div>
