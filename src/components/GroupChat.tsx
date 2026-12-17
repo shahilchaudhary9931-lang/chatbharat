@@ -6,6 +6,7 @@ import { Avatar } from "@/components/Avatar";
 import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
 import { Linkify } from "@/components/Linkify";
 import { MediaGallery } from "@/components/MediaGallery";
+import { GroupAboutEditor } from "@/components/GroupAboutEditor";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -14,7 +15,7 @@ import { hueFor } from "@/lib/call-log";
 import {
   addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
-  fetchGroupReactions, setGroupReaction, removeGroupReaction, fetchHiddenIds, hideGroupMessage,
+  fetchGroupReactions, setGroupReaction, removeGroupReaction, fetchHiddenIds, hideGroupMessage, updateGroupProfile, photoToDataUrl,
   type GroupInfo, type GroupMessage, type GroupReaction,
 } from "@/lib/group-db";
 
@@ -50,6 +51,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [toast, setToast] = useState("");
   const [showInfo, setShowInfo] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
+  const [editAbout, setEditAbout] = useState(false);
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<Map<string, PickProfile>>(new Map());
   const [actionMsg, setActionMsg] = useState<GroupMessage | null>(null);
@@ -365,6 +367,38 @@ export function GroupChat({ groupId }: { groupId: string }) {
     await reloadGroup();
   };
 
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    setBusy(true);
+    try {
+      const data = await photoToDataUrl(file);
+      const { error } = await updateGroupProfile(groupId, { avatar_url: data });
+      if (error) flash(hi ? "फ़ोटो सेव नहीं हुई" : "Couldn't save photo");
+      else await reloadGroup();
+    } catch {
+      flash(hi ? "फ़ोटो नहीं खुली" : "Couldn't read that photo");
+    }
+    setBusy(false);
+  };
+
+  const removePhoto = async () => {
+    const { error } = await updateGroupProfile(groupId, { avatar_url: null });
+    if (error) flash(hi ? "हटा नहीं सके" : "Couldn't remove photo");
+    else await reloadGroup();
+  };
+
+  const saveAbout = async (about: string, days: number | null) => {
+    setBusy(true);
+    const until = about && days ? new Date(Date.now() + days * 86_400_000).toISOString() : null;
+    const { error } = await updateGroupProfile(groupId, { about: about || null, about_until: until });
+    setBusy(false);
+    if (error) { flash(hi ? "सेव नहीं हुआ" : "Couldn't save about"); return; }
+    setEditAbout(false);
+    await reloadGroup();
+  };
+
+  const aboutText = group?.about && (!group.about_until || new Date(group.about_until) > new Date()) ? group.about : "";
+
   const doRename = async () => {
     const n = nameDraft.trim();
     if (!group || !n || n === group.name) return;
@@ -436,7 +470,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
         </button>
         <button onClick={() => setShowInfo(true)} className="flex items-center gap-2 flex-1 min-w-0 text-left">
-          <Avatar name={title} hue={140} size={38} />
+          <Avatar name={title} hue={140} size={38} src={group?.avatar_url} />
           <div className="flex-1 min-w-0">
             <div className="font-semibold leading-tight truncate">{title}</div>
             <div className="text-[11px] opacity-80 truncate">
@@ -598,13 +632,34 @@ export function GroupChat({ groupId }: { groupId: string }) {
         document.body,
       )}
 
+      {editAbout && group && (
+        <GroupAboutEditor initial={aboutText} hi={hi} busy={busy} onSave={(a, d) => void saveAbout(a, d)} onClose={() => setEditAbout(false)} />
+      )}
+
       {showGallery && group && <MediaGallery title={group.name} messages={visibleMessages} hi={hi} onClose={() => setShowGallery(false)} />}
 
       {showInfo && group && !adding && !confirm && (
         <Sheet onClose={() => setShowInfo(false)}>
           <div className="overflow-y-auto">
             <div className="flex flex-col items-center px-5 pt-5">
-              <Avatar name={group.name} hue={140} size={80} />
+              <div className="relative">
+                <Avatar name={group.name} hue={140} size={88} src={group.avatar_url} />
+                {isAdmin && (
+                  <label
+                    className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full flex items-center justify-center text-primary-foreground shadow press cursor-pointer"
+                    style={{ background: "var(--color-primary)" }}
+                    aria-label="change group photo"
+                  >
+                    📷
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+                  </label>
+                )}
+              </div>
+              {isAdmin && group.avatar_url && (
+                <button onClick={() => void removePhoto()} className="mt-2 text-xs text-destructive hover:underline">
+                  {hi ? "फ़ोटो हटाएँ" : "Remove photo"}
+                </button>
+              )}
               {isAdmin ? (
                 <div className="mt-3 w-full flex gap-2">
                   <input
@@ -626,6 +681,22 @@ export function GroupChat({ groupId }: { groupId: string }) {
                 {activeCount} {hi ? "सदस्य" : activeCount === 1 ? "member" : "members"}
               </div>
             </div>
+
+            {(aboutText || isAdmin) && (
+              <div className="px-5 pt-4">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{hi ? "ग्रुप के बारे में" : "About"}</div>
+                  {isAdmin && (
+                    <button onClick={() => setEditAbout(true)} className="text-xs font-semibold text-primary press">
+                      {aboutText ? (hi ? "बदलें" : "Edit") : (hi ? "जोड़ें" : "Add")}
+                    </button>
+                  )}
+                </div>
+                <div className="text-sm mt-1 whitespace-pre-wrap break-words">
+                  {aboutText || <span className="text-muted-foreground">{hi ? "अभी कुछ नहीं लिखा" : "Nothing added yet"}</span>}
+                </div>
+              </div>
+            )}
 
             {isAdmin && (
               <button onClick={() => setAdding(true)} className="w-full flex items-center gap-3 px-5 py-3 mt-3 hover:bg-muted/40 press text-left">

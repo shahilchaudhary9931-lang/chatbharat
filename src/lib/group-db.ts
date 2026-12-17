@@ -28,12 +28,16 @@ export interface GroupInfo {
   id: string;
   name: string;
   created_by: string;
+  avatar_url: string | null;
+  about: string | null;
+  about_until: string | null;
   members: GroupMember[];
 }
 
 export interface GroupConversation {
   groupId: string;
   name: string;
+  avatar: string | null;
   lastMessage: string;
   lastAt: string;
   unread: number;
@@ -82,13 +86,13 @@ export async function createGroup(name: string, memberIds: string[]): Promise<{ 
 export async function fetchMyGroups(userId: string): Promise<GroupConversation[]> {
   const { data, error } = await db
     .from("group_members")
-    .select("group_id, groups(id, name)")
+    .select("group_id, groups(id, name, avatar_url)")
     .eq("user_id", userId)
     .eq("status", "active");
   if (error || !data) return [];
-  const groups = (data as { group_id: string; groups: { id: string; name: string } | null }[])
+  const groups = (data as { group_id: string; groups: { id: string; name: string; avatar_url: string | null } | null }[])
     .filter((r) => r.groups)
-    .map((r) => r.groups as { id: string; name: string });
+    .map((r) => r.groups as { id: string; name: string; avatar_url: string | null });
   if (groups.length === 0) return [];
 
   const ids = groups.map((g) => g.id);
@@ -119,6 +123,7 @@ export async function fetchMyGroups(userId: string): Promise<GroupConversation[]
     return {
       groupId: g.id,
       name: g.name,
+      avatar: g.avatar_url ?? null,
       lastMessage: m ? `${who}: ${m.message_text}` : "",
       lastAt: m?.created_at ?? createdAt.get(g.id) ?? new Date(0).toISOString(),
       unread: unread.get(g.id) ?? 0,
@@ -155,7 +160,7 @@ export async function declineInvite(groupId: string, userId: string) {
 
 export async function fetchGroup(groupId: string): Promise<GroupInfo | null> {
   const [{ data: g }, { data: mem }] = await Promise.all([
-    db.from("groups").select("id, name, created_by").eq("id", groupId).maybeSingle(),
+    db.from("groups").select("id, name, created_by, avatar_url, about, about_until").eq("id", groupId).maybeSingle(),
     db.from("group_members").select("user_id, role, status").eq("group_id", groupId),
   ]);
   if (!g) return null;
@@ -165,6 +170,9 @@ export async function fetchGroup(groupId: string): Promise<GroupInfo | null> {
     id: g.id,
     name: g.name,
     created_by: g.created_by,
+    avatar_url: g.avatar_url ?? null,
+    about: g.about ?? null,
+    about_until: g.about_until ?? null,
     members: members
       .map((m) => {
         const p: MiniProfile | undefined = profs.get(m.user_id);
@@ -255,4 +263,32 @@ export async function fetchHiddenIds(groupId: string, userId: string): Promise<s
 export async function hideGroupMessage(groupId: string, messageId: string, userId: string) {
   const { error } = await db.from("group_message_hidden").insert({ group_id: groupId, message_id: messageId, user_id: userId });
   return { error: error ? (error.message as string) : "" };
+}
+
+export async function updateGroupProfile(
+  groupId: string,
+  patch: { avatar_url?: string | null; about?: string | null; about_until?: string | null },
+) {
+  const { error } = await db.from("groups").update(patch).eq("id", groupId);
+  return { error: error ? (error.message as string) : "" };
+}
+
+/** Shrinks a picked photo to a small square JPEG data URL (keeps group lists fast). */
+export function photoToDataUrl(file: File, size = 256): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const c = document.createElement("canvas");
+      c.width = c.height = size;
+      const ctx = c.getContext("2d");
+      if (!ctx) { URL.revokeObjectURL(url); reject(new Error("no canvas")); return; }
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad image")); };
+    img.src = url;
+  });
 }

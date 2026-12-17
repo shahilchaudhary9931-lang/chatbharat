@@ -303,7 +303,7 @@ function Home() {
                   params={{ id: g.groupId }}
                   className="flex items-center gap-3 px-4 py-3 active:bg-muted/60 hover:bg-muted/40 hover-lift press"
                 >
-                  <Avatar name={g.name} hue={140} size={52} />
+                  <Avatar name={g.name} hue={140} size={52} src={g.avatar} />
                   <div className="flex-1 min-w-0 border-b border-border/60 pb-3 -mb-3">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold truncate">👥 {g.name}</span>
