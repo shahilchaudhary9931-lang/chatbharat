@@ -564,3 +564,4 @@ html[data-theme="classic-slate"].dark {
 @media (prefers-reduced-motion: reduce) {
   .glass-in, .glass-emoji { animation: none; }
 }
+
