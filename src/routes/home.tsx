@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
 import { useContactNames } from "@/lib/contact-names";
 const chats: typeof import("@/lib/mock-data").chats = [];
@@ -38,6 +39,8 @@ function Home() {
   const { t, lang } = useI18n();
   const { displayName } = useContactNames();
   const [tab, setTab] = useState<Tab>("chats");
+  const [navMounted, setNavMounted] = useState(false);
+  useEffect(() => setNavMounted(true), []);
   const call = useCall();
   const [callLog, setCallLog] = useState<CallLogEntry[]>([]);
   useEffect(() => {
@@ -536,7 +539,9 @@ function Home() {
 
 
       {/* Bottom navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-border bg-background py-1.5">
+      {navMounted && createPortal(
+      <nav style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-border bg-background py-1.5">
         {[
           { label: lang === "hi" ? "चैट" : "Chats", icon: "chat", onClick: () => setTab("chats"), active: tab === "chats" },
           { label: lang === "hi" ? "स्टेटस" : "Status", icon: "camera", onClick: () => navigate({ to: "/status" }), active: false },
@@ -557,7 +562,9 @@ function Home() {
             <span className="text-[11px]">{it.label}</span>
           </button>
         ))}
-      </nav>
+      </nav>,
+        document.body,
+      )}
 
       {deletingPeer && (
         <div
