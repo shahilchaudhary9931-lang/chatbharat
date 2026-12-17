@@ -565,3 +565,30 @@ html[data-theme="classic-slate"].dark {
   .glass-in, .glass-emoji { animation: none; }
 }
 
+
+/* Liquid glass: light translucent surface with specular streak and coloured rim */
+.liquid-glass {
+  position: relative;
+  background: linear-gradient(145deg, rgba(255,255,255,.58), rgba(255,255,255,.22) 55%, rgba(255,255,255,.4));
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(255,255,255,.65);
+  box-shadow:
+    0 10px 30px rgba(40,80,160,.28),
+    0 2px 6px rgba(0,0,0,.12),
+    inset 0 1.5px 0 rgba(255,255,255,.9),
+    inset 0 -2px 6px rgba(90,150,255,.35),
+    inset 3px 0 8px rgba(255,170,90,.25),
+    inset -3px 0 8px rgba(100,160,255,.28);
+}
+.liquid-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(120deg, rgba(255,255,255,.75) 0%, rgba(255,255,255,0) 32%),
+    linear-gradient(315deg, rgba(255,175,110,.28) 0%, rgba(255,175,110,0) 28%);
+}
+.liquid-glass > * { position: relative; }

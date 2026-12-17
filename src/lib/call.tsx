@@ -1,4 +1,4 @@
-import { isSoundOn } from "@/lib/ui-sound";
+import { isSoundOn, volumeScale } from "@/lib/ui-sound";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -175,7 +175,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           const o = ctx.createOscillator();
           const g = ctx.createGain();
           o.frequency.value = 440;
-          g.gain.value = 0.08;
+          g.gain.value = Math.min(0.4, 0.08 * volumeScale());
           o.connect(g); g.connect(ctx.destination);
           o.start(ctx.currentTime + delay);
           o.stop(ctx.currentTime + delay + 0.25);

@@ -26,15 +26,6 @@ import {
   type DbMessage,
 } from "@/lib/chat-db";
 import { fetchReactions, setReaction, removeReaction, type Reaction, fetchPins, pinMessage, unpinMessage, type Pin } from "@/lib/chat-db";
-// Frosted-glass look for the message action sheet
-const GLASS = {
-  background: "rgba(255,255,255,0.22)",
-  backdropFilter: "blur(34px) saturate(190%)",
-  WebkitBackdropFilter: "blur(34px) saturate(190%)",
-  border: "1px solid rgba(255,255,255,0.4)",
-  boxShadow: "0 8px 32px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.4)",
-};
-
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 import { useI18n } from "@/lib/i18n";
 import { getChatProfile } from "@/lib/profile-lookup.functions";
@@ -882,8 +873,7 @@ export function RealChat({ peerId }: { peerId: string }) {
         >
           {/* reactions: small frosted-glass pill */}
           <div
-            className="flex items-center gap-0.5 px-2 py-1.5 rounded-full glass-in"
-            style={GLASS}
+            className="liquid-glass flex items-center gap-0.5 px-2 py-1.5 rounded-full glass-in"
             onClick={(e) => e.stopPropagation()}
           >
             {REACTION_EMOJIS.map((e, i) => {
@@ -892,7 +882,7 @@ export function RealChat({ peerId }: { peerId: string }) {
                 <button
                   key={e}
                   onClick={() => { void toggleReaction(actionMsg.id, e); setActionMsg(null); }}
-                  className={`text-xl rounded-full w-9 h-9 press glass-emoji ${active ? "bg-white/30" : "hover:bg-white/15"}`}
+                  className={`text-xl rounded-full w-9 h-9 press glass-emoji ${active ? "bg-white/70" : "hover:bg-white/40"}`}
                   style={{ animationDelay: `${90 + i * 40}ms` }}
                 >
                   {e}
@@ -903,31 +893,31 @@ export function RealChat({ peerId }: { peerId: string }) {
 
           {/* actions: compact frosted-glass card */}
           <div
-            className="w-full max-w-[16rem] rounded-2xl overflow-hidden text-white glass-in"
-            style={{ ...GLASS, animationDelay: "70ms" }}
+            className="liquid-glass w-full max-w-[16rem] rounded-3xl overflow-hidden text-slate-800 glass-in"
+            style={{ animationDelay: "70ms" }}
             onClick={(e) => e.stopPropagation()}
           >
             <button
               onClick={() => { setReplyTo(actionMsg); setActionMsg(null); }}
-              className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/10 press"
+              className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press"
             >
               ↩ {L.reply}
             </button>
             <button
               onClick={() => { void togglePin(actionMsg.id); setActionMsg(null); }}
-              className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/10 press border-t border-white/20"
+              className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press border-t border-slate-900/10"
             >
               📌 {myPin(actionMsg.id) ? (hi ? "अनपिन करें" : "Unpin") : (hi ? "पिन करें" : "Pin")}
             </button>
-            <button onClick={() => void doDeleteForMe()} className="w-full px-4 py-2.5 text-[13px] text-red-300 hover:bg-white/10 press border-t border-white/20">
+            <button onClick={() => void doDeleteForMe()} className="w-full px-4 py-2.5 text-[13px] text-red-600 hover:bg-white/40 press border-t border-slate-900/10">
               {L.delMe}
             </button>
             {actionMsg.sender_id === user?.id && (
-              <button onClick={() => void doDeleteForAll()} className="w-full px-4 py-2.5 text-[13px] font-semibold text-red-300 hover:bg-white/10 press border-t border-white/20">
+              <button onClick={() => void doDeleteForAll()} className="w-full px-4 py-2.5 text-[13px] font-semibold text-red-600 hover:bg-white/40 press border-t border-slate-900/10">
                 {L.delAll}
               </button>
             )}
-            <button onClick={() => setActionMsg(null)} className="w-full px-4 py-2.5 text-[13px] hover:bg-white/10 press border-t border-white/20">
+            <button onClick={() => setActionMsg(null)} className="w-full px-4 py-2.5 text-[13px] hover:bg-white/40 press border-t border-slate-900/10">
               {L.cancel}
             </button>
           </div>

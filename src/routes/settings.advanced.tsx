@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { SettingsHeader, Section } from "@/components/SettingsShell";
 import { useI18n } from "@/lib/i18n";
 import {
-  isKindEnabled, isMasterOn, playSound, setKindEnabled, setMasterOn,
+  getVolume, isKindEnabled, isMasterOn, playSound, setKindEnabled, setMasterOn, setVolume,
   type SoundKind,
 } from "@/lib/ui-sound";
 
@@ -34,10 +34,12 @@ function AdvancedSettings() {
   const { lang } = useI18n();
   const hi = lang === "hi";
   const [master, setMaster] = useState(true);
+  const [vol, setVol] = useState(70);
   const [kinds, setKinds] = useState<Record<SoundKind, boolean>>({ tap: true, sent: true, received: true, ring: true });
 
   useEffect(() => {
     setMaster(isMasterOn());
+    setVol(getVolume());
     setKinds({
       tap: isKindEnabled("tap"),
       sent: isKindEnabled("sent"),
@@ -94,6 +96,36 @@ function AdvancedSettings() {
               if (v) setTimeout(() => playSound("tap", true), 30);
             }}
           />
+        </div>
+        <div className={`py-3.5 px-4 border-b border-border/60 ${master ? "" : "opacity-50"}`}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="text-[15px] font-medium">{hi ? "आवाज़ का वॉल्यूम" : "Sound volume"}</div>
+            <div className="text-sm font-semibold" style={{ color: "var(--color-primary)" }}>{vol}%</div>
+          </div>
+          <div className="flex items-center gap-3">
+            <span aria-hidden>🔈</span>
+            <input
+              data-no-sound
+              type="range"
+              min={10}
+              max={100}
+              step={5}
+              value={vol}
+              aria-label="volume"
+              className="flex-1 h-2 accent-[var(--color-primary)]"
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setVol(v);
+                setVolume(v);
+              }}
+              onPointerUp={() => playSound("tap", true)}
+              onKeyUp={() => playSound("tap", true)}
+            />
+            <span aria-hidden>🔊</span>
+          </div>
+          <div className="text-xs text-muted-foreground mt-1.5">
+            {hi ? "कम या ज़्यादा करें। छोड़ने पर नमूना बजेगा।" : "Make sounds quieter or louder. A sample plays when you let go."}
+          </div>
         </div>
         {rows.map((r) => (
           <div key={r.k} className={`flex items-center gap-4 py-3.5 px-4 border-b border-border/60 ${master ? "" : "opacity-50"}`}>

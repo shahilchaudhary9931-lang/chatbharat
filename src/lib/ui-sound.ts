@@ -31,6 +31,31 @@ export const isSoundOn = (kind: SoundKind) => isMasterOn() && read(kind);
 export const isKindEnabled = (kind: SoundKind) => read(kind);
 export const setKindEnabled = (kind: SoundKind, on: boolean) => write(kind, on);
 
+const VOL_KEY = "cw_sound_volume";
+export const DEFAULT_VOLUME = 70;
+
+/** Volume in percent (10-100). 70 matches the original loudness. */
+export function getVolume(): number {
+  try {
+    const v = Number(localStorage.getItem(VOL_KEY));
+    return Number.isFinite(v) && v >= 10 && v <= 100 ? v : DEFAULT_VOLUME;
+  } catch {
+    return DEFAULT_VOLUME;
+  }
+}
+
+export function setVolume(v: number) {
+  try {
+    localStorage.setItem(VOL_KEY, String(Math.max(10, Math.min(100, Math.round(v)))));
+    window.dispatchEvent(new Event("cw-sound-settings"));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Multiplier applied to every synthesized sound (1 = original loudness). */
+export const volumeScale = () => getVolume() / DEFAULT_VOLUME;
+
 let ctx: AudioContext | null = null;
 let lastAt = 0;
 
@@ -55,7 +80,7 @@ function blip(c: AudioContext, start: number, f1: number, f2: number, dur: numbe
   osc.frequency.setValueAtTime(f1, start);
   osc.frequency.exponentialRampToValueAtTime(f2, start + dur * 0.7);
   gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(peak, start + 0.012);
+  gain.gain.exponentialRampToValueAtTime(Math.min(0.4, peak * volumeScale()), start + 0.012);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
   osc.connect(gain).connect(c.destination);
   osc.start(start);
