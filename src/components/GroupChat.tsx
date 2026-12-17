@@ -7,6 +7,8 @@ import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
 import { Linkify } from "@/components/Linkify";
 import { MediaGallery } from "@/components/MediaGallery";
 import { GroupAboutEditor } from "@/components/GroupAboutEditor";
+import { GroupStories } from "@/components/GroupStories";
+import { fetchGroupStories, type StatusGroup } from "@/lib/status-db";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -52,6 +54,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [showInfo, setShowInfo] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
   const [editAbout, setEditAbout] = useState(false);
+  const [showStories, setShowStories] = useState(false);
+  const [stories, setStories] = useState<StatusGroup[]>([]);
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<Map<string, PickProfile>>(new Map());
   const [actionMsg, setActionMsg] = useState<GroupMessage | null>(null);
@@ -76,7 +80,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
     let active = false;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const apply = (y: number, animate: boolean) => {
-      inner.style.transition = animate ? "transform 520ms cubic-bezier(.22,1.2,.36,1)" : "none";
+      inner.style.transition = animate ? "transform 380ms cubic-bezier(.22,1,.36,1)" : "none";
       inner.style.transform = y ? `translateY(${y}px)` : "";
     };
     const onStart = (e: TouchEvent) => {
@@ -93,7 +97,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
       if ((atTop && dy > 0) || (atBottom && dy < 0)) {
         // rubber-band: the further you drag, the harder it resists
         const sign = dy > 0 ? 1 : -1;
-        pull = sign * Math.min(90, Math.pow(Math.abs(dy), 0.8) * 1.6);
+        pull = sign * Math.min(26, Math.pow(Math.abs(dy), 0.7) * 0.9);
         if (e.cancelable) e.preventDefault();
         apply(pull, false);
       } else if (pull !== 0) {
@@ -159,6 +163,15 @@ export function GroupChat({ groupId }: { groupId: string }) {
       html.style.overscrollBehavior = prev.o;
     };
   }, []);
+
+  const reloadStories = useCallback(async () => {
+    if (!user) return;
+    setStories(await fetchGroupStories(groupId, user.id).catch(() => [] as StatusGroup[]));
+  }, [groupId, user]);
+
+  useEffect(() => {
+    void reloadStories();
+  }, [reloadStories]);
 
   const reloadGroup = useCallback(async () => {
     const g = await fetchGroup(groupId).catch(() => null);
@@ -470,7 +483,12 @@ export function GroupChat({ groupId }: { groupId: string }) {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
         </button>
         <button onClick={() => setShowInfo(true)} className="flex items-center gap-2 flex-1 min-w-0 text-left">
-          <Avatar name={title} hue={140} size={38} src={group?.avatar_url} />
+          <span
+            className="rounded-full"
+            style={stories.length ? { padding: 2, background: stories.some((g) => !g.allViewed) ? "var(--color-primary)" : "rgba(255,255,255,0.5)" } : undefined}
+          >
+            <Avatar name={title} hue={140} size={stories.length ? 34 : 38} src={group?.avatar_url} />
+          </span>
           <div className="flex-1 min-w-0">
             <div className="font-semibold leading-tight truncate">{title}</div>
             <div className="text-[11px] opacity-80 truncate">
@@ -632,6 +650,17 @@ export function GroupChat({ groupId }: { groupId: string }) {
         document.body,
       )}
 
+      {showStories && user && (
+        <GroupStories
+          groupId={groupId}
+          userId={user.id}
+          groups={stories}
+          hi={hi}
+          onChanged={() => void reloadStories()}
+          onClose={() => setShowStories(false)}
+        />
+      )}
+
       {editAbout && group && (
         <GroupAboutEditor initial={aboutText} hi={hi} busy={busy} onSave={(a, d) => void saveAbout(a, d)} onClose={() => setEditAbout(false)} />
       )}
@@ -706,6 +735,13 @@ export function GroupChat({ groupId }: { groupId: string }) {
             )}
 
             <div className="px-5 pt-3">
+              <button
+                onClick={() => { setShowInfo(false); setShowStories(true); }}
+                className="w-full flex items-center justify-between rounded-xl bg-muted px-4 py-3 text-sm font-medium press mb-2"
+              >
+                <span>⭕ {hi ? "ग्रुप स्टोरी" : "Group story"}{stories.length ? ` (${stories.reduce((n, g) => n + g.items.length, 0)})` : ""}</span>
+                <span className="text-muted-foreground">›</span>
+              </button>
               <button
                 onClick={() => { setShowInfo(false); setShowGallery(true); }}
                 className="w-full flex items-center justify-between rounded-xl bg-muted px-4 py-3 text-sm font-medium press"

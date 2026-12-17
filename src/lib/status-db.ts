@@ -47,6 +47,7 @@ export async function fetchStatusFeed(
   const { data, error } = await db
     .from("statuses")
     .select(COLS)
+    .is("group_id", null) // group stories live inside their group
     .order("created_at", { ascending: true })
     .limit(300);
   if (error) return { mine: [], groups: [], error: error.message as string };
@@ -99,6 +100,7 @@ export async function postStatus(
   file: File,
   kind: "image" | "video",
   caption: string,
+  groupId?: string,
 ): Promise<{ error: string }> {
   const upload = kind === "image" ? await compressChatImage(file) : file;
   const safe = upload.name.replace(/[^\w.\-]+/g, "_").slice(-60) || "status";
@@ -108,12 +110,44 @@ export async function postStatus(
     .upload(path, upload, { contentType: upload.type || undefined, upsert: false });
   if (upErr) return { error: upErr.message };
 
-  const { error } = await db.from("statuses").insert({ kind, caption: caption.slice(0, 300), media_path: path });
+  const { error } = await db.from("statuses").insert({ kind, caption: caption.slice(0, 300), media_path: path, ...(groupId ? { group_id: groupId } : {}) });
   if (error) {
     void supabase.storage.from(STATUS_BUCKET).remove([path]);
     return { error: error.message as string };
   }
   return { error: "" };
+}
+
+/** Live stories posted inside one group, grouped per poster (oldest first inside each). */
+export async function fetchGroupStories(groupId: string, myId: string): Promise<StatusGroup[]> {
+  const { data } = await db
+    .from("statuses")
+    .select(COLS)
+    .eq("group_id", groupId)
+    .order("created_at", { ascending: true })
+    .limit(200);
+  const rows = ((data ?? []) as StatusRow[]).filter(isLive);
+  if (rows.length === 0) return [];
+  const ids = Array.from(new Set(rows.map((r) => r.user_id)));
+  const [profMap, { data: seen }] = await Promise.all([
+    fetchProfilesByIds(ids),
+    db.from("status_views").select("status_id").eq("viewer_id", myId).in("status_id", rows.map((r) => r.id)),
+  ]);
+  const seenSet = new Set(((seen ?? []) as { status_id: string }[]).map((v) => v.status_id));
+  const groups: StatusGroup[] = ids.map((uid) => {
+    const items = rows.filter((r) => r.user_id === uid);
+    const p = profMap.get(uid);
+    return {
+      userId: uid,
+      name: uid === myId ? "You" : p?.username || "Unknown",
+      avatar: p?.avatar_url ?? null,
+      items,
+      allViewed: uid === myId || items.every((i) => seenSet.has(i.id)),
+      latestAt: items[items.length - 1].created_at,
+    };
+  });
+  groups.sort((a, b) => Number(a.allViewed) - Number(b.allViewed) || b.latestAt.localeCompare(a.latestAt));
+  return groups;
 }
 
 export async function deleteStatus(row: StatusRow) {

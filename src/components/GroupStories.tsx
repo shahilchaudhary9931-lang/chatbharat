@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Avatar } from "@/components/Avatar";
+import { StatusViewer } from "@/components/StatusViewer";
+import { hueFor } from "@/lib/call-log";
+import {
+  deleteStatus, fetchMyViewers, markStatusViewed, MAX_STATUS_BYTES, postStatus, signStatusUrls, timeAgo,
+  type StatusGroup, type StatusRow, type StatusViewer as Viewer,
+} from "@/lib/status-db";
+
+/** Group story sheet: list of people who posted + "Add story". Opens the normal story viewer. */
+export function GroupStories({ groupId, userId, groups, hi, onChanged, onClose }: {
+  groupId: string;
+  userId: string;
+  groups: StatusGroup[];
+  hi: boolean;
+  onChanged: () => void;
+  onClose: () => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<{ file: File; src: string; kind: "image" | "video" } | null>(null);
+  const [caption, setCaption] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [open, setOpen] = useState<StatusGroup | null>(null);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [viewers, setViewers] = useState<Record<string, Viewer[]>>({});
+
+  useEffect(() => () => { if (pending) URL.revokeObjectURL(pending.src); }, [pending]);
+
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    const kind = file.type.startsWith("video/") ? "video" : file.type.startsWith("image/") ? "image" : null;
+    if (!kind) { setMsg(hi ? "सिर्फ़ फ़ोटो या वीडियो" : "Only photos or videos"); return; }
+    if (file.size > MAX_STATUS_BYTES) { setMsg(hi ? "फ़ाइल बहुत बड़ी है" : "File is too large"); return; }
+    setMsg("");
+    setPending({ file, src: URL.createObjectURL(file), kind });
+  };
+
+  const post = async () => {
+    if (!pending) return;
+    setSaving(true);
+    const { error } = await postStatus(userId, pending.file, pending.kind, caption.trim(), groupId);
+    setSaving(false);
+    if (error) { setMsg((hi ? "पोस्ट नहीं हुआ: " : "Couldn't post: ") + error); return; }
+    setPending(null);
+    setCaption("");
+    onChanged();
+  };
+
+  const view = async (g: StatusGroup) => {
+    const paths = g.items.map((i) => i.media_path);
+    setUrls(await signStatusUrls(paths));
+    if (g.userId === userId) setViewers(await fetchMyViewers(g.items.map((i) => i.id)));
+    setOpen(g);
+  };
+
+  if (open) {
+    return (
+      <StatusViewer
+        name={open.name}
+        avatar={open.avatar}
+        items={open.items}
+        urls={urls}
+        hi={hi}
+        viewers={open.userId === userId ? viewers : undefined}
+        onViewed={open.userId === userId ? undefined : (r: StatusRow) => void markStatusViewed(r.id)}
+        onDelete={open.userId === userId ? (r) => { void deleteStatus(r).then(() => { setOpen(null); onChanged(); }); } : undefined}
+        onClose={() => { setOpen(null); onChanged(); }}
+      />
+    );
+  }
+
+  return createPortal(
+    <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/50 anim-fade" onClick={onClose}>
+      <div className="w-full max-w-md max-h-[85dvh] flex flex-col overflow-hidden rounded-t-2xl bg-card text-foreground shadow-2xl anim-slide-up" onClick={(e) => e.stopPropagation()}>
+        <div className="px-5 py-4 font-semibold border-b border-border flex items-center justify-between">
+          <span>{hi ? "ग्रुप स्टोरी" : "Group stories"}</span>
+          <button onClick={onClose} className="text-muted-foreground px-1" aria-label="close">✕</button>
+        </div>
+
+        {pending ? (
+          <div className="p-4 overflow-y-auto">
+            <div className="rounded-xl overflow-hidden bg-black flex items-center justify-center max-h-[45dvh]">
+              {pending.kind === "video"
+                ? <video src={pending.src} controls playsInline className="max-h-[45dvh]" />
+                : <img src={pending.src} alt="" className="max-h-[45dvh] object-contain" />}
+            </div>
+            <input
+              value={caption}
+              maxLength={300}
+              onChange={(e) => setCaption(e.target.value)}
+              placeholder={hi ? "कैप्शन (वैकल्पिक)" : "Add a caption (optional)"}
+              className="w-full mt-3 bg-muted rounded-full px-4 py-2.5 text-sm outline-none"
+            />
+            <div className="flex gap-2 mt-3">
+              <button onClick={() => setPending(null)} className="flex-1 py-2.5 rounded-full text-sm border border-border press">{hi ? "रद्द करें" : "Cancel"}</button>
+              <button
+                onClick={() => void post()}
+                disabled={saving}
+                className="flex-1 py-2.5 rounded-full text-sm font-semibold text-primary-foreground press disabled:opacity-60"
+                style={{ background: "var(--color-primary)" }}
+              >
+                {saving ? (hi ? "पोस्ट हो रहा है…" : "Posting…") : (hi ? "स्टोरी लगाएँ" : "Post story")}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="overflow-y-auto">
+            <button onClick={() => fileRef.current?.click()} className="w-full flex items-center gap-3 px-5 py-3 hover:bg-muted/40 press text-left">
+              <span className="w-12 h-12 rounded-full flex items-center justify-center text-primary-foreground text-2xl" style={{ background: "var(--color-primary)" }}>+</span>
+              <span className="font-medium">{hi ? "ग्रुप में स्टोरी जोड़ें" : "Add to group story"}</span>
+            </button>
+            <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+            {groups.length === 0 && (
+              <p className="text-center text-sm text-muted-foreground py-8 px-6">{hi ? "अभी कोई स्टोरी नहीं" : "No stories yet"}</p>
+            )}
+            {groups.map((g) => (
+              <button key={g.userId} onClick={() => void view(g)} className="w-full flex items-center gap-3 px-5 py-3 hover:bg-muted/40 press text-left">
+                <span className="rounded-full p-[2.5px]" style={{ background: g.allViewed ? "var(--color-border)" : "var(--color-primary)" }}>
+                  <span className="block rounded-full p-[2px] bg-card">
+                    <Avatar name={g.name} hue={hueFor(g.userId)} size={44} src={g.avatar} />
+                  </span>
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block font-medium truncate">{g.userId === userId ? (hi ? "आप" : "You") : g.name}</span>
+                  <span className="block text-xs text-muted-foreground">{g.items.length} · {timeAgo(g.latestAt, hi)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        {msg && <div className="text-center text-xs text-destructive pb-3 px-4">{msg}</div>}
+      </div>
+    </div>,
+    document.body,
+  );
+}
