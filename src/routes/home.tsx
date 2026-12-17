@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCall } from "@/lib/call";
 import { readCallLog, clearCallLog, hueFor, formatCallTime, formatDuration, type CallLogEntry } from "@/lib/call-log";
 import { StatusViewer } from "@/components/StatusViewer";
-import { fetchMyGroups, type GroupConversation } from "@/lib/group-db";
+import { fetchMyGroups, fetchMyInvites, acceptInvite, declineInvite, type GroupConversation, type GroupInvite } from "@/lib/group-db";
 import {
   fetchStatusFeed, signStatusUrls, markStatusViewed, timeAgo,
   type StatusRow, type StatusGroup,
@@ -61,6 +61,9 @@ function Home() {
   const { user, profile } = useAuth();
   const [convos, setConvos] = useState<Conversation[]>([]);
   const [groupConvos, setGroupConvos] = useState<GroupConversation[]>([]);
+  const [invites, setInvites] = useState<GroupInvite[]>([]);
+  const [inviteBusy, setInviteBusy] = useState<string | null>(null);
+  const reloadRef = useRef<() => void>(() => {});
   const [deletingPeer, setDeletingPeer] = useState<Conversation | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -81,7 +84,7 @@ function Home() {
   };
 
   useEffect(() => {
-    if (!user) { setConvos([]); setGroupConvos([]); return; }
+    if (!user) { setConvos([]); setGroupConvos([]); setInvites([]); return; }
     let active = true;
     let loadingConversations = false;
     let reloadAfterCurrent = false;
@@ -92,11 +95,13 @@ function Home() {
       }
       loadingConversations = true;
       try {
-        const [c, g] = await Promise.all([
+        const [c, g, inv] = await Promise.all([
           fetchConversations(user.id),
           fetchMyGroups(user.id).catch(() => [] as GroupConversation[]),
+          fetchMyInvites(user.id).catch(() => [] as GroupInvite[]),
         ]);
         if (active) {
+          setInvites(inv);
           setConvos(c);
           setGroupConvos(g.sort((a, b) => b.lastAt.localeCompare(a.lastAt)));
         }
@@ -115,6 +120,7 @@ function Home() {
         void load();
       }, 180);
     };
+    reloadRef.current = () => void load();
     void load();
     const channel = supabase
       .channel("home-messages")
@@ -248,6 +254,46 @@ function Home() {
       {/* Body */}
       {tab === "chats" && (
         <ul key="chats" className="flex-1 anim-stagger">
+          {invites.map((iv) => (
+            <li key={`inv-${iv.groupId}`} className="px-4 py-3 border-b border-border/60 bg-primary/5">
+              <div className="text-sm font-semibold truncate">👥 {iv.name}</div>
+              <div className="text-xs text-muted-foreground mb-2">
+                {lang === "hi"
+                  ? `${iv.invitedBy ? iv.invitedBy + " ने" : "किसी ने"} आपको ग्रुप में बुलाया है`
+                  : `${iv.invitedBy ? iv.invitedBy + " invited" : "You're invited"} you to join this group`}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  disabled={inviteBusy === iv.groupId}
+                  onClick={async () => {
+                    if (!user) return;
+                    setInviteBusy(iv.groupId);
+                    const { error } = await acceptInvite(iv.groupId, user.id);
+                    setInviteBusy(null);
+                    if (!error) void navigate({ to: "/group/$id", params: { id: iv.groupId } });
+                    else reloadRef.current();
+                  }}
+                  className="flex-1 py-2 rounded-full text-sm font-semibold text-primary-foreground press disabled:opacity-60"
+                  style={{ background: "var(--color-primary)" }}
+                >
+                  {lang === "hi" ? "स्वीकारें" : "Accept"}
+                </button>
+                <button
+                  disabled={inviteBusy === iv.groupId}
+                  onClick={async () => {
+                    if (!user) return;
+                    setInviteBusy(iv.groupId);
+                    await declineInvite(iv.groupId, user.id);
+                    setInviteBusy(null);
+                    setInvites((l) => l.filter((x) => x.groupId !== iv.groupId));
+                  }}
+                  className="flex-1 py-2 rounded-full text-sm border border-border press disabled:opacity-60"
+                >
+                  {lang === "hi" ? "मना करें" : "Decline"}
+                </button>
+              </div>
+            </li>
+          ))}
           {groupConvos
             .filter((g) => !q.trim() || g.name.toLowerCase().includes(q.toLowerCase()) || g.lastMessage.toLowerCase().includes(q.toLowerCase()))
             .map((g) => (

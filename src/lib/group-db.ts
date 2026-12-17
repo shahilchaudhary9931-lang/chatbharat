@@ -18,6 +18,7 @@ export interface GroupMessage {
 export interface GroupMember {
   user_id: string;
   role: "admin" | "member";
+  status: "invited" | "active";
   name: string;
   avatar: string | null;
 }
@@ -35,6 +36,12 @@ export interface GroupConversation {
   lastMessage: string;
   lastAt: string;
   unread: number;
+}
+
+export interface GroupInvite {
+  groupId: string;
+  name: string;
+  invitedBy: string;
 }
 
 export const MAX_GROUP_MEMBERS = 50;
@@ -75,7 +82,8 @@ export async function fetchMyGroups(userId: string): Promise<GroupConversation[]
   const { data, error } = await db
     .from("group_members")
     .select("group_id, groups(id, name)")
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .eq("status", "active");
   if (error || !data) return [];
   const groups = (data as { group_id: string; groups: { id: string; name: string } | null }[])
     .filter((r) => r.groups)
@@ -117,13 +125,40 @@ export async function fetchMyGroups(userId: string): Promise<GroupConversation[]
   });
 }
 
+export async function fetchMyInvites(userId: string): Promise<GroupInvite[]> {
+  const { data, error } = await db
+    .from("group_members")
+    .select("group_id, groups(id, name, created_by)")
+    .eq("user_id", userId)
+    .eq("status", "invited");
+  if (error || !data) return [];
+  const rows = (data as { group_id: string; groups: { id: string; name: string; created_by: string } | null }[]).filter((r) => r.groups);
+  if (rows.length === 0) return [];
+  const profs = await fetchProfilesByIds(rows.map((r) => r.groups!.created_by)).catch(() => new Map<string, MiniProfile>());
+  return rows.map((r) => ({
+    groupId: r.group_id,
+    name: r.groups!.name,
+    invitedBy: profs.get(r.groups!.created_by)?.username || "",
+  }));
+}
+
+export async function acceptInvite(groupId: string, userId: string) {
+  const { error } = await db.from("group_members").update({ status: "active" }).eq("group_id", groupId).eq("user_id", userId);
+  return { error: error ? (error.message as string) : "" };
+}
+
+export async function declineInvite(groupId: string, userId: string) {
+  const { error } = await db.from("group_members").delete().eq("group_id", groupId).eq("user_id", userId);
+  return { error: error ? (error.message as string) : "" };
+}
+
 export async function fetchGroup(groupId: string): Promise<GroupInfo | null> {
   const [{ data: g }, { data: mem }] = await Promise.all([
     db.from("groups").select("id, name, created_by").eq("id", groupId).maybeSingle(),
-    db.from("group_members").select("user_id, role").eq("group_id", groupId),
+    db.from("group_members").select("user_id, role, status").eq("group_id", groupId),
   ]);
   if (!g) return null;
-  const members = (mem ?? []) as { user_id: string; role: "admin" | "member" }[];
+  const members = (mem ?? []) as { user_id: string; role: "admin" | "member"; status?: "invited" | "active" }[];
   const profs = await fetchProfilesByIds(members.map((m) => m.user_id));
   return {
     id: g.id,
@@ -132,7 +167,7 @@ export async function fetchGroup(groupId: string): Promise<GroupInfo | null> {
     members: members
       .map((m) => {
         const p: MiniProfile | undefined = profs.get(m.user_id);
-        return { user_id: m.user_id, role: m.role, name: p?.username || "Unknown", avatar: p?.avatar_url ?? null };
+        return { user_id: m.user_id, role: m.role, status: m.status ?? "active", name: p?.username || "Unknown", avatar: p?.avatar_url ?? null };
       })
       .sort((a, b) => Number(b.role === "admin") - Number(a.role === "admin") || a.name.localeCompare(b.name)),
   };

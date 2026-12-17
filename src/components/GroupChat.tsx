@@ -162,6 +162,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
 
   const me = group?.members.find((m) => m.user_id === user?.id);
   const isAdmin = me?.role === "admin";
+  const activeCount = group?.members.filter((m) => m.status === "active").length ?? 0;
 
   const transmit = async (msg: GroupMessage) => {
     const { data, error } = await sendGroupMessage(groupId, msg.id, msg.message_text);
@@ -303,7 +304,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           <div className="flex-1 min-w-0">
             <div className="font-semibold leading-tight truncate">{title}</div>
             <div className="text-[11px] opacity-80 truncate">
-              {group ? `${group.members.length} ${hi ? "सदस्य" : group.members.length === 1 ? "member" : "members"}` : ""}
+              {group ? `${activeCount} ${hi ? "सदस्य" : activeCount === 1 ? "member" : "members"}` : ""}
             </div>
           </div>
         </button>
@@ -415,7 +416,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                 <div className="mt-3 text-lg font-semibold">{group.name}</div>
               )}
               <div className="text-xs text-muted-foreground mt-1">
-                {group.members.length} {hi ? "सदस्य" : group.members.length === 1 ? "member" : "members"}
+                {activeCount} {hi ? "सदस्य" : activeCount === 1 ? "member" : "members"}
               </div>
             </div>
 
@@ -433,10 +434,11 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate">{m.user_id === user?.id ? (hi ? "आप" : "You") : m.name}</div>
                     {m.role === "admin" && <div className="text-[11px] text-primary font-semibold">{hi ? "एडमिन" : "Admin"}</div>}
+                    {m.status === "invited" && <div className="text-[11px] text-muted-foreground">{hi ? "निमंत्रण भेजा, जवाब का इंतज़ार" : "Invite sent, waiting to accept"}</div>}
                   </div>
                   {isAdmin && m.user_id !== user?.id && (
                     <button onClick={() => void doRemove(m.user_id)} className="text-xs px-3 py-1.5 rounded-full border border-destructive text-destructive press">
-                      {hi ? "हटाएँ" : "Remove"}
+                      {m.status === "invited" ? (hi ? "रद्द करें" : "Cancel") : (hi ? "हटाएँ" : "Remove")}
                     </button>
                   )}
                 </div>
