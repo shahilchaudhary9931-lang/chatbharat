@@ -222,3 +222,26 @@ export async function deleteGroup(groupId: string) {
   const { error } = await db.from("groups").delete().eq("id", groupId);
   return { error: error ? (error.message as string) : "" };
 }
+
+export interface GroupReaction {
+  message_id: string;
+  user_id: string;
+  emoji: string;
+}
+
+export async function fetchGroupReactions(groupId: string): Promise<GroupReaction[]> {
+  const { data } = await db.from("group_message_reactions").select("message_id, user_id, emoji").eq("group_id", groupId);
+  return ((data ?? []) as GroupReaction[]);
+}
+
+export async function setGroupReaction(groupId: string, messageId: string, userId: string, emoji: string) {
+  const { error } = await db
+    .from("group_message_reactions")
+    .upsert({ group_id: groupId, message_id: messageId, user_id: userId, emoji }, { onConflict: "message_id,user_id" });
+  return { error: error ? (error.message as string) : "" };
+}
+
+export async function removeGroupReaction(messageId: string, userId: string) {
+  const { error } = await db.from("group_message_reactions").delete().eq("message_id", messageId).eq("user_id", userId);
+  return { error: error ? (error.message as string) : "" };
+}

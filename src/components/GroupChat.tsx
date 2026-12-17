@@ -13,7 +13,8 @@ import { hueFor } from "@/lib/call-log";
 import {
   addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
-  type GroupInfo, type GroupMessage,
+  fetchGroupReactions, setGroupReaction, removeGroupReaction,
+  type GroupInfo, type GroupMessage, type GroupReaction,
 } from "@/lib/group-db";
 
 // Overlays are portalled to <body>: pages animate with transform, which traps `fixed` children.
@@ -30,6 +31,8 @@ function Sheet({ onClose, children }: { onClose: () => void; children: ReactNode
     document.body,
   );
 }
+
+const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 export function GroupChat({ groupId }: { groupId: string }) {
   const { user, loading } = useAuth();
@@ -48,6 +51,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<Map<string, PickProfile>>(new Map());
   const [actionMsg, setActionMsg] = useState<GroupMessage | null>(null);
+  const [reactions, setReactions] = useState<GroupReaction[]>([]);
   const [nameDraft, setNameDraft] = useState("");
   const [confirm, setConfirm] = useState<"leave" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -97,11 +101,13 @@ export function GroupChat({ groupId }: { groupId: string }) {
     }
     let active = true;
     void (async () => {
-      const [g, thread] = await Promise.all([
+      const [g, thread, rx] = await Promise.all([
         fetchGroup(groupId).catch(() => null),
         fetchGroupThread(groupId).catch(() => [] as GroupMessage[]),
+        fetchGroupReactions(groupId).catch(() => [] as GroupReaction[]),
       ]);
       if (!active) return;
+      setReactions(rx);
       if (!g) {
         setMissing(true);
       } else {
@@ -129,6 +135,21 @@ export function GroupChat({ groupId }: { groupId: string }) {
         const old = payload.old as { id?: string };
         if (old?.id) setMessages((prev) => prev.filter((x) => x.id !== old.id));
       })
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "group_message_reactions", filter: `group_id=eq.${groupId}` },
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const o = payload.old as Partial<GroupReaction>;
+            if (o.message_id && o.user_id) {
+              setReactions((prev) => prev.filter((r) => !(r.message_id === o.message_id && r.user_id === o.user_id)));
+            }
+          } else {
+            const n = payload.new as GroupReaction;
+            setReactions((prev) => [...prev.filter((r) => !(r.message_id === n.message_id && r.user_id === n.user_id)), n]);
+          }
+        },
+      )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "group_members", filter: `group_id=eq.${groupId}` },
@@ -198,6 +219,21 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const retry = (m: GroupMessage) => {
     setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, deliveryState: "sending" } : x)));
     void transmit(m);
+  };
+
+  const toggleReaction = async (messageId: string, emoji: string) => {
+    if (!user) return;
+    const mine = reactions.find((r) => r.message_id === messageId && r.user_id === user.id);
+    const others = reactions.filter((r) => !(r.message_id === messageId && r.user_id === user.id));
+    if (mine?.emoji === emoji) {
+      setReactions(others);
+      const { error } = await removeGroupReaction(messageId, user.id);
+      if (error) { setReactions((prev) => [...prev, mine]); flash(hi ? "रिएक्शन नहीं हटा" : "Couldn't remove reaction"); }
+    } else {
+      setReactions([...others, { message_id: messageId, user_id: user.id, emoji }]);
+      const { error } = await setGroupReaction(groupId, messageId, user.id, emoji);
+      if (error) { setReactions(mine ? [...others, mine] : others); flash(hi ? "रिएक्शन नहीं लगा" : "Couldn't react"); }
+    }
   };
 
   const doDelete = async () => {
@@ -323,15 +359,16 @@ export function GroupChat({ groupId }: { groupId: string }) {
           const fromMe = m.sender_id === user?.id;
           const prev = messages[i - 1];
           const showName = !fromMe && prev?.sender_id !== m.sender_id;
+          const rx = reactions.filter((r) => r.message_id === m.id);
           return (
-            <div key={m.id} className={`flex ${fromMe ? "justify-end" : "justify-start"}`}>
+            <div key={m.id} className={`flex flex-col ${fromMe ? "items-end" : "items-start"}`}>
               <div
                 className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"}`}
                 style={{
                   background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
                   color: "var(--color-foreground)",
                 }}
-                onClick={() => (fromMe && !m.deliveryState ? setActionMsg(m) : m.deliveryState === "failed" ? retry(m) : undefined)}
+                onClick={() => (m.deliveryState === "failed" ? retry(m) : !m.deliveryState ? setActionMsg(m) : undefined)}
               >
                 {showName && (
                   <div className="text-xs font-semibold mb-0.5" style={{ color: `hsl(${hueFor(m.sender_id)} 65% 55%)` }}>
@@ -349,6 +386,15 @@ export function GroupChat({ groupId }: { groupId: string }) {
                       : new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}
                 </span>
               </div>
+              {rx.length > 0 && (
+                <button
+                  onClick={() => setActionMsg(m)}
+                  className="-mt-1.5 mb-1 inline-flex items-center gap-0.5 rounded-full bg-card border border-border px-1.5 py-0.5 text-xs shadow-sm anim-pop"
+                >
+                  {[...new Set(rx.map((r) => r.emoji))].join("")}
+                  {rx.length > 1 && <span className="text-[10px] text-muted-foreground ml-0.5">{rx.length}</span>}
+                </button>
+              )}
             </div>
           );
         })}
@@ -382,15 +428,45 @@ export function GroupChat({ groupId }: { groupId: string }) {
         </div>
       </div>
 
-      {actionMsg && (
-        <Sheet onClose={() => setActionMsg(null)}>
-          <button onClick={() => void doDelete()} className="w-full px-4 py-4 text-sm text-destructive hover:bg-muted/60 text-left">
-            {hi ? "संदेश हटाएँ (सबके लिए)" : "Delete message (for everyone)"}
-          </button>
-          <button onClick={() => setActionMsg(null)} className="w-full px-4 py-4 text-sm hover:bg-muted/60 border-t border-border text-left">
-            {hi ? "रद्द करें" : "Cancel"}
-          </button>
-        </Sheet>
+      {actionMsg && createPortal(
+        <div
+          className="fixed inset-0 z-[70] flex flex-col items-center justify-end gap-2 px-4 pb-8 bg-black/35 anim-fade"
+          onClick={() => setActionMsg(null)}
+        >
+          <div className="liquid-glass flex items-center gap-0.5 px-2 py-1.5 rounded-full glass-in" onClick={(e) => e.stopPropagation()}>
+            {REACTION_EMOJIS.map((e, i) => {
+              const active = reactions.some((r) => r.message_id === actionMsg.id && r.user_id === user?.id && r.emoji === e);
+              return (
+                <button
+                  key={e}
+                  onClick={() => { void toggleReaction(actionMsg.id, e); setActionMsg(null); }}
+                  className={`text-xl rounded-full w-9 h-9 press glass-emoji ${active ? "bg-white/70" : "hover:bg-white/40"}`}
+                  style={{ animationDelay: `${90 + i * 40}ms` }}
+                >
+                  {e}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            className="liquid-glass w-full max-w-[16rem] rounded-3xl overflow-hidden text-slate-800 glass-in"
+            style={{ animationDelay: "70ms" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {actionMsg.sender_id === user?.id && (
+              <button onClick={() => void doDelete()} className="w-full px-4 py-2.5 text-[13px] font-semibold text-red-600 hover:bg-white/40 press">
+                {hi ? "सबके लिए हटाएँ" : "Delete for everyone"}
+              </button>
+            )}
+            <button
+              onClick={() => setActionMsg(null)}
+              className={`w-full px-4 py-2.5 text-[13px] hover:bg-white/40 press ${actionMsg.sender_id === user?.id ? "border-t border-slate-900/10" : ""}`}
+            >
+              {hi ? "रद्द करें" : "Cancel"}
+            </button>
+          </div>
+        </div>,
+        document.body,
       )}
 
       {showInfo && group && !adding && !confirm && (
