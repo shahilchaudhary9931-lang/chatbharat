@@ -56,6 +56,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [confirm, setConfirm] = useState<"leave" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
 
   const flash = (t: string) => {
     setToast(t);
@@ -172,7 +173,9 @@ export function GroupChat({ groupId }: { groupId: string }) {
   }, [user, loading, groupId, navigate, reloadGroup]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
+    // Scroll only the message list (scrollIntoView would also shift the header off-screen)
+    const el = mainRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, ready]);
 
   const nameOf = useMemo(() => {
@@ -321,7 +324,11 @@ export function GroupChat({ groupId }: { groupId: string }) {
   }
 
   return (
-    <div className="relative flex flex-col overflow-hidden isolate" style={{ height: vvH ?? "100dvh" }}>
+    <div
+      className="relative flex flex-col overflow-hidden isolate"
+      style={{ height: vvH ?? "100dvh" }}
+      onScroll={(e) => { if (e.currentTarget.scrollTop !== 0) e.currentTarget.scrollTop = 0; }}
+    >
       <div
         aria-hidden
         className="absolute left-0 top-0 w-full pointer-events-none"
@@ -349,7 +356,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
         </button>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-3 py-3 space-y-1.5">
+      <main ref={mainRef} className="flex-1 overflow-y-auto px-3 py-3 space-y-1.5">
         {ready && messages.length === 0 && (
           <div className="text-center text-xs text-muted-foreground py-10">
             {hi ? "अभी कोई संदेश नहीं। पहला संदेश भेजें!" : "No messages yet. Say hi!"}
