@@ -57,9 +57,9 @@ function NewGroup() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="flex flex-col bg-background overflow-hidden" style={{ height: "100dvh" }}>
       <header
-        className="px-3 py-3 flex items-center gap-3"
+        className="px-3 py-3 flex items-center gap-3 shrink-0"
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}
       >
         <button onClick={() => navigate({ to: "/home" })} className="p-1.5 -ml-1 rounded-full hover:bg-foreground/10" aria-label="back">
@@ -73,7 +73,7 @@ function NewGroup() {
         </div>
       </header>
 
-      <div className="px-4 pt-4">
+      <div className="px-4 pt-4 shrink-0">
         <input
           value={name}
           maxLength={60}
@@ -83,11 +83,11 @@ function NewGroup() {
         />
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto pb-28">
+      <div className="flex-1 min-h-0 overflow-y-auto">
         <MemberPicker hi={hi} selected={picked} onToggle={toggle} excludeIds={user ? [user.id] : []} />
       </div>
 
-      <div className="fixed bottom-0 inset-x-0 p-3 bg-background border-t border-border">
+      <div className="shrink-0 p-3 bg-background border-t border-border" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
         {error && <div className="text-xs text-destructive mb-2 text-center">{error}</div>}
         <button
           onClick={() => void create()}
