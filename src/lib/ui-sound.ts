@@ -1,52 +1,98 @@
-// Soft "tap" sound + tiny pop for button presses, synthesized with Web Audio (no audio files).
-const KEY = "cw_ui_sound";
+// Soft UI sounds synthesized with Web Audio (no audio files) + per-sound on/off settings.
+export type SoundKind = "tap" | "sent" | "received" | "ring";
 
-export function isUiSoundOn(): boolean {
+export const SOUND_KINDS: SoundKind[] = ["tap", "sent", "received", "ring"];
+
+const KEY = (k: string) => `cw_sound_${k}`;
+
+function read(k: string): boolean {
   try {
-    return localStorage.getItem(KEY) !== "off";
+    return localStorage.getItem(KEY(k)) !== "off";
   } catch {
     return true;
   }
 }
 
-export function setUiSoundOn(on: boolean) {
+function write(k: string, on: boolean) {
   try {
-    localStorage.setItem(KEY, on ? "on" : "off");
+    localStorage.setItem(KEY(k), on ? "on" : "off");
+    window.dispatchEvent(new Event("cw-sound-settings"));
   } catch {
     /* ignore */
   }
 }
 
+/** Master switch ("all sounds"). */
+export const isMasterOn = () => read("master");
+export const setMasterOn = (on: boolean) => write("master", on);
+
+/** A single sound is audible only if the master switch and its own switch are on. */
+export const isSoundOn = (kind: SoundKind) => isMasterOn() && read(kind);
+export const isKindEnabled = (kind: SoundKind) => read(kind);
+export const setKindEnabled = (kind: SoundKind, on: boolean) => write(kind, on);
+
 let ctx: AudioContext | null = null;
 let lastAt = 0;
 
-export function playTap() {
-  if (!isUiSoundOn()) return;
-  const now = performance.now();
-  if (now - lastAt < 60) return; // avoid stacking on rapid taps
-  lastAt = now;
+function audio(): AudioContext | null {
   try {
     const AC: typeof AudioContext | undefined =
       window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return;
+    if (!AC) return null;
     ctx ??= new AC();
     if (ctx.state === "suspended") void ctx.resume();
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(700, t);
-    osc.frequency.exponentialRampToValueAtTime(430, t + 0.07);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.07, t + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.11);
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+/** One soft sine "blip": glides from f1 to f2 with a quick fade in/out. */
+function blip(c: AudioContext, start: number, f1: number, f2: number, dur: number, peak: number) {
+  const osc = c.createOscillator();
+  const gain = c.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(f1, start);
+  osc.frequency.exponentialRampToValueAtTime(f2, start + dur * 0.7);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(peak, start + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  osc.connect(gain).connect(c.destination);
+  osc.start(start);
+  osc.stop(start + dur + 0.02);
+}
+
+/** Play a sound if it's enabled. Pass force=true to preview it from Settings. */
+export function playSound(kind: SoundKind, force = false) {
+  if (!force && !isSoundOn(kind)) return;
+  const now = performance.now();
+  if (kind === "tap" && now - lastAt < 60) return; // don't stack on rapid taps
+  lastAt = now;
+  const c = audio();
+  if (!c) return;
+  const t = c.currentTime;
+  try {
+    if (kind === "tap") {
+      blip(c, t, 700, 430, 0.1, 0.07);
+    } else if (kind === "sent") {
+      // quick rising "pop-pop"
+      blip(c, t, 520, 640, 0.09, 0.06);
+      blip(c, t + 0.07, 700, 880, 0.12, 0.05);
+    } else if (kind === "received") {
+      // gentle two-note chime
+      blip(c, t, 880, 840, 0.16, 0.06);
+      blip(c, t + 0.12, 660, 640, 0.22, 0.055);
+    } else {
+      // ring preview: two beeps like the call ringtone
+      blip(c, t, 440, 440, 0.25, 0.08);
+      blip(c, t + 0.35, 440, 440, 0.25, 0.08);
+    }
   } catch {
     /* audio not available */
   }
 }
+
+export const playTap = () => playSound("tap");
 
 const CLICKABLE = 'button, a[href], [role="button"], summary, [role="switch"], [role="tab"]';
 

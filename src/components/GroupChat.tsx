@@ -1,3 +1,4 @@
+import { playSound } from "@/lib/ui-sound";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
@@ -119,6 +120,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
         { event: "INSERT", schema: "public", table: "group_messages", filter: `group_id=eq.${groupId}` },
         (payload) => {
           const m = payload.new as GroupMessage;
+          if (m.sender_id !== user?.id) playSound("received");
           setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => (x.id === m.id ? m : x)) : [...prev, m]));
           markGroupRead(groupId);
         },
@@ -187,6 +189,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
       deliveryState: "sending",
     };
     setMessages((prev) => [...prev, msg]);
+    playSound("sent");
     setDraft("");
     void transmit(msg);
   };

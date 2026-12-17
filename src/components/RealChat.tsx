@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { playSound } from "@/lib/ui-sound";
 import { useAuth } from "@/lib/auth";
 import { Avatar } from "@/components/Avatar";
 import { Ticks } from "@/components/Ticks";
@@ -321,6 +322,7 @@ export function RealChat({ peerId }: { peerId: string }) {
         if (!inThread(m)) return;
         setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => x.id === m.id ? m : x) : [...prev, m]));
         if (m.sender_id === peerId) {
+          playSound("received");
           setPeerTyping(false);
           if (document.visibilityState === "visible") void markThreadRead(user.id, peerId);
         }
@@ -458,6 +460,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       deliveryState: "sending",
     };
     setMessages((prev) => [...prev, optimistic]);
+    playSound("sent");
     setDraft("");
     setReplyTo(null);
     void transmitText(optimistic);

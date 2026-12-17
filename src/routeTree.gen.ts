@@ -29,6 +29,7 @@ import { Route as SettingsAppLockRouteImport } from './routes/settings.app-lock'
 import { Route as SettingsBlockedRouteImport } from './routes/settings.blocked'
 import { Route as SettingsDevicesRouteImport } from './routes/settings.devices'
 import { Route as SettingsPrivacyRouteImport } from './routes/settings.privacy'
+import { Route as SettingsAdvancedRouteImport } from './routes/settings.advanced'
 import { Route as SettingsSafetyRouteImport } from './routes/settings.safety'
 import { Route as SettingsSecurityRouteImport } from './routes/settings.security'
 import { Route as SettingsSessionsRouteImport } from './routes/settings.sessions'
@@ -137,6 +138,11 @@ const SettingsPrivacyRoute = SettingsPrivacyRouteImport.update({
   path: '/privacy',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsAdvancedRoute = SettingsAdvancedRouteImport.update({
+  id: '/advanced',
+  path: '/advanced',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsSafetyRoute = SettingsSafetyRouteImport.update({
   id: '/safety',
   path: '/safety',
@@ -185,6 +191,7 @@ export interface FileRoutesByFullPath {
   '/settings/blocked': typeof SettingsBlockedRoute
   '/settings/devices': typeof SettingsDevicesRoute
   '/settings/privacy': typeof SettingsPrivacyRoute
+  '/settings/advanced': typeof SettingsAdvancedRoute
   '/settings/safety': typeof SettingsSafetyRoute
   '/settings/security': typeof SettingsSecurityRoute
   '/settings/sessions': typeof SettingsSessionsRoute
@@ -212,6 +219,7 @@ export interface FileRoutesByTo {
   '/settings/blocked': typeof SettingsBlockedRoute
   '/settings/devices': typeof SettingsDevicesRoute
   '/settings/privacy': typeof SettingsPrivacyRoute
+  '/settings/advanced': typeof SettingsAdvancedRoute
   '/settings/safety': typeof SettingsSafetyRoute
   '/settings/security': typeof SettingsSecurityRoute
   '/settings/sessions': typeof SettingsSessionsRoute
@@ -240,6 +248,7 @@ export interface FileRoutesById {
   '/settings/blocked': typeof SettingsBlockedRoute
   '/settings/devices': typeof SettingsDevicesRoute
   '/settings/privacy': typeof SettingsPrivacyRoute
+  '/settings/advanced': typeof SettingsAdvancedRoute
   '/settings/safety': typeof SettingsSafetyRoute
   '/settings/security': typeof SettingsSecurityRoute
   '/settings/sessions': typeof SettingsSessionsRoute
@@ -269,6 +278,7 @@ export interface FileRouteTypes {
     | '/settings/blocked'
     | '/settings/devices'
     | '/settings/privacy'
+    | '/settings/advanced'
     | '/settings/safety'
     | '/settings/security'
     | '/settings/sessions'
@@ -296,6 +306,7 @@ export interface FileRouteTypes {
     | '/settings/blocked'
     | '/settings/devices'
     | '/settings/privacy'
+    | '/settings/advanced'
     | '/settings/safety'
     | '/settings/security'
     | '/settings/sessions'
@@ -323,6 +334,7 @@ export interface FileRouteTypes {
     | '/settings/blocked'
     | '/settings/devices'
     | '/settings/privacy'
+    | '/settings/advanced'
     | '/settings/safety'
     | '/settings/security'
     | '/settings/sessions'
@@ -493,6 +505,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsPrivacyRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/advanced': {
+      id: '/settings/advanced'
+      path: '/advanced'
+      fullPath: '/settings/advanced'
+      preLoaderRoute: typeof SettingsAdvancedRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/safety': {
       id: '/settings/safety'
       path: '/safety'
@@ -536,6 +555,7 @@ interface SettingsRouteChildren {
   SettingsBlockedRoute: typeof SettingsBlockedRoute
   SettingsDevicesRoute: typeof SettingsDevicesRoute
   SettingsPrivacyRoute: typeof SettingsPrivacyRoute
+  SettingsAdvancedRoute: typeof SettingsAdvancedRoute
   SettingsSafetyRoute: typeof SettingsSafetyRoute
   SettingsSecurityRoute: typeof SettingsSecurityRoute
   SettingsSessionsRoute: typeof SettingsSessionsRoute
@@ -546,6 +566,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsBlockedRoute: SettingsBlockedRoute,
   SettingsDevicesRoute: SettingsDevicesRoute,
   SettingsPrivacyRoute: SettingsPrivacyRoute,
+  SettingsAdvancedRoute: SettingsAdvancedRoute,
   SettingsSafetyRoute: SettingsSafetyRoute,
   SettingsSecurityRoute: SettingsSecurityRoute,
   SettingsSessionsRoute: SettingsSessionsRoute,

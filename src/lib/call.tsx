@@ -1,3 +1,4 @@
+import { isSoundOn } from "@/lib/ui-sound";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -163,6 +164,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   };
   const startRing = () => {
     stopRing();
+    if (!isSoundOn("ring")) {
+      try { navigator.vibrate?.([300, 150, 300]); } catch { /* ignore */ }
+      return;
+    }
     try {
       const ctx = new AudioContext();
       const beep = () => {
