@@ -544,3 +544,23 @@ html[data-theme="classic-slate"].dark {
   from { width: 0%; }
   to   { width: 100%; }
 }
+
+/* Soft entrance for the frosted-glass message sheet */
+@keyframes glass-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.94); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes glass-emoji {
+  0%   { opacity: 0; transform: translateY(8px) scale(0.5); }
+  70%  { opacity: 1; transform: translateY(-2px) scale(1.12); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.glass-in {
+  animation: glass-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.glass-emoji {
+  animation: glass-emoji 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-in, .glass-emoji { animation: none; }
+}

@@ -27,10 +27,10 @@ import {
 import { fetchReactions, setReaction, removeReaction, type Reaction, fetchPins, pinMessage, unpinMessage, type Pin } from "@/lib/chat-db";
 // Frosted-glass look for the message action sheet
 const GLASS = {
-  background: "rgba(255,255,255,0.16)",
-  backdropFilter: "blur(22px) saturate(170%)",
-  WebkitBackdropFilter: "blur(22px) saturate(170%)",
-  border: "1px solid rgba(255,255,255,0.35)",
+  background: "rgba(255,255,255,0.22)",
+  backdropFilter: "blur(34px) saturate(190%)",
+  WebkitBackdropFilter: "blur(34px) saturate(190%)",
+  border: "1px solid rgba(255,255,255,0.4)",
   boxShadow: "0 8px 32px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.4)",
 };
 
@@ -879,17 +879,18 @@ export function RealChat({ peerId }: { peerId: string }) {
         >
           {/* reactions: small frosted-glass pill */}
           <div
-            className="flex items-center gap-0.5 px-2 py-1.5 rounded-full anim-slide-up"
+            className="flex items-center gap-0.5 px-2 py-1.5 rounded-full glass-in"
             style={GLASS}
             onClick={(e) => e.stopPropagation()}
           >
-            {REACTION_EMOJIS.map((e) => {
+            {REACTION_EMOJIS.map((e, i) => {
               const active = reactions.some((r) => r.message_id === actionMsg.id && r.user_id === user?.id && r.emoji === e);
               return (
                 <button
                   key={e}
                   onClick={() => { void toggleReaction(actionMsg.id, e); setActionMsg(null); }}
-                  className={`text-xl rounded-full w-9 h-9 press ${active ? "bg-white/30" : "hover:bg-white/15"}`}
+                  className={`text-xl rounded-full w-9 h-9 press glass-emoji ${active ? "bg-white/30" : "hover:bg-white/15"}`}
+                  style={{ animationDelay: `${90 + i * 40}ms` }}
                 >
                   {e}
                 </button>
@@ -899,8 +900,8 @@ export function RealChat({ peerId }: { peerId: string }) {
 
           {/* actions: compact frosted-glass card */}
           <div
-            className="w-full max-w-[16rem] rounded-2xl overflow-hidden text-white anim-slide-up"
-            style={GLASS}
+            className="w-full max-w-[16rem] rounded-2xl overflow-hidden text-white glass-in"
+            style={{ ...GLASS, animationDelay: "70ms" }}
             onClick={(e) => e.stopPropagation()}
           >
             <button
