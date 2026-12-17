@@ -10,7 +10,6 @@ import { Ticks } from "@/components/Ticks";
 import {
   fetchThread,
   fetchProfilesByIds,
-  threadDebug,
   sendDbMessage,
   uploadAttachment,
   attachmentUrl,
@@ -201,7 +200,6 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [reporting, setReporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [dbg, setDbg] = useState("");
   // Keep the chat pinned to the visible area so the header never scrolls away when the keyboard opens.
   const [vv, setVv] = useState<{ h: number; top: number } | null>(null);
   const stableH = useRef(0);
@@ -278,10 +276,8 @@ export function RealChat({ peerId }: { peerId: string }) {
     }
     let active = true;
     (async () => {
-      let profErr = "";
       const [prof, thread, isBlocked] = await Promise.all([
-        fetchChatProfile({ data: { profileId: peerId } }).catch(async (e: unknown) => {
-          profErr = e instanceof Error ? e.message : String(e);
+        fetchChatProfile({ data: { profileId: peerId } }).catch(async () => {
           const p = (await fetchProfilesByIds([peerId])).get(peerId);
           return p ? { ...p, about: null, last_seen: null } : null;
         }),
@@ -295,10 +291,6 @@ export function RealChat({ peerId }: { peerId: string }) {
       setPeerLastSeen(prof?.last_seen ?? null);
       setBlocked(isBlocked);
       setMessages(thread);
-      if (true) {
-        setDbg(`Load: shown=${thread.length}, DB rows=${threadDebug.rows}, hidden=${threadDebug.hidden}${threadDebug.err ? ", err=" + threadDebug.err : ""}${profErr ? ", profile-err=" + profErr : ""}`);
-        flash(`Load: shown=${thread.length}, DB rows=${threadDebug.rows}, hidden=${threadDebug.hidden}${threadDebug.err ? ", err=" + threadDebug.err : ""}`);
-      }
       fetchReactions(thread.map((m) => m.id)).then((r) => active && setReactions(r));
       fetchPins(thread.map((m) => m.id)).then((p) => active && setPins(p));
       setReady(true);
@@ -414,7 +406,6 @@ export function RealChat({ peerId }: { peerId: string }) {
       reply_to_id: message.reply_to_id,
     });
     if (error) {
-      flash("Send error: " + error.message);
       setMessages((prev) => prev.map((item) => item.id === message.id && item.deliveryState === "sending"
         ? { ...item, deliveryState: "failed" }
         : item));
@@ -422,7 +413,6 @@ export function RealChat({ peerId }: { peerId: string }) {
       setTimeout(() => setSendError(null), 2500);
       return;
     }
-    if (!data) flash("Send: saved? no row returned");
     if (data) {
       setMessages((prev) => prev.map((item) => item.id === message.id ? data as DbMessage : item));
       setSendError(null);
@@ -783,7 +773,6 @@ export function RealChat({ peerId }: { peerId: string }) {
         )}
       </div>
 
-      {dbg && <div className="text-center text-[10px] text-muted-foreground pb-0.5">{dbg}</div>}
       {sendError && <div className="text-center text-xs text-destructive pb-1">{sendError}</div>}
 
       {blocked ? (
