@@ -12,6 +12,7 @@ export interface GroupMessage {
   sender_id: string;
   message_text: string;
   created_at: string;
+  reply_to_id?: string | null;
   deliveryState?: "sending" | "failed";
 }
 
@@ -46,7 +47,7 @@ export interface GroupInvite {
 
 export const MAX_GROUP_MEMBERS = 50;
 
-const MSG_COLS = "id, group_id, sender_id, message_text, created_at";
+const MSG_COLS = "id, group_id, sender_id, message_text, created_at, reply_to_id";
 
 // ---- "read up to" markers (local to this phone) ----
 const readKey = (gid: string) => `cw_group_read_${gid}`;
@@ -183,10 +184,10 @@ export async function fetchGroupThread(groupId: string): Promise<GroupMessage[]>
   return ((data ?? []) as GroupMessage[]).reverse();
 }
 
-export async function sendGroupMessage(groupId: string, id: string, text: string) {
+export async function sendGroupMessage(groupId: string, id: string, text: string, replyToId?: string | null) {
   const { data, error } = await db
     .from("group_messages")
-    .insert({ id, group_id: groupId, message_text: text })
+    .insert({ id, group_id: groupId, message_text: text, ...(replyToId ? { reply_to_id: replyToId } : {}) })
     .select(MSG_COLS)
     .maybeSingle();
   return { data: (data ?? null) as GroupMessage | null, error: error ? (error.message as string) : "" };
@@ -243,5 +244,15 @@ export async function setGroupReaction(groupId: string, messageId: string, userI
 
 export async function removeGroupReaction(messageId: string, userId: string) {
   const { error } = await db.from("group_message_reactions").delete().eq("message_id", messageId).eq("user_id", userId);
+  return { error: error ? (error.message as string) : "" };
+}
+
+export async function fetchHiddenIds(groupId: string, userId: string): Promise<string[]> {
+  const { data } = await db.from("group_message_hidden").select("message_id").eq("group_id", groupId).eq("user_id", userId);
+  return ((data ?? []) as { message_id: string }[]).map((r) => r.message_id);
+}
+
+export async function hideGroupMessage(groupId: string, messageId: string, userId: string) {
+  const { error } = await db.from("group_message_hidden").insert({ group_id: groupId, message_id: messageId, user_id: userId });
   return { error: error ? (error.message as string) : "" };
 }

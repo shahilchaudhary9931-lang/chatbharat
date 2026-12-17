@@ -13,7 +13,7 @@ import { hueFor } from "@/lib/call-log";
 import {
   addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
-  fetchGroupReactions, setGroupReaction, removeGroupReaction,
+  fetchGroupReactions, setGroupReaction, removeGroupReaction, fetchHiddenIds, hideGroupMessage,
   type GroupInfo, type GroupMessage, type GroupReaction,
 } from "@/lib/group-db";
 
@@ -52,6 +52,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [picked, setPicked] = useState<Map<string, PickProfile>>(new Map());
   const [actionMsg, setActionMsg] = useState<GroupMessage | null>(null);
   const [reactions, setReactions] = useState<GroupReaction[]>([]);
+  const [replyTo, setReplyTo] = useState<GroupMessage | null>(null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [nameDraft, setNameDraft] = useState("");
   const [confirm, setConfirm] = useState<"leave" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,6 +86,20 @@ export function GroupChat({ groupId }: { groupId: string }) {
     };
   }, []);
 
+  // Lock the document so only the message list scrolls; the header can never be dragged away.
+  useEffect(() => {
+    const html = document.documentElement;
+    const prev = { h: html.style.overflow, b: document.body.style.overflow, o: html.style.overscrollBehavior };
+    html.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    return () => {
+      html.style.overflow = prev.h;
+      document.body.style.overflow = prev.b;
+      html.style.overscrollBehavior = prev.o;
+    };
+  }, []);
+
   const reloadGroup = useCallback(async () => {
     const g = await fetchGroup(groupId).catch(() => null);
     if (!g) {
@@ -102,13 +118,15 @@ export function GroupChat({ groupId }: { groupId: string }) {
     }
     let active = true;
     void (async () => {
-      const [g, thread, rx] = await Promise.all([
+      const [g, thread, rx, hid] = await Promise.all([
         fetchGroup(groupId).catch(() => null),
         fetchGroupThread(groupId).catch(() => [] as GroupMessage[]),
         fetchGroupReactions(groupId).catch(() => [] as GroupReaction[]),
+        fetchHiddenIds(groupId, user.id).catch(() => [] as string[]),
       ]);
       if (!active) return;
       setReactions(rx);
+      setHidden(new Set(hid));
       if (!g) {
         setMissing(true);
       } else {
@@ -184,12 +202,14 @@ export function GroupChat({ groupId }: { groupId: string }) {
     return (id: string) => map.get(id) || (hi ? "पूर्व सदस्य" : "Former member");
   }, [group, hi]);
 
+  const visibleMessages = useMemo(() => messages.filter((m) => !hidden.has(m.id)), [messages, hidden]);
+  const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const me = group?.members.find((m) => m.user_id === user?.id);
   const isAdmin = me?.role === "admin";
   const activeCount = group?.members.filter((m) => m.status === "active").length ?? 0;
 
   const transmit = async (msg: GroupMessage) => {
-    const { data, error } = await sendGroupMessage(groupId, msg.id, msg.message_text);
+    const { data, error } = await sendGroupMessage(groupId, msg.id, msg.message_text, msg.reply_to_id);
     if (error) {
       setMessages((prev) => prev.map((x) => (x.id === msg.id ? { ...x, deliveryState: "failed" } : x)));
       flash((hi ? "भेज नहीं सके: " : "Couldn't send: ") + error);
@@ -211,8 +231,10 @@ export function GroupChat({ groupId }: { groupId: string }) {
       sender_id: user.id,
       message_text: text,
       created_at: new Date().toISOString(),
+      reply_to_id: replyTo?.id ?? null,
       deliveryState: "sending",
     };
+    setReplyTo(null);
     setMessages((prev) => [...prev, msg]);
     playSound("sent");
     setDraft("");
@@ -236,6 +258,18 @@ export function GroupChat({ groupId }: { groupId: string }) {
       setReactions([...others, { message_id: messageId, user_id: user.id, emoji }]);
       const { error } = await setGroupReaction(groupId, messageId, user.id, emoji);
       if (error) { setReactions(mine ? [...others, mine] : others); flash(hi ? "रिएक्शन नहीं लगा" : "Couldn't react"); }
+    }
+  };
+
+  const doDeleteForMe = async () => {
+    if (!actionMsg || !user) return;
+    const id = actionMsg.id;
+    setActionMsg(null);
+    setHidden((prev) => new Set(prev).add(id));
+    const { error } = await hideGroupMessage(groupId, id, user.id);
+    if (error) {
+      setHidden((prev) => { const n = new Set(prev); n.delete(id); return n; });
+      flash(hi ? "हटा नहीं सके" : "Couldn't delete");
     }
   };
 
@@ -336,7 +370,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
       />
 
       <header
-        className="px-2 py-2 flex items-center gap-2 z-20 shrink-0"
+        className="px-2 py-2 flex items-center gap-2 z-20 shrink-0 sticky top-0"
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}
       >
         <button onClick={() => navigate({ to: "/home" })} className="p-1.5 rounded-full hover:bg-white/10 press" aria-label="back">
@@ -356,15 +390,15 @@ export function GroupChat({ groupId }: { groupId: string }) {
         </button>
       </header>
 
-      <main ref={mainRef} className="flex-1 overflow-y-auto px-3 py-3 space-y-1.5">
+      <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-1.5">
         {ready && messages.length === 0 && (
           <div className="text-center text-xs text-muted-foreground py-10">
             {hi ? "अभी कोई संदेश नहीं। पहला संदेश भेजें!" : "No messages yet. Say hi!"}
           </div>
         )}
-        {messages.map((m, i) => {
+        {visibleMessages.map((m, i) => {
           const fromMe = m.sender_id === user?.id;
-          const prev = messages[i - 1];
+          const prev = visibleMessages[i - 1];
           const showName = !fromMe && prev?.sender_id !== m.sender_id;
           const rx = reactions.filter((r) => r.message_id === m.id);
           return (
@@ -382,6 +416,15 @@ export function GroupChat({ groupId }: { groupId: string }) {
                     {nameOf(m.sender_id)}
                   </div>
                 )}
+                {m.reply_to_id && (() => {
+                  const q = byId.get(m.reply_to_id);
+                  return (
+                    <div className="mb-1 rounded-lg border-l-4 border-primary bg-black/5 px-2 py-1 text-xs">
+                      <div className="font-semibold text-primary">{q ? (q.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(q.sender_id)) : ""}</div>
+                      <div className="truncate text-muted-foreground">{q ? q.message_text : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
+                    </div>
+                  );
+                })()}
                 <span className="whitespace-pre-wrap break-words">
                   <Linkify text={m.message_text} />
                 </span>
@@ -413,6 +456,15 @@ export function GroupChat({ groupId }: { groupId: string }) {
       )}
 
       <div className="px-3 pb-3 pt-1 shrink-0">
+        {replyTo && (
+          <div className="mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
+            <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
+              <div className="text-xs font-semibold text-primary">{replyTo.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(replyTo.sender_id)}</div>
+              <div className="text-xs truncate text-muted-foreground">{replyTo.message_text}</div>
+            </div>
+            <button onClick={() => setReplyTo(null)} className="p-1 text-muted-foreground" aria-label="cancel">✕</button>
+          </div>
+        )}
         <div className="flex items-end gap-2">
           <div className="flex-1 flex items-center bg-card rounded-full px-4 py-2.5 shadow-sm border border-border">
             <input
@@ -460,14 +512,23 @@ export function GroupChat({ groupId }: { groupId: string }) {
             style={{ animationDelay: "70ms" }}
             onClick={(e) => e.stopPropagation()}
           >
+            <button
+              onClick={() => { setReplyTo(actionMsg); setActionMsg(null); }}
+              className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press"
+            >
+              ↩ {hi ? "जवाब दें" : "Reply"}
+            </button>
+            <button onClick={() => void doDeleteForMe()} className="w-full px-4 py-2.5 text-[13px] text-red-600 hover:bg-white/40 press border-t border-slate-900/10">
+              {hi ? "मेरे लिए हटाएँ" : "Delete for me"}
+            </button>
             {actionMsg.sender_id === user?.id && (
-              <button onClick={() => void doDelete()} className="w-full px-4 py-2.5 text-[13px] font-semibold text-red-600 hover:bg-white/40 press">
+              <button onClick={() => void doDelete()} className="w-full px-4 py-2.5 text-[13px] font-semibold text-red-600 hover:bg-white/40 press border-t border-slate-900/10">
                 {hi ? "सबके लिए हटाएँ" : "Delete for everyone"}
               </button>
             )}
             <button
               onClick={() => setActionMsg(null)}
-              className={`w-full px-4 py-2.5 text-[13px] hover:bg-white/40 press ${actionMsg.sender_id === user?.id ? "border-t border-slate-900/10" : ""}`}
+              className="w-full px-4 py-2.5 text-[13px] hover:bg-white/40 press border-t border-slate-900/10"
             >
               {hi ? "रद्द करें" : "Cancel"}
             </button>
