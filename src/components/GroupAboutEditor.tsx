@@ -17,15 +17,17 @@ const SUGGESTIONS: { icon: string; en: string; hi: string }[] = [
 ];
 
 /** Full-screen "About" editor for a group (text, how long it shows, quick suggestions). */
-export function GroupAboutEditor({ initial, hi, busy, onSave, onClose }: {
+export function GroupAboutEditor({ initial, initialShow, hi, busy, onSave, onClose }: {
   initial: string;
+  initialShow: boolean;
   hi: boolean;
   busy: boolean;
-  onSave: (about: string, days: number | null) => void;
+  onSave: (about: string, days: number | null, show: boolean) => void;
   onClose: () => void;
 }) {
   const [text, setText] = useState(initial);
   const [dur, setDur] = useState("always");
+  const [show, setShow] = useState(initialShow);
   const days = DURATIONS.find((d) => d.key === dur)?.days ?? null;
 
   return createPortal(
@@ -63,6 +65,19 @@ export function GroupAboutEditor({ initial, hi, busy, onSave, onClose }: {
           ))}
         </div>
 
+        <button
+          onClick={() => setShow((v) => !v)}
+          className="w-full mt-4 flex items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3 text-left press"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">{hi ? "सबको हेडर और बैनर में दिखाएँ" : "Show to everyone in header & banner"}</span>
+            <span className="block text-xs text-muted-foreground">{hi ? "बंद करने पर सिर्फ़ ग्रुप इन्फ़ो में दिखेगा" : "When off, it only appears in group info"}</span>
+          </span>
+          <span className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${show ? "bg-primary" : "bg-border"}`}>
+            <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${show ? "translate-x-5" : ""}`} />
+          </span>
+        </button>
+
         <div className="mt-6 mb-2 text-sm font-semibold text-muted-foreground">{hi ? "सुझाव" : "Suggestions"}</div>
         {SUGGESTIONS.map((s) => (
           <button
@@ -77,9 +92,9 @@ export function GroupAboutEditor({ initial, hi, busy, onSave, onClose }: {
       </div>
 
       <div className="fixed bottom-0 left-0 right-0 flex items-center justify-between px-5 py-4 bg-card border-t border-border rounded-t-3xl" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
-        <button onClick={() => onSave("", null)} className="text-sm text-destructive press">{hi ? "हटाएँ" : "Clear"}</button>
+        <button onClick={() => onSave("", null, show)} className="text-sm text-destructive press">{hi ? "हटाएँ" : "Clear"}</button>
         <button
-          onClick={() => onSave(text.trim(), days)}
+          onClick={() => onSave(text.trim(), days, show)}
           disabled={busy}
           className="w-14 h-14 rounded-full flex items-center justify-center text-primary-foreground shadow-lg press disabled:opacity-60"
           style={{ background: "var(--color-primary)" }}

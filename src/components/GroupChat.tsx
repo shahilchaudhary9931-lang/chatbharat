@@ -19,7 +19,7 @@ import { hueFor } from "@/lib/call-log";
 import {
   addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
-  fetchGroupReactions, setGroupReaction, removeGroupReaction, fetchHiddenIds, hideGroupMessage, updateGroupProfile, photoToDataUrl,
+  fetchGroupReactions, setGroupReaction, removeGroupReaction, fetchHiddenIds, hideGroupMessage, updateGroupProfile, photoToDataUrl, setMemberRole, MAX_GROUP_ADMINS,
   type GroupInfo, type GroupMessage, type GroupReaction,
 } from "@/lib/group-db";
 
@@ -57,6 +57,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [showGallery, setShowGallery] = useState(false);
   const [editAbout, setEditAbout] = useState(false);
   const [showStories, setShowStories] = useState(false);
+  const [bannerHidden, setBannerHidden] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [stories, setStories] = useState<StatusGroup[]>([]);
   const [adding, setAdding] = useState(false);
@@ -408,10 +409,10 @@ export function GroupChat({ groupId }: { groupId: string }) {
     else { removeOldAvatar(old); await reloadGroup(); }
   };
 
-  const saveAbout = async (about: string, days: number | null) => {
+  const saveAbout = async (about: string, days: number | null, show: boolean) => {
     setBusy(true);
     const until = about && days ? new Date(Date.now() + days * 86_400_000).toISOString() : null;
-    const { error } = await updateGroupProfile(groupId, { about: about || null, about_until: until });
+    const { error } = await updateGroupProfile(groupId, { about: about || null, about_until: until, about_show: show });
     setBusy(false);
     if (error) { flash(hi ? "सेव नहीं हुआ" : "Couldn't save about"); return; }
     setEditAbout(false);
@@ -419,6 +420,15 @@ export function GroupChat({ groupId }: { groupId: string }) {
   };
 
   const aboutText = group?.about && (!group.about_until || new Date(group.about_until) > new Date()) ? group.about : "";
+
+  const adminCount = group?.members.filter((m) => m.role === "admin" && m.status === "active").length ?? 0;
+  const isCreator = !!group && group.created_by === user?.id;
+
+  const changeRole = async (userId: string, role: "admin" | "member") => {
+    const { error } = await setMemberRole(groupId, userId, role);
+    if (error) flash(error.includes("at most 3") ? (hi ? `ज़्यादा से ज़्यादा ${MAX_GROUP_ADMINS} एडमिन` : `Max ${MAX_GROUP_ADMINS} admins`) : (hi ? "बदल नहीं सके" : "Couldn't change role"));
+    else await reloadGroup();
+  };
 
   const doRename = async () => {
     const n = nameDraft.trim();
@@ -500,7 +510,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           <div className="flex-1 min-w-0">
             <div className="font-semibold leading-tight truncate">{title}</div>
             <div className="text-[11px] opacity-80 truncate">
-              {group ? `${activeCount} ${hi ? "सदस्य" : activeCount === 1 ? "member" : "members"}` : ""}
+              {group ? (aboutText && group.about_show ? `📢 ${aboutText}` : `${activeCount} ${hi ? "सदस्य" : activeCount === 1 ? "member" : "members"}`) : ""}
             </div>
           </div>
         </button>
@@ -511,6 +521,16 @@ export function GroupChat({ groupId }: { groupId: string }) {
 
       <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto overscroll-none px-3 py-3" style={{ scrollBehavior: "smooth", WebkitOverflowScrolling: "touch" }}>
         <div ref={innerRef} className="space-y-1.5" style={{ willChange: "transform" }}>
+        {group && aboutText && group.about_show && !bannerHidden && (
+          <div className="mb-2 rounded-2xl border border-border bg-card/90 px-3 py-2 text-xs flex items-start gap-2 shadow-sm anim-pop">
+            <span aria-hidden>📢</span>
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-primary mb-0.5">{hi ? "एडमिन की ओर से" : "From the admins"}</div>
+              <div className="whitespace-pre-wrap break-words">{aboutText}</div>
+            </div>
+            <button onClick={() => setBannerHidden(true)} className="text-muted-foreground px-1" aria-label="hide">✕</button>
+          </div>
+        )}
         {ready && messages.length === 0 && (
           <div className="text-center text-xs text-muted-foreground py-10">
             {hi ? "अभी कोई संदेश नहीं। पहला संदेश भेजें!" : "No messages yet. Say hi!"}
@@ -672,7 +692,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
       )}
 
       {editAbout && group && (
-        <GroupAboutEditor initial={aboutText} hi={hi} busy={busy} onSave={(a, d) => void saveAbout(a, d)} onClose={() => setEditAbout(false)} />
+        <GroupAboutEditor initial={aboutText} initialShow={group.about_show} hi={hi} busy={busy} onSave={(a, d, sh) => void saveAbout(a, d, sh)} onClose={() => setEditAbout(false)} />
       )}
 
       {showGallery && group && <MediaGallery title={group.name} messages={visibleMessages} hi={hi} onClose={() => setShowGallery(false)} />}
@@ -717,7 +737,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                 <div className="mt-3 text-lg font-semibold">{group.name}</div>
               )}
               <div className="text-xs text-muted-foreground mt-1">
-                {activeCount} {hi ? "सदस्य" : activeCount === 1 ? "member" : "members"}
+                {activeCount} {hi ? "सदस्य" : activeCount === 1 ? "member" : "members"} · {hi ? "एडमिन" : "Admins"} {adminCount}/{MAX_GROUP_ADMINS}
               </div>
             </div>
 
@@ -767,10 +787,24 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   <Avatar name={m.name} hue={hueFor(m.user_id)} size={40} src={m.avatar} />
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate">{m.user_id === user?.id ? (hi ? "आप" : "You") : m.name}</div>
-                    {m.role === "admin" && <div className="text-[11px] text-primary font-semibold">{hi ? "एडमिन" : "Admin"}</div>}
+                    {m.role === "admin" && (
+                      <div className="text-[11px] text-primary font-semibold">
+                        {m.user_id === group.created_by ? (hi ? "एडमिन · ग्रुप बनाने वाले" : "Admin · Creator") : (hi ? "एडमिन" : "Admin")}
+                      </div>
+                    )}
                     {m.status === "invited" && <div className="text-[11px] text-muted-foreground">{hi ? "निमंत्रण भेजा, जवाब का इंतज़ार" : "Invite sent, waiting to accept"}</div>}
                   </div>
-                  {isAdmin && m.user_id !== user?.id && (
+                  {isAdmin && m.status === "active" && m.user_id !== user?.id && m.role === "member" && adminCount < MAX_GROUP_ADMINS && (
+                    <button onClick={() => void changeRole(m.user_id, "admin")} className="text-xs px-3 py-1.5 rounded-full border border-primary text-primary press mr-1.5">
+                      {hi ? "एडमिन बनाएँ" : "Make admin"}
+                    </button>
+                  )}
+                  {isCreator && m.role === "admin" && m.user_id !== group.created_by && (
+                    <button onClick={() => void changeRole(m.user_id, "member")} className="text-xs px-3 py-1.5 rounded-full border border-border press mr-1.5">
+                      {hi ? "एडमिन हटाएँ" : "Remove admin"}
+                    </button>
+                  )}
+                  {isAdmin && m.user_id !== user?.id && m.user_id !== group.created_by && (
                     <button onClick={() => void doRemove(m.user_id)} className="text-xs px-3 py-1.5 rounded-full border border-destructive text-destructive press">
                       {m.status === "invited" ? (hi ? "रद्द करें" : "Cancel") : (hi ? "हटाएँ" : "Remove")}
                     </button>

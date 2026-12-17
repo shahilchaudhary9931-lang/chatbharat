@@ -31,6 +31,7 @@ export interface GroupInfo {
   avatar_url: string | null;
   about: string | null;
   about_until: string | null;
+  about_show: boolean;
   members: GroupMember[];
 }
 
@@ -160,7 +161,7 @@ export async function declineInvite(groupId: string, userId: string) {
 
 export async function fetchGroup(groupId: string): Promise<GroupInfo | null> {
   const [{ data: g }, { data: mem }] = await Promise.all([
-    db.from("groups").select("id, name, created_by, avatar_url, about, about_until").eq("id", groupId).maybeSingle(),
+    db.from("groups").select("id, name, created_by, avatar_url, about, about_until, about_show").eq("id", groupId).maybeSingle(),
     db.from("group_members").select("user_id, role, status").eq("group_id", groupId),
   ]);
   if (!g) return null;
@@ -173,6 +174,7 @@ export async function fetchGroup(groupId: string): Promise<GroupInfo | null> {
     avatar_url: g.avatar_url ?? null,
     about: g.about ?? null,
     about_until: g.about_until ?? null,
+    about_show: g.about_show !== false,
     members: members
       .map((m) => {
         const p: MiniProfile | undefined = profs.get(m.user_id);
@@ -267,7 +269,7 @@ export async function hideGroupMessage(groupId: string, messageId: string, userI
 
 export async function updateGroupProfile(
   groupId: string,
-  patch: { avatar_url?: string | null; about?: string | null; about_until?: string | null },
+  patch: { avatar_url?: string | null; about?: string | null; about_until?: string | null; about_show?: boolean },
 ) {
   const { error } = await db.from("groups").update(patch).eq("id", groupId);
   return { error: error ? (error.message as string) : "" };
@@ -291,4 +293,11 @@ export function photoToDataUrl(file: File, size = 256): Promise<string> {
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad image")); };
     img.src = url;
   });
+}
+
+export const MAX_GROUP_ADMINS = 3;
+
+export async function setMemberRole(groupId: string, userId: string, role: "admin" | "member") {
+  const { error } = await db.from("group_members").update({ role }).eq("group_id", groupId).eq("user_id", userId);
+  return { error: error ? (error.message as string) : "" };
 }
