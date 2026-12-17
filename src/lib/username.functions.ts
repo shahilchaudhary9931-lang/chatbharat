@@ -47,8 +47,16 @@ export const claimUsername = createServerFn({ method: "POST" })
       return rows ?? [];
     };
 
-    const setName = async (name: string) => {
-      const { error } = await supabaseAdmin.from("profiles").update({ username: name }).eq("id", me);
+    const setName = async (name: string, chosen = false) => {
+      let { error } = await supabaseAdmin
+        .from("profiles")
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .update((chosen ? { username: name, username_chosen: true } : { username: name }) as any)
+        .eq("id", me);
+      if (error && chosen) {
+        // column not created yet (12_username_choice.sql not run): save the name alone
+        ({ error } = await supabaseAdmin.from("profiles").update({ username: name }).eq("id", me));
+      }
       if (error) throw new Error("Unable to save username");
     };
 
@@ -58,11 +66,14 @@ export const claimUsername = createServerFn({ method: "POST" })
       if (!USERNAME_RE.test(wanted)) {
         return { ok: false as const, reason: "invalid" as const, username: mine.username };
       }
-      if (mine.username?.toLowerCase() === wanted) return { ok: true as const, username: mine.username };
+      if (mine.username?.toLowerCase() === wanted) {
+        await setName(mine.username, true); // keeping the current name counts as choosing it
+        return { ok: true as const, username: mine.username };
+      }
       if ((await takenBy(wanted)).length > 0) {
         return { ok: false as const, reason: "taken" as const, username: mine.username };
       }
-      await setName(wanted);
+      await setName(wanted, true);
       return { ok: true as const, username: wanted };
     }
 

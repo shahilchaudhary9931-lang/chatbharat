@@ -9,6 +9,8 @@ export interface Profile {
   about: string | null;
   avatar_url: string | null;
   phone_number: string | null;
+  /** false = brand-new account that still has to pick its own username */
+  username_chosen?: boolean;
 }
 
 interface AuthValue {
@@ -35,11 +37,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const loadProfile = async (userId: string, email?: string | null) => {
-    const { data } = await supabase
+    let { data, error: selErr } = await supabase
       .from("profiles")
-      .select("id, username, email, about, avatar_url, phone_number")
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .select("id, username, email, about, avatar_url, phone_number, username_chosen" as any)
       .eq("id", userId)
       .maybeSingle();
+    if (selErr) {
+      // username_chosen column missing (12_username_choice.sql not run yet): load without it
+      ({ data } = await supabase
+        .from("profiles")
+        .select("id, username, email, about, avatar_url, phone_number")
+        .eq("id", userId)
+        .maybeSingle());
+    }
     if (data) {
       setProfile(data as Profile);
       void ensureUnique(userId);

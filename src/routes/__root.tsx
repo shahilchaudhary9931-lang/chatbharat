@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { UsernameGate } from "@/components/UsernameGate";
 import { installUiFeedback } from "@/lib/ui-sound";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -126,6 +127,7 @@ function RootComponent() {
             <div key={pathname} className="anim-page">
               <Outlet />
             </div>
+            <UsernameGate />
             <AppLockGate />
             <MessageNotifier />
             <InstallAppPrompt />
