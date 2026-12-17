@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
 import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
 import { createGroup, MAX_GROUP_MEMBERS } from "@/lib/group-db";
@@ -23,6 +24,8 @@ function NewGroup() {
   const { t, lang } = useI18n();
   const hi = lang === "hi";
   const navigate = useNavigate();
+  const [barMounted, setBarMounted] = useState(false);
+  useEffect(() => setBarMounted(true), []);
   const { user } = useAuth();
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Map<string, PickProfile>>(new Map());
@@ -83,11 +86,12 @@ function NewGroup() {
         />
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="flex-1 min-h-0 overflow-y-auto" style={{ paddingBottom: "6rem" }}>
         <MemberPicker hi={hi} selected={picked} onToggle={toggle} excludeIds={user ? [user.id] : []} />
       </div>
 
-      <div className="shrink-0 p-3 bg-background border-t border-border" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+      {barMounted && createPortal(
+      <div className="fixed bottom-0 left-0 right-0 z-30 p-3 bg-background border-t border-border" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
         {error && <div className="text-xs text-destructive mb-2 text-center">{error}</div>}
         <button
           onClick={() => void create()}
@@ -97,7 +101,9 @@ function NewGroup() {
         >
           {busy ? (hi ? "बना रहे हैं…" : "Creating…") : (hi ? "ग्रुप बनाएँ" : "Create group")}
         </button>
-      </div>
+      </div>,
+        document.body,
+      )}
     </div>
   );
 }
