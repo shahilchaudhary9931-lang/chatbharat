@@ -28,6 +28,7 @@ import {
 import { fetchReactions, setReaction, removeReaction, type Reaction, fetchPins, pinMessage, unpinMessage, type Pin } from "@/lib/chat-db";
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 import { useI18n } from "@/lib/i18n";
+import { MediaGallery } from "@/components/MediaGallery";
 import { getChatProfile } from "@/lib/profile-lookup.functions";
 import { useContactNames } from "@/lib/contact-names";
 import { notifyNewMessage } from "@/lib/push.functions";
@@ -177,6 +178,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const pushNewMessage = useServerFn(notifyNewMessage);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [reactions, setReactions] = useState<Reaction[]>([]);
+  const [showGallery, setShowGallery] = useState(false);
   const [pins, setPins] = useState<Pin[]>([]);
   const [pinsOpen, setPinsOpen] = useState(false);
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -946,13 +948,22 @@ export function RealChat({ peerId }: { peerId: string }) {
               <div className="text-xs text-muted-foreground uppercase tracking-wide font-semibold">{L.about}</div>
               <div className="text-sm mt-1">{peerAbout || "Hey there! I am using KOTHRIX."}</div>
             </div>
-            <div className="w-full flex gap-2 mt-5">
+            <button
+              onClick={() => { setShowInfo(false); setShowGallery(true); }}
+              className="w-full mt-4 flex items-center justify-between rounded-xl bg-muted px-4 py-3 text-sm font-medium press"
+            >
+              <span>🖼️ {hi ? "मीडिया, लिंक" : "Media & links"}</span>
+              <span className="text-muted-foreground">›</span>
+            </button>
+            <div className="w-full flex gap-2 mt-3">
               <button onClick={() => { setShowInfo(false); void toggleBlock(); }} className="flex-1 py-2.5 rounded-full text-sm border border-border press">{blocked ? L.unblock : L.block}</button>
               <button onClick={() => { setShowInfo(false); setReporting(true); }} className="flex-1 py-2.5 rounded-full text-sm border border-destructive text-destructive press">{L.report}</button>
             </div>
           </div>
         </div>
       )}
+
+      {showGallery && <MediaGallery title={shownName} messages={messages} hi={hi} onClose={() => setShowGallery(false)} />}
 
       {renaming && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 anim-fade" onClick={() => setRenaming(false)}>

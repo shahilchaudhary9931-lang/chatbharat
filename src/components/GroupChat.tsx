@@ -5,6 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Avatar } from "@/components/Avatar";
 import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
 import { Linkify } from "@/components/Linkify";
+import { MediaGallery } from "@/components/MediaGallery";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -48,6 +49,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [draft, setDraft] = useState("");
   const [toast, setToast] = useState("");
   const [showInfo, setShowInfo] = useState(false);
+  const [showGallery, setShowGallery] = useState(false);
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<Map<string, PickProfile>>(new Map());
   const [actionMsg, setActionMsg] = useState<GroupMessage | null>(null);
@@ -596,6 +598,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
         document.body,
       )}
 
+      {showGallery && group && <MediaGallery title={group.name} messages={visibleMessages} hi={hi} onClose={() => setShowGallery(false)} />}
+
       {showInfo && group && !adding && !confirm && (
         <Sheet onClose={() => setShowInfo(false)}>
           <div className="overflow-y-auto">
@@ -629,6 +633,16 @@ export function GroupChat({ groupId }: { groupId: string }) {
                 <span className="font-medium">{hi ? "सदस्य जोड़ें" : "Add members"}</span>
               </button>
             )}
+
+            <div className="px-5 pt-3">
+              <button
+                onClick={() => { setShowInfo(false); setShowGallery(true); }}
+                className="w-full flex items-center justify-between rounded-xl bg-muted px-4 py-3 text-sm font-medium press"
+              >
+                <span>🖼️ {hi ? "मीडिया, लिंक" : "Media & links"}</span>
+                <span className="text-muted-foreground">›</span>
+              </button>
+            </div>
 
             <div className="mt-1">
               {group.members.map((m) => (

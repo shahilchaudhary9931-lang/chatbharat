@@ -52,3 +52,18 @@ export function Linkify({ text: fullText }: { text: string }) {
   if (last < text.length) parts.push(<Fragment key={key++}>{text.slice(last)}</Fragment>);
   return <>{parts}</>;
 }
+
+/** Returns every http(s) link found in a piece of text (same rules as <Linkify>). */
+export function extractLinks(text: string): { raw: string; href: string }[] {
+  const out: { raw: string; href: string }[] = [];
+  for (const m of text.slice(0, MAX_RENDERED_CHARS).matchAll(URL_RE)) {
+    const start = m.index ?? 0;
+    let raw = m[0];
+    const trail = raw.match(TRAILING)?.[0] ?? "";
+    if (trail) raw = raw.slice(0, raw.length - trail.length);
+    if (start > 0 && text[start - 1] === "@") continue;
+    const href = raw ? toHref(raw) : null;
+    if (href) out.push({ raw, href });
+  }
+  return out;
+}
