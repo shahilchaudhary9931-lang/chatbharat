@@ -1,4 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { PhotoCropper } from "@/components/PhotoCropper";
+import { uploadAvatar, removeOldAvatar } from "@/lib/avatar-upload";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
@@ -34,6 +36,7 @@ function Profile() {
   const [editName, setEditName] = useState(false);
   const [savedPhoto, setSavedPhoto] = useState<string | null>(null);
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteNotice, setInviteNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -96,10 +99,19 @@ function Profile() {
 
   const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setPendingPhoto(typeof reader.result === "string" ? reader.result : null);
-    reader.readAsDataURL(file);
+    e.target.value = "";
+    if (file && file.type.startsWith("image/")) setCropFile(file);
+  };
+
+  const onCropped = async (blob: Blob) => {
+    if (!user) return;
+    const { url, error } = await uploadAvatar(user.id, blob);
+    if (error || !url) throw new Error(error || "upload");
+    removeOldAvatar(savedPhoto);
+    localStorage.setItem("cw_avatar", url);
+    setSavedPhoto(url);
+    await persist({ avatar_url: url });
+    setCropFile(null);
   };
 
   const savePhoto = () => {
@@ -113,6 +125,7 @@ function Profile() {
   const cancelPhoto = () => setPendingPhoto(null);
 
   const removePhoto = () => {
+    removeOldAvatar(savedPhoto);
     localStorage.removeItem("cw_avatar");
     setSavedPhoto(null);
     setPendingPhoto(null);
@@ -162,6 +175,7 @@ function Profile() {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M23 19V8a2 2 0 0 0-2-2h-3.2l-1.4-2H7.6L6.2 6H3a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2Z"/><circle cx="12" cy="13" r="4" fill="var(--color-primary)"/></svg>
           </button>
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickFile} />
+          {cropFile && <PhotoCropper file={cropFile} hi={lang === "hi"} onCancel={() => setCropFile(null)} onDone={onCropped} />}
         </div>
 
         {pendingPhoto && (

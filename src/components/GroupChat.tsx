@@ -8,6 +8,8 @@ import { Linkify } from "@/components/Linkify";
 import { MediaGallery } from "@/components/MediaGallery";
 import { GroupAboutEditor } from "@/components/GroupAboutEditor";
 import { GroupStories } from "@/components/GroupStories";
+import { PhotoCropper } from "@/components/PhotoCropper";
+import { uploadAvatar, removeOldAvatar } from "@/lib/avatar-upload";
 import { fetchGroupStories, type StatusGroup } from "@/lib/status-db";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -55,6 +57,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [showGallery, setShowGallery] = useState(false);
   const [editAbout, setEditAbout] = useState(false);
   const [showStories, setShowStories] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const [stories, setStories] = useState<StatusGroup[]>([]);
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<Map<string, PickProfile>>(new Map());
@@ -380,24 +383,29 @@ export function GroupChat({ groupId }: { groupId: string }) {
     await reloadGroup();
   };
 
-  const pickPhoto = async (file: File | undefined) => {
-    if (!file || !file.type.startsWith("image/")) return;
-    setBusy(true);
-    try {
-      const data = await photoToDataUrl(file);
-      const { error } = await updateGroupProfile(groupId, { avatar_url: data });
-      if (error) flash(hi ? "फ़ोटो सेव नहीं हुई" : "Couldn't save photo");
-      else await reloadGroup();
-    } catch {
-      flash(hi ? "फ़ोटो नहीं खुली" : "Couldn't read that photo");
+  const pickPhoto = (file: File | undefined) => {
+    if (file && file.type.startsWith("image/")) setCropFile(file);
+  };
+
+  const onCropped = async (blob: Blob) => {
+    if (!user) return;
+    const { url, error: upErr } = await uploadAvatar(user.id, blob);
+    if (upErr || !url) throw new Error(upErr || "upload");
+    const { error } = await updateGroupProfile(groupId, { avatar_url: url });
+    if (error) {
+      removeOldAvatar(url);
+      throw new Error(error);
     }
-    setBusy(false);
+    removeOldAvatar(group?.avatar_url);
+    setCropFile(null);
+    await reloadGroup();
   };
 
   const removePhoto = async () => {
+    const old = group?.avatar_url;
     const { error } = await updateGroupProfile(groupId, { avatar_url: null });
     if (error) flash(hi ? "हटा नहीं सके" : "Couldn't remove photo");
-    else await reloadGroup();
+    else { removeOldAvatar(old); await reloadGroup(); }
   };
 
   const saveAbout = async (about: string, days: number | null) => {
@@ -650,6 +658,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
         document.body,
       )}
 
+      {cropFile && <PhotoCropper file={cropFile} hi={hi} onCancel={() => setCropFile(null)} onDone={onCropped} />}
+
       {showStories && user && (
         <GroupStories
           groupId={groupId}
@@ -680,7 +690,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                     aria-label="change group photo"
                   >
                     📷
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
                   </label>
                 )}
               </div>
