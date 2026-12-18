@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
-import { takePendingInvitePeer } from "@/lib/invites";
+import { takePendingInvitePeer, takePendingJoinToken } from "@/lib/invites";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -28,7 +28,9 @@ function Splash() {
     const timer = setTimeout(() => {
       if (session) {
         const peerId = takePendingInvitePeer();
+        const joinToken = takePendingJoinToken();
         if (peerId) window.location.replace(`/chat/${peerId}`);
+        else if (joinToken) window.location.replace(`/join/${joinToken}`);
         else navigate({ to: "/home" });
       } else {
         navigate({ to: "/login" });

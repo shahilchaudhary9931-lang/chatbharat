@@ -1,0 +1,159 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { CARD_H, CARD_W, drawShareCard } from "@/lib/share-card";
+
+/** Turns a CSS colour (even oklch / var()) into rgb and darkens it until a QR drawn in it is easy to scan. */
+function scanSafeColor(cssColor: string): string {
+  const probe = document.createElement("span");
+  probe.style.color = cssColor;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  const c = document.createElement("canvas");
+  c.width = c.height = 1;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.fillStyle = "#000";
+  ctx.fillStyle = resolved;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r0, g0, b0] = ctx.getImageData(0, 0, 1, 1).data;
+  let [r, g, b] = [r0, g0, b0];
+  const lum = (R: number, G: number, B: number) => (0.2126 * R + 0.7152 * G + 0.0722 * B) / 255;
+  while (lum(r, g, b) > 0.3 && r + g + b > 30) {
+    r = Math.round(r * 0.9); g = Math.round(g * 0.9); b = Math.round(b * 0.9);
+  }
+  return `rgb(${r},${g},${b})`;
+}
+
+function loadLogo(src: string | null | undefined): Promise<HTMLImageElement | null> {
+  if (!src) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous"; // keeps the canvas exportable; if the host refuses we fall back to the initial
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+export interface ShareCardProps {
+  title: string; // name shown on top
+  handle: string; // "@username" or a label like "Group"
+  url: string; // link the QR opens
+  avatar?: string | null; // DP shown in the QR centre (initial letter if missing)
+  footer?: string;
+  hi?: boolean;
+  fileName?: string;
+  children?: ReactNode; // extra controls under the buttons (e.g. "Reset link")
+}
+
+/** Styled QR + DP share card with Download (PNG), Copy link and Share buttons. */
+export function ShareCard({ title, handle, url, avatar, footer, hi = false, fileName = "kothrix-card", children }: ShareCardProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [notice, setNotice] = useState("");
+  const [rendered, setRendered] = useState(false);
+  const label = footer ?? (hi ? "KOTHRIX पर जुड़ने के लिए स्कैन करें" : "Scan to connect on KOTHRIX");
+
+  useEffect(() => {
+    let alive = true;
+    setRendered(false);
+    void (async () => {
+      const logo = await loadLogo(avatar);
+      if (!alive || !canvasRef.current) return;
+      const css = getComputedStyle(document.documentElement);
+      const a = scanSafeColor(css.getPropertyValue("--color-primary") || "var(--color-primary)");
+      const b = scanSafeColor(css.getPropertyValue("--color-accent") || "var(--color-accent)");
+      const ctx = canvasRef.current.getContext("2d");
+      if (!ctx) return;
+      drawShareCard(ctx, { title, handle, url, footer: label, colorA: a, colorB: b, logo });
+      setRendered(true);
+    })();
+    return () => { alive = false; };
+  }, [title, handle, url, avatar, label]);
+
+  const flash = (t: string) => { setNotice(t); window.setTimeout(() => setNotice(""), 2200); };
+
+  const toBlob = () => new Promise<Blob | null>((res) => canvasRef.current?.toBlob(res, "image/png"));
+
+  const download = async () => {
+    const blob = await toBlob();
+    if (!blob) return flash(hi ? "कार्ड नहीं बन सका" : "Couldn't make the card");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${fileName}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      flash(hi ? "लिंक कॉपी हो गया" : "Link copied");
+    } catch {
+      flash(hi ? "कॉपी नहीं हो सका" : "Couldn't copy");
+    }
+  };
+
+  const share = async () => {
+    const text = `${title} ${handle} — ${label}\n${url}`;
+    try {
+      const blob = await toBlob();
+      const file = blob ? new File([blob], `${fileName}.png`, { type: "image/png" }) : null;
+      if (file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: `${title} on KOTHRIX`, text });
+      } else if (navigator.share) {
+        await navigator.share({ title: `${title} on KOTHRIX`, text, url });
+      } else {
+        await copy();
+      }
+    } catch (e) {
+      if ((e as DOMException)?.name !== "AbortError") await copy();
+    }
+  };
+
+  return (
+    <div className="w-full max-w-sm mx-auto">
+      <canvas
+        ref={canvasRef}
+        width={CARD_W}
+        height={CARD_H}
+        className="w-full h-auto rounded-3xl shadow-2xl"
+        style={{ aspectRatio: `${CARD_W} / ${CARD_H}`, opacity: rendered ? 1 : 0.4, transition: "opacity .3s" }}
+        aria-label={hi ? "शेयर कार्ड" : "Share card"}
+      />
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        <button onClick={() => void download()} disabled={!rendered} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold text-primary-foreground press disabled:opacity-50" style={{ background: "var(--color-primary)" }}>
+          <span className="text-lg">⬇️</span>{hi ? "कार्ड डाउनलोड" : "Download card"}
+        </button>
+        <button onClick={() => void copy()} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold bg-muted press">
+          <span className="text-lg">🔗</span>{hi ? "लिंक कॉपी" : "Copy link"}
+        </button>
+        <button onClick={() => void share()} disabled={!rendered} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold bg-muted press disabled:opacity-50">
+          <span className="text-lg">📤</span>{hi ? "शेयर" : "Share"}
+        </button>
+      </div>
+      <div className="h-5 mt-2 text-center text-xs text-muted-foreground" role="status">{notice}</div>
+      {children}
+    </div>
+  );
+}
+
+/** Full-screen sheet that hosts the card. */
+export function ShareCardModal({ onClose, ...card }: ShareCardProps & { onClose: () => void }) {
+  return createPortal(
+    <div className="fixed inset-0 z-[85] bg-black/70 overflow-y-auto overscroll-contain anim-fade" onClick={onClose}>
+      <div className="min-h-full flex items-center justify-center p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="w-full max-w-sm">
+          <div className="flex justify-end mb-2">
+            <button onClick={onClose} className="w-9 h-9 rounded-full bg-white/15 text-white press" aria-label="close">✕</button>
+          </div>
+          <div className="text-white [&_.text-muted-foreground]:text-white/70">
+            <ShareCard {...card} />
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

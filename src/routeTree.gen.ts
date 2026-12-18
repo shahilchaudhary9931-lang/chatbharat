@@ -25,6 +25,8 @@ import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } fr
 import { Route as ChatIdRouteImport } from './routes/chat.$id'
 import { Route as GroupIdRouteImport } from './routes/group.$id'
 import { Route as InviteIdRouteImport } from './routes/invite.$id'
+import { Route as UHandleRouteImport } from './routes/u.$handle'
+import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as SettingsAppLockRouteImport } from './routes/settings.app-lock'
 import { Route as SettingsBlockedRouteImport } from './routes/settings.blocked'
 import { Route as SettingsDevicesRouteImport } from './routes/settings.devices'
@@ -118,6 +120,16 @@ const InviteIdRoute = InviteIdRouteImport.update({
   path: '/invite/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UHandleRoute = UHandleRouteImport.update({
+  id: '/u/$handle',
+  path: '/u/$handle',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JoinTokenRoute = JoinTokenRouteImport.update({
+  id: '/join/$token',
+  path: '/join/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsAppLockRoute = SettingsAppLockRouteImport.update({
   id: '/app-lock',
   path: '/app-lock',
@@ -187,6 +199,8 @@ export interface FileRoutesByFullPath {
   '/chat/$id': typeof ChatIdRoute
   '/group/$id': typeof GroupIdRoute
   '/invite/$id': typeof InviteIdRoute
+  '/u/$handle': typeof UHandleRoute
+  '/join/$token': typeof JoinTokenRoute
   '/settings/app-lock': typeof SettingsAppLockRoute
   '/settings/blocked': typeof SettingsBlockedRoute
   '/settings/devices': typeof SettingsDevicesRoute
@@ -215,6 +229,8 @@ export interface FileRoutesByTo {
   '/chat/$id': typeof ChatIdRoute
   '/group/$id': typeof GroupIdRoute
   '/invite/$id': typeof InviteIdRoute
+  '/u/$handle': typeof UHandleRoute
+  '/join/$token': typeof JoinTokenRoute
   '/settings/app-lock': typeof SettingsAppLockRoute
   '/settings/blocked': typeof SettingsBlockedRoute
   '/settings/devices': typeof SettingsDevicesRoute
@@ -244,6 +260,8 @@ export interface FileRoutesById {
   '/chat/$id': typeof ChatIdRoute
   '/group/$id': typeof GroupIdRoute
   '/invite/$id': typeof InviteIdRoute
+  '/u/$handle': typeof UHandleRoute
+  '/join/$token': typeof JoinTokenRoute
   '/settings/app-lock': typeof SettingsAppLockRoute
   '/settings/blocked': typeof SettingsBlockedRoute
   '/settings/devices': typeof SettingsDevicesRoute
@@ -274,6 +292,8 @@ export interface FileRouteTypes {
     | '/chat/$id'
     | '/group/$id'
     | '/invite/$id'
+    | '/u/$handle'
+    | '/join/$token'
     | '/settings/app-lock'
     | '/settings/blocked'
     | '/settings/devices'
@@ -302,6 +322,8 @@ export interface FileRouteTypes {
     | '/chat/$id'
     | '/group/$id'
     | '/invite/$id'
+    | '/u/$handle'
+    | '/join/$token'
     | '/settings/app-lock'
     | '/settings/blocked'
     | '/settings/devices'
@@ -330,6 +352,8 @@ export interface FileRouteTypes {
     | '/chat/$id'
     | '/group/$id'
     | '/invite/$id'
+    | '/u/$handle'
+    | '/join/$token'
     | '/settings/app-lock'
     | '/settings/blocked'
     | '/settings/devices'
@@ -359,6 +383,8 @@ export interface RootRouteChildren {
   ChatIdRoute: typeof ChatIdRoute
   GroupIdRoute: typeof GroupIdRoute
   InviteIdRoute: typeof InviteIdRoute
+  UHandleRoute: typeof UHandleRoute
+  JoinTokenRoute: typeof JoinTokenRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
   Char91DotmcpChar93InvokeToolToolRoute: typeof Char91DotmcpChar93InvokeToolToolRoute
 }
@@ -475,6 +501,20 @@ declare module '@tanstack/react-router' {
       path: '/invite/$id'
       fullPath: '/invite/$id'
       preLoaderRoute: typeof InviteIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/u/$handle': {
+      id: '/u/$handle'
+      path: '/u/$handle'
+      fullPath: '/u/$handle'
+      preLoaderRoute: typeof UHandleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/join/$token': {
+      id: '/join/$token'
+      path: '/join/$token'
+      fullPath: '/join/$token'
+      preLoaderRoute: typeof JoinTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/app-lock': {
@@ -594,6 +634,8 @@ const rootRouteChildren: RootRouteChildren = {
   ChatIdRoute: ChatIdRoute,
   GroupIdRoute: GroupIdRoute,
   InviteIdRoute: InviteIdRoute,
+  UHandleRoute: UHandleRoute,
+  JoinTokenRoute: JoinTokenRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
   Char91DotmcpChar93InvokeToolToolRoute: Char91DotmcpChar93InvokeToolToolRoute,
 }

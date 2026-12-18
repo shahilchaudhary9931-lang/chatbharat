@@ -313,3 +313,34 @@ export async function setStoryHidden(groupId: string, userId: string, hidden: bo
     : await db.from("group_story_hidden").delete().eq("group_id", groupId).eq("user_id", userId);
   return { error: error ? (error.message as string) : "" };
 }
+
+export interface InvitePreview {
+  groupId: string;
+  name: string;
+  avatar: string | null;
+  members: number;
+}
+
+/** Admin only: the current invite token (created on first use). */
+export async function getGroupInviteToken(groupId: string): Promise<string | null> {
+  const { data, error } = await db.rpc("get_group_invite_token", { _group: groupId });
+  return error ? null : (data as string);
+}
+
+/** Admin only: closes the old link and makes a new one. */
+export async function resetGroupInviteToken(groupId: string): Promise<string | null> {
+  const { data, error } = await db.rpc("reset_group_invite_token", { _group: groupId });
+  return error ? null : (data as string);
+}
+
+export async function previewGroupInvite(token: string): Promise<InvitePreview | null> {
+  const { data, error } = await db.rpc("preview_group_invite", { _token: token });
+  const row = (Array.isArray(data) ? data[0] : data) as { group_id: string; name: string; avatar_url: string | null; members: number } | undefined;
+  if (error || !row) return null;
+  return { groupId: row.group_id, name: row.name, avatar: row.avatar_url, members: Number(row.members) };
+}
+
+export async function joinGroupByToken(token: string): Promise<{ groupId: string | null; error: string }> {
+  const { data, error } = await db.rpc("join_group_by_token", { _token: token });
+  return error ? { groupId: null, error: error.message } : { groupId: data as string, error: "" };
+}

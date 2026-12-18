@@ -8,6 +8,7 @@ import { Linkify } from "@/components/Linkify";
 import { MediaGallery } from "@/components/MediaGallery";
 import { GroupAboutEditor } from "@/components/GroupAboutEditor";
 import { GroupStories } from "@/components/GroupStories";
+import { ShareCardModal } from "@/components/ShareCard";
 import { PhotoCropper } from "@/components/PhotoCropper";
 import { uploadAvatar, removeOldAvatar } from "@/lib/avatar-upload";
 import { fetchGroupStories, type StatusGroup } from "@/lib/status-db";
@@ -19,7 +20,7 @@ import { hueFor } from "@/lib/call-log";
 import {
   addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
-  fetchGroupReactions, setGroupReaction, removeGroupReaction, fetchHiddenIds, hideGroupMessage, updateGroupProfile, photoToDataUrl, setMemberRole, MAX_GROUP_ADMINS,
+  fetchGroupReactions, setGroupReaction, removeGroupReaction, fetchHiddenIds, hideGroupMessage, updateGroupProfile, photoToDataUrl, setMemberRole, MAX_GROUP_ADMINS, getGroupInviteToken, resetGroupInviteToken,
   type GroupInfo, type GroupMessage, type GroupReaction,
 } from "@/lib/group-db";
 
@@ -57,6 +58,9 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [showGallery, setShowGallery] = useState(false);
   const [editAbout, setEditAbout] = useState(false);
   const [showStories, setShowStories] = useState(false);
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [showInvite, setShowInvite] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [bannerHidden, setBannerHidden] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [stories, setStories] = useState<StatusGroup[]>([]);
@@ -430,6 +434,23 @@ export function GroupChat({ groupId }: { groupId: string }) {
     else await reloadGroup();
   };
 
+  const openInvite = async () => {
+    setShowInfo(false);
+    setConfirmReset(false);
+    const t = await getGroupInviteToken(groupId);
+    if (!t) { flash(hi ? "लिंक नहीं मिला (08–15 SQL चलाई?)" : "Couldn't get the link (did you run the 15 SQL?)"); return; }
+    setInviteToken(t);
+    setShowInvite(true);
+  };
+
+  const resetInvite = async () => {
+    if (!confirmReset) { setConfirmReset(true); window.setTimeout(() => setConfirmReset(false), 4000); return; }
+    const t = await resetGroupInviteToken(groupId);
+    setConfirmReset(false);
+    if (t) { setInviteToken(t); flash(hi ? "पुराना लिंक बंद, नया लिंक बन गया" : "Old link closed, new link created"); }
+    else flash(hi ? "रीसेट नहीं हुआ" : "Couldn't reset the link");
+  };
+
   const doRename = async () => {
     const n = nameDraft.trim();
     if (!group || !n || n === group.name) return;
@@ -680,6 +701,29 @@ export function GroupChat({ groupId }: { groupId: string }) {
 
       {cropFile && <PhotoCropper file={cropFile} hi={hi} onCancel={() => setCropFile(null)} onDone={onCropped} />}
 
+      {showInvite && inviteToken && group && (
+        <ShareCardModal
+          onClose={() => setShowInvite(false)}
+          title={group.name}
+          handle={hi ? `ग्रुप · ${activeCount} सदस्य` : `Group · ${activeCount} members`}
+          url={`${window.location.origin}/join/${inviteToken}`}
+          avatar={group.avatar_url}
+          footer={hi ? "ग्रुप जॉइन करने के लिए स्कैन करें" : "Scan to join this group on KOTHRIX"}
+          hi={hi}
+          fileName={`kothrix-group-${group.name.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 24)}`}
+        >
+          <button
+            onClick={() => void resetInvite()}
+            className={`w-full mt-1 py-3 rounded-2xl text-sm font-semibold press ${confirmReset ? "bg-red-500 text-white" : "bg-white/15 text-white"}`}
+          >
+            {confirmReset ? (hi ? "पक्का? दोबारा दबाएँ" : "Sure? Tap again to reset") : `♻️ ${hi ? "लिंक रीसेट करें" : "Reset link"}`}
+          </button>
+          <p className="mt-2 text-center text-[11px] text-white/70">
+            {hi ? "रीसेट करने पर पुराना लिंक और पुराना QR बंद हो जाएगा। जो पहले से मेंबर हैं वे ग्रुप में रहेंगे।" : "Resetting closes the old link and old QR. People already in the group stay."}
+          </p>
+        </ShareCardModal>
+      )}
+
       {showStories && user && (
         <GroupStories
           groupId={groupId}
@@ -767,6 +811,15 @@ export function GroupChat({ groupId }: { groupId: string }) {
             )}
 
             <div className="px-5 pt-3">
+              {isAdmin && (
+                <button
+                  onClick={() => void openInvite()}
+                  className="w-full flex items-center justify-between rounded-xl bg-muted px-4 py-3 text-sm font-medium press mb-2"
+                >
+                  <span>🔗 {hi ? "इन्वाइट लिंक और QR कार्ड" : "Invite link & QR card"}</span>
+                  <span className="text-muted-foreground">›</span>
+                </button>
+              )}
               <button
                 onClick={() => { setShowInfo(false); setShowStories(true); }}
                 className="w-full flex items-center justify-between rounded-xl bg-muted px-4 py-3 text-sm font-medium press mb-2"

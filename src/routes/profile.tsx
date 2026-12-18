@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PhotoCropper } from "@/components/PhotoCropper";
+import { ShareCardModal } from "@/components/ShareCard";
 import { uploadAvatar, removeOldAvatar } from "@/lib/avatar-upload";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
@@ -30,6 +31,7 @@ function Profile() {
   const { dark, setDark } = useTheme();
   const navigate = useNavigate();
   const { user, profile, refreshProfile, signOut } = useAuth();
+  const username = profile?.username ?? null;
   const [name, setName] = useState("You");
   const [phone, setPhone] = useState("");
   const [about, setAbout] = useState("");
@@ -37,6 +39,7 @@ function Profile() {
   const [savedPhoto, setSavedPhoto] = useState<string | null>(null);
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
+  const [showCard, setShowCard] = useState(false);
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteNotice, setInviteNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -271,6 +274,15 @@ function Profile() {
               <QRCodeSVG value={inviteUrl} size={176} level="M" bgColor="transparent" fgColor="currentColor" className="text-foreground" aria-label={lang === "hi" ? "आपका आमंत्रण QR कोड" : "Your invitation QR code"} />
             </div>
           )}
+          {username && (
+            <button
+              onClick={() => setShowCard(true)}
+              className="mt-3 w-full rounded-xl py-3 text-sm font-semibold text-primary-foreground press"
+              style={{ background: "var(--color-primary)" }}
+            >
+              ✨ {lang === "hi" ? "QR + DP शेयर कार्ड" : "QR + DP share card"}
+            </button>
+          )}
           <div className="mt-3 break-all rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">{inviteUrl}</div>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <Button type="button" onClick={() => void shareInvite()} disabled={!inviteUrl}>
@@ -282,6 +294,18 @@ function Profile() {
           </div>
           {inviteNotice && <p className="mt-2 text-center text-xs text-muted-foreground" role="status">{inviteNotice}</p>}
         </section>
+      )}
+
+      {showCard && username && (
+        <ShareCardModal
+          onClose={() => setShowCard(false)}
+          title={username}
+          handle={`@${username}`}
+          url={`${window.location.origin}/u/@${username}`}
+          avatar={savedPhoto}
+          hi={lang === "hi"}
+          fileName={`kothrix-${username}`}
+        />
       )}
 
       <div className="h-3" />
