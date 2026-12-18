@@ -423,8 +423,8 @@ function Home() {
                   data-del="1"
                   aria-label={lang === "hi" ? "चैट हटाएँ" : "Delete chat"}
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (deleteArmed) void confirmDeleteChat(); else setDeleteArmed(true); }}
-                  className={"shrink-0 self-stretch px-3 press anim-fade " + (deleteArmed ? "text-destructive font-semibold" : "text-muted-foreground")}
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleteArmed(true); }}
+                  className="shrink-0 self-stretch px-3 press anim-fade text-muted-foreground"
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6" />
@@ -682,6 +682,35 @@ function Home() {
         document.body,
       )}
 
+      {deletingPeer && deleteArmed && navMounted && createPortal(
+        <div
+          data-del="1"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/30 anim-fade"
+          onClick={() => { setDeleteArmed(false); setDeletingPeer(null); }}
+        >
+          <div
+            className="liquid-glass w-full max-w-sm m-3 mb-6 rounded-3xl overflow-hidden anim-slide-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 text-center text-sm text-muted-foreground truncate">
+              {displayName(deletingPeer.peerId, deletingPeer.peerName)}
+            </div>
+            <button
+              onClick={() => void confirmDeleteChat()}
+              className="w-full px-4 py-3.5 text-sm font-semibold text-destructive press border-t border-white/20"
+            >
+              {lang === "hi" ? "यूज़र हटाएँ" : "Delete user"}
+            </button>
+            <button
+              onClick={() => { setDeleteArmed(false); setDeletingPeer(null); }}
+              className="w-full px-4 py-3.5 text-sm press border-t border-white/20"
+            >
+              {lang === "hi" ? "रद्द करें" : "Cancel"}
+            </button>
+          </div>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
