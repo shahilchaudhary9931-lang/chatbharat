@@ -686,6 +686,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
           userId={user.id}
           groups={stories}
           hi={hi}
+          isAdmin={isAdmin}
+          members={group?.members ?? []}
           onChanged={() => void reloadStories()}
           onClose={() => setShowStories(false)}
         />

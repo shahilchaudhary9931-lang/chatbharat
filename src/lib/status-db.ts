@@ -150,6 +150,45 @@ export async function fetchGroupStories(groupId: string, myId: string): Promise<
   return groups;
 }
 
+/** Live group stories for many groups at once (for the chat list): groupId -> posters. */
+export async function fetchAllGroupStories(groupIds: string[], myId: string): Promise<Record<string, StatusGroup[]>> {
+  const out: Record<string, StatusGroup[]> = {};
+  if (groupIds.length === 0) return out;
+  const { data } = await db
+    .from("statuses")
+    .select(COLS + ", group_id")
+    .in("group_id", groupIds)
+    .order("created_at", { ascending: true })
+    .limit(300);
+  const rows = ((data ?? []) as (StatusRow & { group_id: string })[]).filter(isLive);
+  if (rows.length === 0) return out;
+  const ids = Array.from(new Set(rows.map((r) => r.user_id)));
+  const [profMap, { data: seen }] = await Promise.all([
+    fetchProfilesByIds(ids),
+    db.from("status_views").select("status_id").eq("viewer_id", myId).in("status_id", rows.map((r) => r.id)),
+  ]);
+  const seenSet = new Set(((seen ?? []) as { status_id: string }[]).map((v) => v.status_id));
+  for (const gid of new Set(rows.map((r) => r.group_id))) {
+    const inGroup = rows.filter((r) => r.group_id === gid);
+    const posters = Array.from(new Set(inGroup.map((r) => r.user_id)));
+    out[gid] = posters
+      .map((uid) => {
+        const items = inGroup.filter((r) => r.user_id === uid);
+        const p = profMap.get(uid);
+        return {
+          userId: uid,
+          name: uid === myId ? "You" : p?.username || "Unknown",
+          avatar: p?.avatar_url ?? null,
+          items,
+          allViewed: uid === myId || items.every((i) => seenSet.has(i.id)),
+          latestAt: items[items.length - 1].created_at,
+        } as StatusGroup;
+      })
+      .sort((a, b) => Number(a.allViewed) - Number(b.allViewed) || b.latestAt.localeCompare(a.latestAt));
+  }
+  return out;
+}
+
 export async function deleteStatus(row: StatusRow) {
   const { error } = await db.from("statuses").delete().eq("id", row.id);
   if (!error) void supabase.storage.from(STATUS_BUCKET).remove([row.media_path]);

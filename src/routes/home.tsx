@@ -5,6 +5,8 @@ import { useI18n } from "@/lib/i18n";
 import { useContactNames } from "@/lib/contact-names";
 const chats: typeof import("@/lib/mock-data").chats = [];
 import { Avatar } from "@/components/Avatar";
+import { StoryAvatar, PhotoViewer } from "@/components/StoryAvatar";
+import { StoryFlow } from "@/components/StoryFlow";
 import { Ticks } from "@/components/Ticks";
 import { useAuth } from "@/lib/auth";
 import { fetchConversations, deleteConversation, type Conversation, type DbMessage } from "@/lib/chat-db";
@@ -14,7 +16,7 @@ import { readCallLog, clearCallLog, hueFor, formatCallTime, formatDuration, type
 import { StatusViewer } from "@/components/StatusViewer";
 import { fetchMyGroups, fetchMyInvites, acceptInvite, declineInvite, type GroupConversation, type GroupInvite } from "@/lib/group-db";
 import {
-  fetchStatusFeed, signStatusUrls, markStatusViewed, timeAgo,
+  fetchStatusFeed, fetchAllGroupStories, signStatusUrls, markStatusViewed, timeAgo,
   type StatusRow, type StatusGroup,
 } from "@/lib/status-db";
 
@@ -57,6 +59,10 @@ function Home() {
   const [statusUrls, setStatusUrls] = useState<Record<string, string>>({});
   const [viewing, setViewing] = useState<StatusGroup | null>(null);
   const [viewedIds, setViewedIds] = useState<Set<string>>(new Set());
+  const [peerStories, setPeerStories] = useState<Record<string, StatusGroup>>({});
+  const [groupStories, setGroupStories] = useState<Record<string, StatusGroup[]>>({});
+  const [flow, setFlow] = useState<StatusGroup[] | null>(null);
+  const [photo, setPhoto] = useState<{ name: string; hue: number; src: string | null } | null>(null);
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const [convos, setConvos] = useState<Conversation[]>([]);
@@ -159,6 +165,25 @@ function Home() {
     })();
     return () => { active = false; };
   }, [tab, user]);
+
+  // Stories shown as rings around chat-list photos
+  const groupIdsKey = groupConvos.map((g) => g.groupId).join(",");
+  useEffect(() => {
+    if (tab !== "chats" || !user) return;
+    let active = true;
+    void (async () => {
+      const [feed, gs] = await Promise.all([
+        fetchStatusFeed(user.id).catch(() => null),
+        fetchAllGroupStories(groupIdsKey ? groupIdsKey.split(",") : [], user.id).catch(() => ({} as Record<string, StatusGroup[]>)),
+      ]);
+      if (!active) return;
+      const map: Record<string, StatusGroup> = {};
+      feed?.groups.forEach((g) => { map[g.userId] = g; });
+      setPeerStories(map);
+      setGroupStories(gs);
+    })();
+    return () => { active = false; };
+  }, [tab, user, groupIdsKey, flow]);
 
   const latestMine = myStories[0];
   const latestUrl = latestMine ? statusUrls[latestMine.media_path] ?? null : null;
@@ -303,7 +328,15 @@ function Home() {
                   params={{ id: g.groupId }}
                   className="flex items-center gap-3 px-4 py-3 active:bg-muted/60 hover:bg-muted/40 hover-lift press"
                 >
-                  <Avatar name={g.name} hue={140} size={52} src={g.avatar} />
+                  <StoryAvatar
+                    name={g.name}
+                    hue={140}
+                    size={52}
+                    src={g.avatar}
+                    stories={groupStories[g.groupId]}
+                    onOpenStories={() => setFlow(groupStories[g.groupId] ?? [])}
+                    onOpenPhoto={() => setPhoto({ name: g.name, hue: 140, src: g.avatar })}
+                  />
                   <div className="flex-1 min-w-0 border-b border-border/60 pb-3 -mb-3">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold truncate">👥 {g.name}</span>
@@ -345,7 +378,15 @@ function Home() {
                   params={{ id: c.peerId }}
                   className="flex items-center gap-3 px-4 py-3 active:bg-muted/60 hover:bg-muted/40 hover-lift press"
                 >
-                  <Avatar name={displayName(c.peerId, c.peerName)} hue={200} size={52} src={c.peerAvatar} />
+                  <StoryAvatar
+                    name={displayName(c.peerId, c.peerName)}
+                    hue={200}
+                    size={52}
+                    src={c.peerAvatar}
+                    stories={peerStories[c.peerId] ? [peerStories[c.peerId]] : undefined}
+                    onOpenStories={() => setFlow(peerStories[c.peerId] ? [peerStories[c.peerId]] : [])}
+                    onOpenPhoto={() => setPhoto({ name: displayName(c.peerId, c.peerName), hue: 200, src: c.peerAvatar })}
+                  />
                   <div className="flex-1 min-w-0 border-b border-border/60 pb-3 -mb-3">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold truncate">{displayName(c.peerId, c.peerName)}</span>
@@ -585,6 +626,11 @@ function Home() {
 
 
       {/* Bottom navigation */}
+      {flow && flow.length > 0 && user && (
+        <StoryFlow groups={flow} myId={user.id} hi={lang === "hi"} onClose={() => setFlow(null)} />
+      )}
+      {photo && <PhotoViewer name={photo.name} hue={photo.hue} src={photo.src} onClose={() => setPhoto(null)} />}
+
       {navMounted && createPortal(
       <nav style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-border bg-background py-1.5">

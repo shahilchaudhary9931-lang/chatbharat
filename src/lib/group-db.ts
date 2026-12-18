@@ -301,3 +301,15 @@ export async function setMemberRole(groupId: string, userId: string, role: "admi
   const { error } = await db.from("group_members").update({ role }).eq("group_id", groupId).eq("user_id", userId);
   return { error: error ? (error.message as string) : "" };
 }
+
+export async function fetchStoryHidden(groupId: string): Promise<string[]> {
+  const { data } = await db.from("group_story_hidden").select("user_id").eq("group_id", groupId);
+  return ((data ?? []) as { user_id: string }[]).map((r) => r.user_id);
+}
+
+export async function setStoryHidden(groupId: string, userId: string, hidden: boolean) {
+  const { error } = hidden
+    ? await db.from("group_story_hidden").insert({ group_id: groupId, user_id: userId })
+    : await db.from("group_story_hidden").delete().eq("group_id", groupId).eq("user_id", userId);
+  return { error: error ? (error.message as string) : "" };
+}
