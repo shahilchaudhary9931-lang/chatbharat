@@ -81,10 +81,19 @@ function Home() {
     if (pressTimer.current) clearTimeout(pressTimer.current);
     pressTimer.current = null;
   };
+  useEffect(() => {
+    if (!deletingPeer) return;
+    const off = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.("[data-del]")) return;
+      setDeletingPeer(null); setDeleteArmed(false);
+    };
+    document.addEventListener("pointerdown", off);
+    return () => document.removeEventListener("pointerdown", off);
+  }, [deletingPeer]);
   const confirmDeleteChat = async () => {
     if (!deletingPeer || !user) return;
     const peer = deletingPeer;
-    setDeletingPeer(null);
+    setDeletingPeer(null); setDeleteArmed(false);
     setConvos((prev) => prev.filter((c) => c.peerId !== peer.peerId));
     await deleteConversation(user.id, peer.peerId);
   };
@@ -408,17 +417,20 @@ function Home() {
                     </div>
                   </div>
                 </Link>
+                {deletingPeer?.peerId === c.peerId && (
                 <button
                   type="button"
+                  data-del="1"
                   aria-label={lang === "hi" ? "चैट हटाएँ" : "Delete chat"}
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleteArmed(false); setDeletingPeer(c); }}
-                  className="shrink-0 self-stretch px-3 text-muted-foreground hover:text-destructive active:text-destructive press"
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (deleteArmed) void confirmDeleteChat(); else setDeleteArmed(true); }}
+                  className={"shrink-0 self-stretch px-3 press anim-fade " + (deleteArmed ? "text-destructive font-semibold" : "text-muted-foreground")}
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6" />
                   </svg>
                 </button>
+                )}
               </li>
             ))}
           {user && convos.length === 0 && groupConvos.length === 0 && (
@@ -670,37 +682,6 @@ function Home() {
         document.body,
       )}
 
-      {deletingPeer && navMounted && createPortal(
-        <div
-          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 anim-fade"
-          onClick={() => setDeletingPeer(null)}
-        >
-          <div
-            className="w-full max-w-sm m-3 rounded-2xl bg-card border border-border shadow-xl overflow-hidden anim-slide-up"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-4 py-3 text-sm text-muted-foreground border-b border-border truncate">
-              {displayName(deletingPeer.peerId, deletingPeer.peerName)}
-            </div>
-            <button
-              onClick={() => { if (deleteArmed) void confirmDeleteChat(); else setDeleteArmed(true); }}
-              className="w-full px-4 py-3.5 text-sm font-semibold text-destructive hover:bg-muted/60 press flex items-center justify-center gap-2"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-              </svg>
-              {deleteArmed ? "Tap again to delete this chat" : "Delete chat"}
-            </button>
-            <button
-              onClick={() => setDeletingPeer(null)}
-              className="w-full px-4 py-3.5 text-sm hover:bg-muted/60 press border-t border-border"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>,
-        document.body,
-      )}
     </div>
   );
 }
