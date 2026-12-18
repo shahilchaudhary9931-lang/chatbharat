@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Avatar } from "@/components/Avatar";
 import { StatusViewer } from "@/components/StatusViewer";
+import { StoryEditor } from "@/components/StoryEditor";
 import { hueFor } from "@/lib/call-log";
 import { fetchStoryHidden, setStoryHidden, type GroupMember } from "@/lib/group-db";
 import {
@@ -29,6 +30,7 @@ export function GroupStories({ groupId, userId, groups, hi, isAdmin, members, on
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [viewers, setViewers] = useState<Record<string, Viewer[]>>({});
   const [managing, setManaging] = useState(false);
+  const [editing, setEditing] = useState<File | null>(null);
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -54,7 +56,13 @@ export function GroupStories({ groupId, userId, groups, hi, isAdmin, members, on
     if (!kind) { setMsg(hi ? "सिर्फ़ फ़ोटो या वीडियो" : "Only photos or videos"); return; }
     if (file.size > MAX_STATUS_BYTES) { setMsg(hi ? "फ़ाइल बहुत बड़ी है" : "File is too large"); return; }
     setMsg("");
-    setPending({ file, src: URL.createObjectURL(file), kind });
+    setEditing(file); // edit first (cut, speed, volume, crop, text, draw, stickers), then caption + post
+  };
+
+  const edited = (file: File) => {
+    setEditing(null);
+    if (file.size > MAX_STATUS_BYTES) { setMsg(hi ? "फ़ाइल बहुत बड़ी है" : "File is too large"); return; }
+    setPending({ file, src: URL.createObjectURL(file), kind: file.type.startsWith("video/") ? "video" : "image" });
   };
 
   const post = async () => {
@@ -74,6 +82,10 @@ export function GroupStories({ groupId, userId, groups, hi, isAdmin, members, on
     if (g.userId === userId) setViewers(await fetchMyViewers(g.items.map((i) => i.id)));
     setOpen(g);
   };
+
+  if (editing) {
+    return <StoryEditor file={editing} hi={hi} onCancel={() => setEditing(null)} onDone={edited} />;
+  }
 
   if (open) {
     return (
@@ -132,6 +144,7 @@ export function GroupStories({ groupId, userId, groups, hi, isAdmin, members, on
               className="w-full mt-3 bg-muted rounded-full px-4 py-2.5 text-sm outline-none"
             />
             <div className="flex gap-2 mt-3">
+              <button onClick={() => setEditing(pending.file)} className="flex-1 py-2.5 rounded-full text-sm border border-border press">✂️ {hi ? "एडिट" : "Edit"}</button>
               <button onClick={() => setPending(null)} className="flex-1 py-2.5 rounded-full text-sm border border-border press">{hi ? "रद्द करें" : "Cancel"}</button>
               <button
                 onClick={() => void post()}

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import { StatusViewer } from "@/components/StatusViewer";
+import { StoryEditor } from "@/components/StoryEditor";
 import {
   fetchStatusFeed, signStatusUrls, postStatus, deleteStatus, purgeMyExpired, fetchMyViewers,
   MAX_STATUS_BYTES, type StatusRow, type StatusViewer as Viewer,
@@ -33,6 +34,7 @@ function StatusPage() {
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const [pending, setPending] = useState<{ file: File; src: string; kind: "image" | "video" } | null>(null);
   const [caption, setCaption] = useState("");
+  const [editing, setEditing] = useState<File | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -78,8 +80,16 @@ function StatusPage() {
       flash(lang === "hi" ? "फ़ाइल बहुत बड़ी है (60 MB तक)" : "File is too large (max 60 MB)");
       return;
     }
-    const kind: "image" | "video" = file.type.startsWith("video") ? "video" : "image";
-    setPending({ file, src: URL.createObjectURL(file), kind });
+    setEditing(file); // edit first, then caption + post
+  };
+
+  const onEdited = (file: File) => {
+    setEditing(null);
+    if (file.size > MAX_STATUS_BYTES) {
+      flash(lang === "hi" ? "फ़ाइल बहुत बड़ी है (60 MB तक)" : "File is too large (max 60 MB)");
+      return;
+    }
+    setPending({ file, src: URL.createObjectURL(file), kind: file.type.startsWith("video") ? "video" : "image" });
   };
 
   const publish = async () => {
@@ -212,18 +222,28 @@ function StatusPage() {
         />
       )}
 
+      {editing && <StoryEditor file={editing} hi={lang === "hi"} onCancel={() => setEditing(null)} onDone={onEdited} />}
+
       {pending && (
         <div className="fixed inset-0 z-50 bg-black flex flex-col anim-page">
           <div className="flex items-center justify-between px-4 py-3 text-white">
             <button onClick={() => { setPending(null); setCaption(""); }} className="p-2 rounded-full hover:bg-white/10 press" aria-label="close">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
             </button>
-            <button
-              onClick={() => fileRef.current?.click()}
-              className="text-sm font-semibold press px-3 py-1.5 rounded-full bg-white/10"
-            >
-              {L.pick}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setEditing(pending.file)}
+                className="text-sm font-semibold press px-3 py-1.5 rounded-full bg-white/10"
+              >
+                ✂️ {lang === "hi" ? "एडिट" : "Edit"}
+              </button>
+              <button
+                onClick={() => fileRef.current?.click()}
+                className="text-sm font-semibold press px-3 py-1.5 rounded-full bg-white/10"
+              >
+                {L.pick}
+              </button>
+            </div>
           </div>
           <div className="flex-1 flex items-center justify-center px-4">
             {pending.kind === "image" ? (
