@@ -8,9 +8,6 @@ import { useTheme } from "@/lib/theme";
 import { Avatar } from "@/components/Avatar";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
-import { QRCodeSVG } from "qrcode.react";
-import { Button } from "@/components/ui/button";
-import { useCallback } from "react";
 
 export const Route = createFileRoute("/profile")({
   head: () => ({
@@ -40,39 +37,8 @@ function Profile() {
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [showCard, setShowCard] = useState(false);
-  const [inviteUrl, setInviteUrl] = useState("");
-  const [inviteNotice, setInviteNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (user) setInviteUrl(`${window.location.origin}/invite/${user.id}`);
-  }, [user]);
-
-  const shareInvite = useCallback(async () => {
-    if (!inviteUrl) return;
-    const shareData = { title: "KOTHRIX", text: lang === "hi" ? "मुझसे KOTHRIX पर जुड़ें" : "Join me on KOTHRIX", url: inviteUrl };
-    try {
-      if (navigator.share) {
-        await navigator.share(shareData);
-        return;
-      }
-      await navigator.clipboard.writeText(inviteUrl);
-      setInviteNotice(lang === "hi" ? "लिंक कॉपी हो गया" : "Invite link copied");
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
-      setInviteNotice(lang === "hi" ? "लिंक कॉपी नहीं हो सका" : "Couldn't copy the invite link");
-    }
-  }, [inviteUrl, lang]);
-
-  const copyInvite = useCallback(async () => {
-    if (!inviteUrl) return;
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setInviteNotice(lang === "hi" ? "लिंक कॉपी हो गया" : "Invite link copied");
-    } catch {
-      setInviteNotice(lang === "hi" ? "लिंक कॉपी नहीं हो सका" : "Couldn't copy the invite link");
-    }
-  }, [inviteUrl, lang]);
 
   useEffect(() => {
     setAbout(localStorage.getItem("cw_about") || t("aboutDefault"));
@@ -263,36 +229,19 @@ function Profile() {
         </Row>
       </section>
 
-      {user && (
+      {user && username && (
         <section id="invite" className="px-4 pt-8 scroll-mt-4">
           <div className="text-lg font-semibold">{lang === "hi" ? "दोस्तों को KOTHRIX पर बुलाएँ" : "Invite friends to KOTHRIX"}</div>
           <p className="text-sm text-muted-foreground mt-1 mb-4">
-            {lang === "hi" ? "आपका लिंक खोलने पर सीधे आपकी निजी चैट खुलेगी।" : "Your personal link opens a private chat with you."}
+            {lang === "hi" ? "अपना QR + DP कार्ड शेयर करें। लिंक खोलने पर सीधे आपकी निजी चैट खुलेगी।" : "Share your QR + DP card. Your link opens a private chat with you."}
           </p>
-          {inviteUrl && (
-            <div className="flex justify-center rounded-lg border border-border bg-card p-4">
-              <QRCodeSVG value={inviteUrl} size={176} level="M" bgColor="transparent" fgColor="currentColor" className="text-foreground" aria-label={lang === "hi" ? "आपका आमंत्रण QR कोड" : "Your invitation QR code"} />
-            </div>
-          )}
-          {username && (
-            <button
-              onClick={() => setShowCard(true)}
-              className="mt-3 w-full rounded-xl py-3 text-sm font-semibold text-primary-foreground press"
-              style={{ background: "var(--color-primary)" }}
-            >
-              ✨ {lang === "hi" ? "QR + DP शेयर कार्ड" : "QR + DP share card"}
-            </button>
-          )}
-          <div className="mt-3 break-all rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">{inviteUrl}</div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <Button type="button" onClick={() => void shareInvite()} disabled={!inviteUrl}>
-              {lang === "hi" ? "लिंक साझा करें" : "Share link"}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => void copyInvite()} disabled={!inviteUrl}>
-              {lang === "hi" ? "कॉपी करें" : "Copy link"}
-            </Button>
-          </div>
-          {inviteNotice && <p className="mt-2 text-center text-xs text-muted-foreground" role="status">{inviteNotice}</p>}
+          <button
+            onClick={() => setShowCard(true)}
+            className="w-full rounded-xl py-3 text-sm font-semibold text-primary-foreground press"
+            style={{ background: "var(--color-primary)" }}
+          >
+            ✨ {lang === "hi" ? "QR + DP शेयर कार्ड" : "QR + DP share card"}
+          </button>
         </section>
       )}
 
