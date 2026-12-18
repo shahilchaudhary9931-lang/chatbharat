@@ -372,11 +372,12 @@ function Home() {
                 onContextMenu={(e) => {
                   e.preventDefault();
                 }}
+                className="flex items-center"
               >
                 <Link
                   to="/chat/$id"
                   params={{ id: c.peerId }}
-                  className="flex items-center gap-3 px-4 py-3 active:bg-muted/60 hover:bg-muted/40 hover-lift press"
+                  className="flex-1 min-w-0 flex items-center gap-3 pl-4 pr-1 py-3 active:bg-muted/60 hover:bg-muted/40 hover-lift press"
                 >
                   <StoryAvatar
                     name={displayName(c.peerId, c.peerName)}
@@ -407,6 +408,17 @@ function Home() {
                     </div>
                   </div>
                 </Link>
+                <button
+                  type="button"
+                  aria-label={lang === "hi" ? "चैट हटाएँ" : "Delete chat"}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); setDeleteArmed(false); setDeletingPeer(c); }}
+                  className="shrink-0 self-stretch px-3 text-muted-foreground hover:text-destructive active:text-destructive press"
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6" />
+                  </svg>
+                </button>
               </li>
             ))}
           {user && convos.length === 0 && groupConvos.length === 0 && (
@@ -658,9 +670,9 @@ function Home() {
         document.body,
       )}
 
-      {deletingPeer && (
+      {deletingPeer && navMounted && createPortal(
         <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 anim-fade"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 anim-fade"
           onClick={() => setDeletingPeer(null)}
         >
           <div
@@ -668,7 +680,7 @@ function Home() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 text-sm text-muted-foreground border-b border-border truncate">
-              {deletingPeer.peerName}
+              {displayName(deletingPeer.peerId, deletingPeer.peerName)}
             </div>
             <button
               onClick={() => { if (deleteArmed) void confirmDeleteChat(); else setDeleteArmed(true); }}
@@ -686,7 +698,8 @@ function Home() {
               Cancel
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
