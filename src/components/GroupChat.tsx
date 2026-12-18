@@ -17,6 +17,7 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { useChatWallpaper } from "@/lib/chat-wallpaper";
 import { hueFor } from "@/lib/call-log";
+import { GameLauncher } from "@/components/games/GameLauncher";
 import {
   addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
@@ -42,7 +43,8 @@ function Sheet({ onClose, children }: { onClose: () => void; children: ReactNode
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 export function GroupChat({ groupId }: { groupId: string }) {
-  const { user, loading } = useAuth();
+  const { user, loading, profile } = useAuth();
+  const [gamesOpen, setGamesOpen] = useState(false);
   const { lang } = useI18n();
   const hi = lang === "hi";
   const navigate = useNavigate();
@@ -535,6 +537,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
             </div>
           </div>
         </button>
+        <button onClick={() => setGamesOpen(true)} className="p-2 rounded-full hover:bg-white/10 press text-lg leading-none" aria-label="games">🎮</button>
         <button onClick={() => setShowInfo(true)} className="p-2 rounded-full hover:bg-white/10 press" aria-label="info">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
         </button>
@@ -740,6 +743,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
       {editAbout && group && (
         <GroupAboutEditor initial={aboutText} initialShow={group.about_show} hi={hi} busy={busy} onSave={(a, d, sh) => void saveAbout(a, d, sh)} onClose={() => setEditAbout(false)} />
       )}
+
+      {user && <GameLauncher roomKey={`grp-${groupId}`} myId={user.id} myName={profile?.username ?? "Player"} open={gamesOpen} onOpenChange={setGamesOpen} hi={hi} />}
 
       {showGallery && group && <MediaGallery title={group.name} messages={visibleMessages} hi={hi} onClose={() => setShowGallery(false)} />}
 
