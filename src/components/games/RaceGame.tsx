@@ -27,7 +27,7 @@ interface Props {
   hi: boolean;
 }
 
-type Engine = { stop: () => void; key: (k: string) => void; swipe: (dx: number, dy: number) => void };
+type Engine = { stop: () => void; key: (k: string) => void; swipe: (dx: number, dy: number) => void; drag?: (frac: number) => void };
 
 // ───────────────────────── Highway Rush (car race) ─────────────────────────
 interface HPart { x: number; y: number; vx: number; vy: number; size: number; life: number; color: string }
@@ -82,7 +82,8 @@ function startCar(cv: HTMLCanvasElement, seed: number, report: (d: number, done:
   const COLORS = ["#d6dce5", "#dc3434", "#2879d1", "#e4b52b", "#a855f7", "#303d4c"];
   let best = 0;
   try { best = Number(localStorage.getItem("highwayBest")) || 0; } catch { /* ignore */ }
-  let running = true, score = 0, speed = 7, roadMove = 0, spawn = 0, shake = 0, raf = 0, lastRep = 0;
+  let running = true, score = 0, speed = 6, roadMove = 0, spawn = 0, shake = 0, raf = 0, lastRep = 0;
+  let dragging = false;
   let cars: HCar[] = [];
   let parts: HPart[] = [];
   const player = { lane: 1, x: laneX(1), target: laneX(1), y: H * 0.74 };
@@ -110,18 +111,18 @@ function startCar(cv: HTMLCanvasElement, seed: number, report: (d: number, done:
 
   const update = (dt: number) => {
     if (running) {
-      speed = Math.min(15, 7 + score * 0.006);
-      score += dt * 0.018 * speed;
-      player.target = laneX(player.lane);
-      player.x += (player.target - player.x) * Math.min(1, dt * 0.018);
+      speed = Math.min(11, 6 + score * 0.0035);
+      score += dt * 0.014 * speed;
+      if (!dragging) player.target = laneX(player.lane);
+      player.x += (player.target - player.x) * Math.min(1, dt * (dragging ? 0.03 : 0.014));
       spawn += dt;
-      if (spawn > Math.max(360, 850 - score * 0.7)) { spawnCar(); spawn = 0; }
+      if (spawn > Math.max(520, 1150 - score * 0.7)) { spawnCar(); spawn = 0; }
       for (const c of cars) {
-        c.y += dt * (0.22 + speed * 0.042);
-        if (c.lane === player.lane && Math.abs(c.y - player.y) < W * 0.14) crash();
+        c.y += dt * (0.16 + speed * 0.03);
+        if (Math.abs(laneX(c.lane) - player.x) < W * 0.11 && Math.abs(c.y - player.y) < W * 0.14) crash();
       }
       cars = cars.filter((c) => c.y < H + 130);
-      eng.update((speed - 7) / 8);
+      eng.update((speed - 6) / 5);
     }
     for (const p of parts) { p.x += p.vx; p.y += p.vy; p.life -= dt * 0.002; }
     parts = parts.filter((p) => p.life > 0);
@@ -196,7 +197,15 @@ function startCar(cv: HTMLCanvasElement, seed: number, report: (d: number, done:
   return {
     stop: () => { cancelAnimationFrame(raf); eng.stop(); },
     key: (k) => { if (k === "ArrowLeft") move(-1); else if (k === "ArrowRight") move(1); },
-    swipe: (dx) => { if (dx < 0) move(-1); else if (dx > 0) move(1); },
+    swipe: (dx) => { dragging = false; if (dx < 0) move(-1); else if (dx > 0) move(1); },
+    drag: (frac) => {
+      if (!running) return;
+      dragging = true;
+      const x = Math.max(laneX(0), Math.min(laneX(2), frac * W));
+      player.target = x;
+      // keep the lane in sync with the nearest road lane so a later tap/swipe starts from there
+      player.lane = Math.round((x - laneX(0)) / (laneX(1) - laneX(0)));
+    },
   };
 }
 
@@ -368,10 +377,24 @@ export function RaceGame({ kind, seed, me, players, progs, report, onRematch, hi
     return () => { window.removeEventListener("keydown", onKey); eng.current?.stop(); eng.current = null; };
   }, [count, kind, seed]);
 
-  const onDown = (e: React.PointerEvent) => { startPt.current = { x: e.clientX, y: e.clientY }; };
+  const dragged = useRef(false);
+  const onDown = (e: React.PointerEvent) => {
+    startPt.current = { x: e.clientX, y: e.clientY };
+    dragged.current = false;
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const s0 = startPt.current;
+    if (kind !== "car" || !s0 || !eng.current?.drag) return;
+    if (!dragged.current && Math.abs(e.clientX - s0.x) < 8) return;
+    dragged.current = true;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    eng.current.drag((e.clientX - r.left) / r.width);
+  };
   const onUp = (e: React.PointerEvent) => {
     const s = startPt.current; startPt.current = null;
     if (!s || !eng.current) return;
+    if (dragged.current) { dragged.current = false; eng.current.swipe(0, 0); return; }
     const dx = e.clientX - s.x, dy = e.clientY - s.y;
     if (Math.abs(dx) > 24 || Math.abs(dy) > 24) { eng.current.swipe(dx, dy); return; }
     // tap: car → left/right half, temple → jump
@@ -384,7 +407,7 @@ export function RaceGame({ kind, seed, me, players, progs, report, onRematch, hi
   const rows = players.map((p) => ({ p, g: progs[p.id] })).sort((a, b) => (b.g?.score ?? 0) - (a.g?.score ?? 0));
   const allDone = players.every((p) => progs[p.id]?.done);
   const helpText = kind === "car"
-    ? (hi ? "बाएँ/दाएँ टैप या स्वाइप करो" : "Tap left/right or swipe to change lane")
+    ? (hi ? "उँगली से गाड़ी खींचो, या बाएँ/दाएँ टैप करो" : "Drag the car with your finger, or tap left/right")
     : (hi ? "स्वाइप: बाएँ/दाएँ, ऊपर=कूदो, नीचे=स्लाइड" : "Swipe ◀ ▶ lanes · ▲ jump · ▼ slide");
 
   return (
@@ -397,7 +420,9 @@ export function RaceGame({ kind, seed, me, players, progs, report, onRematch, hi
           className="w-full rounded-xl shadow-lg touch-none select-none bg-black"
           style={{ aspectRatio: `${CW}/${CH}` }}
           onPointerDown={onDown}
+          onPointerMove={onMove}
           onPointerUp={onUp}
+          onPointerCancel={() => { startPt.current = null; if (dragged.current) { dragged.current = false; eng.current?.swipe(0, 0); } }}
         />
         {count > 0 && (
           <div className="absolute inset-0 grid place-items-center bg-black/55 rounded-xl text-white">

@@ -5,8 +5,39 @@ import { GAMES, type GameKind, type GamePlayer, type LiveGame, type RaceProg } f
 import { Ludo, ludoInit, type LudoState } from "./Ludo";
 import { Carrom, carromInit, type CarromState } from "./Carrom";
 import { RaceGame } from "./RaceGame";
+import { fetchScores, submitScore, type ScoreRow } from "./scores";
 
 interface Table { game: GameKind; host: string; players: GamePlayer[] }
+
+function Leaderboard({ room, game, myId, hi, tick }: { room: string; game: string; myId: string; hi: boolean; tick: number }) {
+  const [rows, setRows] = useState<ScoreRow[] | null>(null);
+  useEffect(() => {
+    let on = true;
+    void fetchScores(room, game).then((r) => on && setRows(r));
+    return () => { on = false; };
+  }, [room, game, tick]);
+  const medals = ["🥇", "🥈", "🥉"];
+  return (
+    <div className="w-full rounded-2xl border border-border bg-card overflow-hidden">
+      <div className="px-4 py-2.5 text-sm font-semibold border-b border-border bg-primary/10">🏆 {hi ? "दोस्तों में बेस्ट स्कोर" : "Best scores among friends"}</div>
+      {rows === null ? (
+        <div className="px-4 py-4 text-xs text-muted-foreground text-center">…</div>
+      ) : rows.length === 0 ? (
+        <div className="px-4 py-4 text-xs text-muted-foreground text-center">{hi ? "अभी कोई स्कोर नहीं — पहले बनो!" : "No scores yet — be the first!"}</div>
+      ) : (
+        <div className="divide-y divide-border">
+          {rows.slice(0, 10).map((r, i) => (
+            <div key={r.user_id} className={"flex items-center gap-3 px-4 py-2 text-sm " + (r.user_id === myId ? "bg-primary/10" : "")}>
+              <span className="w-7 text-center text-lg">{medals[i] ?? i + 1}</span>
+              <span className="flex-1 truncate">{r.name || "Player"}{r.user_id === myId ? (hi ? " (आप)" : " (you)") : ""}</span>
+              <b className="tabular-nums">{r.best}</b>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface Props {
   roomKey: string;
@@ -27,6 +58,7 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
   const liveRef = useRef(live); liveRef.current = live;
   const progsRef = useRef(progs); progsRef.current = progs;
   const lastRep = useRef(0);
+  const [lbTick, setLbTick] = useState(0);
 
   useEffect(() => setMounted(true), []);
 
@@ -121,7 +153,9 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
     setProgs((p) => ({ ...p, [myId]: g }));
     const now = Date.now();
     if (done || now - lastRep.current > 350) { lastRep.current = now; send({ t: "prog", id: myId, g }); }
-  }, [myId, send]);
+    const lg = liveRef.current;
+    if (done && lg) void submitScore(roomKey, lg.game, score, myName).then(() => setLbTick((x) => x + 1));
+  }, [myId, send, roomKey, myName]);
 
   const banner = !open && mounted && (table || live) && createPortal(
     <button
@@ -174,6 +208,7 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
                 </div>
               ))}
             </div>
+            {meta.race && <Leaderboard room={roomKey} game={table.game} myId={myId} hi={hi} tick={lbTick} />}
             {table.host === myId ? (
               <>
                 <button
@@ -223,6 +258,9 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
               ))}
             </div>
           )
+        )}
+        {live && (live.game === "car" || live.game === "temple") && iPlay && (
+          <div className="w-full max-w-xs mt-3"><Leaderboard room={roomKey} game={live.game} myId={myId} hi={hi} tick={lbTick} /></div>
         )}
       </div>
     </div>,
