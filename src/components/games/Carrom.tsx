@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GamePlayer } from "./types";
+import { sfx } from "./sfx";
+
+let hitCb: ((k: "coin" | "wall" | "pocket", p: number) => void) | null = null;
 
 const W = 600;
 const CR = 14; // coin radius
@@ -40,14 +43,15 @@ function stepBodies(bs: Body[]) {
     if (b.out) continue;
     b.x += b.vx; b.y += b.vy;
     b.vx *= 0.989; b.vy *= 0.989;
-    if (b.x < b.r) { b.x = b.r; b.vx = -b.vx * 0.82; }
-    if (b.x > W - b.r) { b.x = W - b.r; b.vx = -b.vx * 0.82; }
-    if (b.y < b.r) { b.y = b.r; b.vy = -b.vy * 0.82; }
-    if (b.y > W - b.r) { b.y = W - b.r; b.vy = -b.vy * 0.82; }
+    const sp = Math.hypot(b.vx, b.vy) / MAX_V;
+    if (b.x < b.r) { b.x = b.r; b.vx = -b.vx * 0.82; hitCb?.("wall", sp); }
+    if (b.x > W - b.r) { b.x = W - b.r; b.vx = -b.vx * 0.82; hitCb?.("wall", sp); }
+    if (b.y < b.r) { b.y = b.r; b.vy = -b.vy * 0.82; hitCb?.("wall", sp); }
+    if (b.y > W - b.r) { b.y = W - b.r; b.vy = -b.vy * 0.82; hitCb?.("wall", sp); }
     if (Math.abs(b.vx) + Math.abs(b.vy) < 0.05) { b.vx = 0; b.vy = 0; }
     for (const [px, py] of POCKETS) {
       const dx = b.x - px, dy = b.y - py;
-      if (dx * dx + dy * dy < PR * PR) { b.out = true; b.vx = 0; b.vy = 0; break; }
+      if (dx * dx + dy * dy < PR * PR) { b.out = true; b.vx = 0; b.vy = 0; hitCb?.("pocket", 1); break; }
     }
   }
   for (let i = 0; i < bs.length; i++) {
@@ -68,6 +72,7 @@ function stepBodies(bs: Body[]) {
       const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
       const vn = rvx * nx + rvy * ny;
       if (vn > 0) continue;
+      hitCb?.("coin", Math.abs(vn) / MAX_V);
       const imp = (-(1 + 0.9) * vn) / (1 / a.m + 1 / b.m);
       a.vx -= (imp * nx) / a.m; a.vy -= (imp * ny) / a.m;
       b.vx += (imp * nx) / b.m; b.vy += (imp * ny) / b.m;
@@ -137,6 +142,17 @@ export function Carrom({ me, players, state, push, hi }: Props) {
     push({ coins, scores, turn: over || again ? s.turn : ((1 - s.turn) as 0 | 1), phase: "aim", shot: null, over, log, sid: s.sid + 1 });
   }, [me, players, push, hi]);
 
+  useEffect(() => {
+    hitCb = (k, p) => { if (k === "coin") sfx.hit(p); else if (k === "wall") sfx.wall(p); else sfx.pocket(); };
+    return () => { hitCb = null; };
+  }, []);
+  const prevSid = useRef(state.sid);
+  useEffect(() => {
+    if (state.over) sfx.win();
+    else if (prevSid.current !== state.sid && state.turn === myIdx) sfx.turn();
+    prevSid.current = state.sid;
+  }, [state.sid, state.turn, state.over, myIdx]);
+
   // render + simulate loop
   useEffect(() => {
     let raf = 0;
@@ -168,21 +184,49 @@ export function Carrom({ me, players, state, push, hi }: Props) {
       ctx.save();
       ctx.clearRect(0, 0, W, W);
       if (flip) { ctx.translate(W, W); ctx.rotate(Math.PI); }
-      ctx.fillStyle = "#c58b4a"; ctx.fillRect(0, 0, W, W);
-      ctx.fillStyle = "#e8c48a"; ctx.fillRect(14, 14, W - 28, W - 28);
-      ctx.strokeStyle = "#7a4a1c"; ctx.lineWidth = 3; ctx.strokeRect(14, 14, W - 28, W - 28);
+      // wooden frame
+      const fr = ctx.createLinearGradient(0, 0, W, W);
+      fr.addColorStop(0, "#8a5a2b"); fr.addColorStop(0.5, "#6b3f17"); fr.addColorStop(1, "#8a5a2b");
+      ctx.fillStyle = fr; ctx.fillRect(0, 0, W, W);
+      ctx.fillStyle = "#00000022"; for (let i = 0; i < 18; i++) ctx.fillRect(0, i * 34 + 3, W, 1.5);
+      // playing surface
+      const sf = ctx.createRadialGradient(W / 2, W / 2, 40, W / 2, W / 2, W * 0.75);
+      sf.addColorStop(0, "#f3d9a0"); sf.addColorStop(1, "#dcb571");
+      ctx.fillStyle = sf; ctx.fillRect(16, 16, W - 32, W - 32);
+      ctx.strokeStyle = "#00000033"; ctx.lineWidth = 6; ctx.strokeRect(16, 16, W - 32, W - 32);
+      ctx.strokeStyle = "#5a3513"; ctx.lineWidth = 2; ctx.strokeRect(24, 24, W - 48, W - 48);
+      // circles & arrows
       ctx.beginPath(); ctx.arc(W / 2, W / 2, 80, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.arc(W / 2, W / 2, 14, 0, Math.PI * 2); ctx.fillStyle = "#b91c1c"; ctx.fill();
-      ctx.strokeStyle = "#7a4a1c"; ctx.lineWidth = 2;
-      for (const y of [80, W - 80]) { ctx.beginPath(); ctx.moveTo(110, y); ctx.lineTo(W - 110, y); ctx.stroke(); }
-      ctx.fillStyle = "#111";
-      for (const [px, py] of POCKETS) { ctx.beginPath(); ctx.arc(px, py, PR, 0, Math.PI * 2); ctx.fill(); }
+      ctx.beginPath(); ctx.arc(W / 2, W / 2, 28, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(W / 2, W / 2, 12, 0, Math.PI * 2); ctx.fillStyle = "#b91c1c"; ctx.fill();
+      for (const [cx, cy, dx, dy] of [[50, 50, 1, 1], [W - 50, 50, -1, 1], [50, W - 50, 1, -1], [W - 50, W - 50, -1, -1]] as const) {
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx * 90, cy + dy * 90); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, 14, 0, Math.PI * 2); ctx.stroke();
+      }
+      for (const y of [80, W - 80]) {
+        ctx.beginPath(); ctx.moveTo(110, y); ctx.lineTo(W - 110, y); ctx.stroke();
+        for (const x of [110, W - 110]) { ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fillStyle = "#b91c1c"; ctx.fill(); ctx.stroke(); }
+      }
+      // pockets with rim and net
+      for (const [px, py] of POCKETS) {
+        const pg = ctx.createRadialGradient(px, py, 4, px, py, PR + 4);
+        pg.addColorStop(0, "#000"); pg.addColorStop(0.8, "#1a1a1a"); pg.addColorStop(1, "#6b4a1f");
+        ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px, py, PR + 3, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ffffff18"; ctx.lineWidth = 1;
+        for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(px - PR, py + k * 9); ctx.lineTo(px + PR, py + k * 9); ctx.stroke(); ctx.beginPath(); ctx.moveTo(px + k * 9, py - PR); ctx.lineTo(px + k * 9, py + PR); ctx.stroke(); }
+      }
       const drawBody = (x: number, y: number, r: number, t: string) => {
-        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = t === "w" ? "#fff7e6" : t === "b" ? "#222" : t === "q" ? "#e11d48" : "#3b82f6";
-        ctx.fill();
-        ctx.strokeStyle = t === "s" ? "#fff" : "#00000055"; ctx.lineWidth = t === "s" ? 3 : 2; ctx.stroke();
-        if (t === "s") { ctx.beginPath(); ctx.arc(x, y, r * 0.45, 0, Math.PI * 2); ctx.stroke(); }
+        // soft shadow
+        ctx.fillStyle = "#00000044"; ctx.beginPath(); ctx.ellipse(x + 3, y + 5, r, r * 0.92, 0, 0, Math.PI * 2); ctx.fill();
+        const base = t === "w" ? ["#fffdf6", "#e8d9b8"] : t === "b" ? ["#555", "#111"] : t === "q" ? ["#fb7185", "#9f1239"] : ["#93c5fd", "#1d4ed8"];
+        const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+        g.addColorStop(0, base[0]); g.addColorStop(1, base[1]);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+        ctx.strokeStyle = t === "s" ? "#ffffffcc" : "#00000066"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = t === "b" ? "#ffffff30" : "#00000030"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, Math.PI * 2); ctx.stroke();
+        if (t === "s") { ctx.beginPath(); ctx.arc(x, y, r * 0.3, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.fillStyle = "#ffffff55"; ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.4, r * 0.3, r * 0.16, -0.5, 0, Math.PI * 2); ctx.fill();
       };
       const bs = bodies.current;
       if (s.phase === "aim") {
@@ -196,7 +240,7 @@ export function Carrom({ me, players, state, push, hi }: Props) {
           const len = Math.min(150, Math.hypot(dx, dy));
           if (len > 4) {
             const ux = dx / Math.hypot(dx, dy), uy = dy / Math.hypot(dx, dy);
-            ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 4; ctx.setLineDash([10, 8]);
+            ctx.strokeStyle = `hsl(${120 - 120 * (len / 150)} 90% 50%)`; ctx.lineWidth = 4; ctx.setLineDash([10, 8]);
             ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ux * (60 + len * 2.2), y + uy * (60 + len * 2.2)); ctx.stroke();
             ctx.setLineDash([]); ctx.strokeStyle = "#ffffff99"; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - ux * len, y - uy * len); ctx.stroke();
           }
@@ -234,6 +278,7 @@ export function Carrom({ me, players, state, push, hi }: Props) {
     if (d < 12) return;
     const p = Math.min(150, d) / 150;
     const v = MAX_V * p * p * 0.6 + MAX_V * 0.4 * p;
+    sfx.strike(p);
     push({ ...state, phase: "moving", shot: { x: sxRef.current, vx: (dx / d) * v, vy: (dy / d) * v, id: state.sid + 1 }, log: "" });
   };
 
