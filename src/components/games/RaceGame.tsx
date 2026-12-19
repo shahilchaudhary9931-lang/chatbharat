@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { GamePlayer, RaceProg } from "./types";
 import { engineSound, sfx } from "./sfx";
+import { startHaunted } from "./haunted";
 
 function rngFor(seed: number, i: number) {
   let a = (seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0;
@@ -214,144 +215,6 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
-// ───────────────────────── Temple run (3D-ish runner) ─────────────────────────
-function startTemple(cv: HTMLCanvasElement, seed: number, report: (d: number, done: boolean, s: number) => void): Engine {
-  const ctx = cv.getContext("2d")!;
-  const HZ = CH * 0.3, GY = CH * 0.86, LANEW = CW * 0.3, SEG = 7;
-  let lane = 1, lx = 1, dist = 0, coins = 0, jumpT = -1, slideT = -1, dead = false, raf = 0, lastRep = 0;
-  const t0 = performance.now();
-  let last = t0;
-  const taken = new Set<string>();
-  const sparks: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
-  let shake = 0, wasDead = false;
-  const pattern = (i: number) => {
-    const r = rngFor(seed, i + 5000);
-    const out: { lane: number; type: "block" | "bar" | "wall" | "coin" }[] = [];
-    if (i < 4) return out;
-    const v = r();
-    const a = Math.floor(r() * 3);
-    if (v < 0.22) out.push({ lane: a, type: "block" });
-    else if (v < 0.36) for (let l = 0; l < 3; l++) out.push({ lane: l, type: "bar" });
-    else if (v < 0.54) { out.push({ lane: a, type: "wall" }); out.push({ lane: (a + 1) % 3, type: "wall" }); }
-    else if (v < 0.86) out.push({ lane: a, type: "coin" });
-    return out;
-  };
-  const proj = (dz: number) => 1 / (1 + dz * 0.16);
-  const frame = (now: number) => {
-    raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    const el = (now - t0) / 1000;
-    if (!dead) {
-      dist += Math.min(22, 8 + el * 0.22) * dt;
-      lx += (lane - lx) * Math.min(1, dt * 14);
-      if (jumpT >= 0) { jumpT += dt; if (jumpT > 0.7) jumpT = -1; }
-      if (slideT >= 0) { slideT += dt; if (slideT > 0.6) slideT = -1; }
-      const jumpY = jumpT >= 0 ? Math.sin((jumpT / 0.7) * Math.PI) : 0;
-      const i0 = Math.floor((dist - 1) / SEG);
-      for (let i = i0; i <= i0 + 1; i++) {
-        for (const o of pattern(i)) {
-          const dz = i * SEG - dist;
-          if (dz > 0.5 || dz < -0.6) continue;
-          const key = `${i}_${o.lane}_${o.type}`;
-          if (o.type === "coin") {
-            if (Math.round(lane) === o.lane && !taken.has(key)) { taken.add(key); coins++; sfx.coin(); for (let q = 0; q < 8; q++) sparks.push({ x: CW / 2 + (o.lane - 1) * LANEW, y: GY - 60, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 160, life: 0.5 }); }
-          } else if (!taken.has(key)) {
-            const here = Math.abs(lx - o.lane) < 0.55;
-            if (o.type === "block" && here && jumpY < 0.45) dead = true;
-            if (o.type === "bar" && !(slideT >= 0)) dead = true;
-            if (o.type === "wall" && here) dead = true;
-          }
-        }
-      }
-      const score = Math.floor(dist * 3) + coins * 10;
-      if (dead && !wasDead) { wasDead = true; shake = 1; sfx.crash(); }
-      if (dead) report(Math.floor(dist * 3), true, score);
-      else if (now - lastRep > 400) { lastRep = now; report(Math.floor(dist * 3), false, score); }
-    }
-    shake = Math.max(0, shake - dt * 1.8);
-    ctx.save();
-    if (shake > 0) ctx.translate((Math.random() - 0.5) * 16 * shake, (Math.random() - 0.5) * 16 * shake);
-    // sky + ground
-    const g = ctx.createLinearGradient(0, 0, 0, HZ);
-    g.addColorStop(0, "#312e81"); g.addColorStop(1, "#f59e0b");
-    ctx.fillStyle = g; ctx.fillRect(0, 0, CW, HZ);
-    ctx.fillStyle = "#1c1917"; ctx.fillRect(0, HZ, CW, CH - HZ);
-    // road
-    const rl = (dz: number, edge: number) => CW / 2 + edge * LANEW * proj(dz);
-    const yAt = (dz: number) => HZ + (GY - HZ) * proj(dz);
-    ctx.fillStyle = "#78716c";
-    ctx.beginPath(); ctx.moveTo(rl(60, -1.5), yAt(60)); ctx.lineTo(rl(60, 1.5), yAt(60)); ctx.lineTo(rl(-1.5, 1.5), yAt(-1.5)); ctx.lineTo(rl(-1.5, -1.5), yAt(-1.5)); ctx.closePath(); ctx.fill();
-    // stripes
-    for (let k = 0; k < 40; k++) {
-      const z = (Math.floor(dist / 2) * 2 + k * 2) - dist;
-      if (z < 0) continue;
-      ctx.fillStyle = (Math.floor(dist / 2) + k) % 2 ? "#a8a29e" : "#78716c";
-      const y1 = yAt(z), y2 = yAt(z + 2);
-      ctx.beginPath(); ctx.moveTo(rl(z, -1.5), y1); ctx.lineTo(rl(z, 1.5), y1); ctx.lineTo(rl(z + 2, 1.5), y2); ctx.lineTo(rl(z + 2, -1.5), y2); ctx.closePath(); ctx.fill();
-      // side pillars
-      if ((Math.floor(dist / 2) + k) % 4 === 0) {
-        const s = proj(z);
-        ctx.fillStyle = "#57534e";
-        ctx.fillRect(rl(z, -1.9) - 14 * s, y1 - 120 * s, 28 * s, 120 * s);
-        ctx.fillRect(rl(z, 1.9) - 14 * s, y1 - 120 * s, 28 * s, 120 * s);
-      }
-    }
-    // objects far → near
-    const items: { dz: number; lane: number; type: string; key: string }[] = [];
-    const i0 = Math.floor(dist / SEG);
-    for (let i = i0; i <= i0 + 9; i++) for (const o of pattern(i)) { const dz = i * SEG - dist; if (dz > -0.6 && dz < 60) items.push({ dz, lane: o.lane, type: o.type, key: `${i}_${o.lane}_${o.type}` }); }
-    items.sort((a, b) => b.dz - a.dz);
-    for (const it of items) {
-      const s = proj(Math.max(0, it.dz));
-      const cx = CW / 2 + (it.lane - 1) * LANEW * s;
-      const y = yAt(Math.max(0, it.dz));
-      const u = LANEW * s;
-      ctx.globalAlpha = Math.max(0.15, 1 - it.dz / 55);
-      if (it.type === "block") { ctx.fillStyle = "#7c2d12"; ctx.fillRect(cx - u * 0.4, y - u * 0.45, u * 0.8, u * 0.45); ctx.fillStyle = "#9a3412"; ctx.fillRect(cx - u * 0.4, y - u * 0.45, u * 0.8, u * 0.1); }
-      else if (it.type === "bar") { ctx.fillStyle = "#3f3f46"; ctx.fillRect(CW / 2 - 1.5 * LANEW * s, y - u * 1.05, 3 * LANEW * s, u * 0.3); ctx.fillRect(CW / 2 - 1.5 * LANEW * s, y - u * 1.05, u * 0.12, u * 1.05); ctx.fillRect(CW / 2 + 1.5 * LANEW * s - u * 0.12, y - u * 1.05, u * 0.12, u * 1.05); }
-      else if (it.type === "wall") { ctx.fillStyle = "#44403c"; ctx.fillRect(cx - u * 0.5, y - u * 1.0, u, u * 1.0); ctx.strokeStyle = "#292524"; ctx.lineWidth = Math.max(1, 2 * s); ctx.strokeRect(cx - u * 0.5, y - u * 1.0, u, u * 1.0); }
-      else if (!taken.has(it.key)) { ctx.fillStyle = "#fbbf24"; ctx.beginPath(); ctx.arc(cx, y - u * 0.3, u * 0.17, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "#b45309"; ctx.lineWidth = 2; ctx.stroke(); }
-    }
-    ctx.globalAlpha = 1;
-    // runner
-    const jumpY = jumpT >= 0 ? Math.sin((jumpT / 0.7) * Math.PI) : 0;
-    const px = CW / 2 + (lx - 1) * LANEW;
-    const sliding = slideT >= 0;
-    const py = GY - jumpY * 90;
-    ctx.fillStyle = "#0006"; ctx.beginPath(); ctx.ellipse(px, GY + 4, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
-    const bh = sliding ? 38 : 78;
-    ctx.fillStyle = dead ? "#64748b" : "#2563eb"; roundRect(ctx, px - 18, py - bh, 36, bh - 18, 8); ctx.fill();
-    ctx.fillStyle = "#fcd34d"; ctx.beginPath(); ctx.arc(px, py - bh - 6 + (sliding ? 6 : 0), 14, 0, Math.PI * 2); ctx.fill();
-    const leg = Math.sin(now / 90) * 8;
-    ctx.fillStyle = "#1e3a8a"; ctx.fillRect(px - 14 + leg * (jumpY > 0 ? 0 : 1), py - 18, 11, 18); ctx.fillRect(px + 3 - leg * (jumpY > 0 ? 0 : 1), py - 18, 11, 18);
-    for (const sp of sparks) { sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 300 * dt; sp.life -= dt; ctx.globalAlpha = Math.max(0, sp.life * 2); ctx.fillStyle = "#fde047"; ctx.fillRect(sp.x, sp.y, 4, 4); }
-    ctx.globalAlpha = 1;
-    for (let q = sparks.length - 1; q >= 0; q--) if (sparks[q].life <= 0) sparks.splice(q, 1);
-    // atmospheric fog near the horizon
-    const fg = ctx.createLinearGradient(0, HZ, 0, HZ + 130);
-    fg.addColorStop(0, "#f59e0bcc"); fg.addColorStop(1, "#f59e0b00");
-    ctx.fillStyle = fg; ctx.fillRect(0, HZ, CW, 130);
-    ctx.restore();
-    // HUD
-    ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.font = "bold 22px system-ui";
-    ctx.fillText(`${Math.floor(dist * 3)} m`, 12, 30);
-    ctx.textAlign = "right"; ctx.fillText(`🪙 ${coins}`, CW - 12, 30);
-    if (dead) { ctx.fillStyle = "#000a"; ctx.fillRect(0, CH / 2 - 50, CW, 100); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "bold 32px system-ui"; ctx.fillText("😵 Game over", CW / 2, CH / 2 + 10); }
-  };
-  raf = requestAnimationFrame(frame);
-  const jump = () => { if (jumpT < 0 && slideT < 0) { jumpT = 0; sfx.jump(); } };
-  const slide = () => { if (slideT < 0 && jumpT < 0) { slideT = 0; sfx.slide(); } };
-  return {
-    stop: () => cancelAnimationFrame(raf),
-    key: (k) => { if (k === "ArrowLeft") { lane = Math.max(0, lane - 1); sfx.lane(); } else if (k === "ArrowRight") { lane = Math.min(2, lane + 1); sfx.lane(); } else if (k === "ArrowUp" || k === " ") jump(); else if (k === "ArrowDown") slide(); },
-    swipe: (dx, dy) => {
-      if (Math.abs(dx) > Math.abs(dy)) { lane = dx < 0 ? Math.max(0, lane - 1) : Math.min(2, lane + 1); sfx.lane(); }
-      else if (dy < 0) jump(); else slide();
-    },
-  };
-}
-
 // ───────────────────────── Shell ─────────────────────────
 export function RaceGame({ kind, seed, me, players, progs, report, onRematch, hi }: Props) {
   const cvRef = useRef<HTMLCanvasElement | null>(null);
@@ -371,7 +234,7 @@ export function RaceGame({ kind, seed, me, players, progs, report, onRematch, hi
   useEffect(() => {
     if (count > 0 || !cvRef.current) return;
     const r = (d: number, done: boolean, s: number) => reportRef.current(d, done, s);
-    eng.current = kind === "car" ? startCar(cvRef.current, seed, r, () => 0) : startTemple(cvRef.current, seed, r);
+    eng.current = kind === "car" ? startCar(cvRef.current, seed, r, () => 0) : startHaunted(cvRef.current, seed, r);
     const onKey = (e: KeyboardEvent) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) { e.preventDefault(); eng.current?.key(e.key); } };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); eng.current?.stop(); eng.current = null; };
@@ -401,14 +264,17 @@ export function RaceGame({ kind, seed, me, players, progs, report, onRematch, hi
     if (kind === "car") {
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
       eng.current.swipe(e.clientX < r.left + r.width / 2 ? -1 : 1, 0);
-    } else eng.current.swipe(0, -1);
+    } else {
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      eng.current.swipe(e.clientX < r.left + r.width / 2 ? -1 : 1, 0);
+    }
   };
 
   const rows = players.map((p) => ({ p, g: progs[p.id] })).sort((a, b) => (b.g?.score ?? 0) - (a.g?.score ?? 0));
   const allDone = players.every((p) => progs[p.id]?.done);
   const helpText = kind === "car"
     ? (hi ? "उँगली से गाड़ी खींचो, या बाएँ/दाएँ टैप करो" : "Drag the car with your finger, or tap left/right")
-    : (hi ? "स्वाइप: बाएँ/दाएँ, ऊपर=कूदो, नीचे=स्लाइड" : "Swipe ◀ ▶ lanes · ▲ jump · ▼ slide");
+    : (hi ? "बाएँ/दाएँ टैप या स्वाइप · ऊपर=कूदो · नीचे=स्लाइड" : "Tap or swipe ◀ ▶ lanes · ▲ jump · ▼ slide");
 
   return (
     <div className="flex flex-col items-center gap-3 w-full">

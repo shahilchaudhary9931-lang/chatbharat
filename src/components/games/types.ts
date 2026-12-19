@@ -17,7 +17,7 @@ export const GAMES: GameMeta[] = [
   { kind: "ludo", emoji: "🎲", title: "Ludo", titleHi: "लूडो", desc: "2–4 players · turn by turn", min: 2, max: 4, race: false },
   { kind: "carrom", emoji: "🎯", title: "Carrom", titleHi: "कैरम", desc: "2 players · flick & pocket", min: 2, max: 2, race: false },
   { kind: "car", emoji: "🏎️", title: "Highway Rush", titleHi: "हाईवे रश", desc: "Same traffic, who scores most", min: 1, max: 6, race: true },
-  { kind: "temple", emoji: "🏃", title: "Temple Run", titleHi: "टेम्पल रन", desc: "Run, jump, slide & collect", min: 1, max: 6, race: true },
+  { kind: "temple", emoji: "👻", title: "Haunted Escape", titleHi: "हॉन्टेड एस्केप", desc: "Outrun the ghost, grab coins", min: 1, max: 6, race: true },
 ];
 
 export interface LiveGame {
