@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Avatar } from "@/components/Avatar";
+import { useAuth } from "@/lib/auth";
+import { sendDbMessage } from "@/lib/chat-db";
 import { timeAgo, type StatusRow, type StatusViewer as Viewer } from "@/lib/status-db";
 
 const IMAGE_MS = 5000;
@@ -23,6 +25,11 @@ export function StatusViewer({ name, avatar, items, urls, startIndex = 0, hi, vi
   const [idx, setIdx] = useState(Math.min(startIndex, Math.max(0, items.length - 1)));
   const [showViewers, setShowViewers] = useState(false);
   const [paused, setPaused] = useState(false);
+  const { user } = useAuth();
+  const [draft, setDraft] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [burst, setBurst] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cur = items[idx];
   const url = cur ? urls[cur.media_path] : undefined;
@@ -41,15 +48,26 @@ export function StatusViewer({ name, avatar, items, urls, startIndex = 0, hi, vi
   // Auto-advance images
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
-    if (!cur || cur.kind !== "image" || !url || paused || showViewers) return;
+    if (!cur || cur.kind !== "image" || !url || paused || showViewers || focused) return;
     timer.current = setTimeout(next, IMAGE_MS);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cur?.id, url, paused, showViewers]);
+  }, [cur?.id, url, paused, showViewers, focused]);
 
   if (!cur) return null;
+  const canReply = !viewers && !!user && cur.user_id !== user.id;
+  const sendReply = async (text: string, isEmoji: boolean) => {
+    if (!user || !text.trim()) return;
+    if (isEmoji) { setBurst(text); setTimeout(() => setBurst(null), 1100); }
+    const label = hi ? "स्टेटस पर" : "On your status";
+    const { error } = await sendDbMessage(user.id, cur.user_id, `↩️ ${label}${cur.caption ? ` “${cur.caption.slice(0, 40)}”` : ""}: ${text.trim()}`);
+    setNote(error ? (hi ? "भेज नहीं पाए" : "Couldn't send") : (hi ? "भेज दिया ✓" : "Sent ✓"));
+    setTimeout(() => setNote(null), 1600);
+    if (!error && !isEmoji) setDraft("");
+  };
+  const QUICK = ["❤️", "😂", "😮", "😢", "🙏", "👍", "🔥"];
   const list = viewers?.[cur.id] ?? [];
 
   // Portal to <body>: parent pages animate with transform, which would trap a fixed overlay.
@@ -130,6 +148,30 @@ export function StatusViewer({ name, avatar, items, urls, startIndex = 0, hi, vi
       {cur.caption && (
         <div className="px-4 py-3 text-center text-white text-sm bg-gradient-to-t from-black/80 to-transparent">
           {cur.caption}
+        </div>
+      )}
+
+      {canReply && (
+        <div className="px-3 pb-3 pt-1 text-white relative">
+          {burst && <div className="absolute left-1/2 -translate-x-1/2 -top-24 text-6xl pointer-events-none anim-fade">{burst}</div>}
+          {note && <div className="text-center text-xs mb-1 opacity-90">{note}</div>}
+          <div className="flex justify-center gap-1.5 mb-2">
+            {QUICK.map((e) => (
+              <button key={e} onClick={() => void sendReply(e, true)} className="text-2xl w-10 h-10 rounded-full bg-white/10 press">{e}</button>
+            ))}
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); void sendReply(draft, false); }} className="flex gap-2">
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              maxLength={500}
+              placeholder={hi ? "जवाब लिखो…" : "Reply…"}
+              className="flex-1 rounded-full bg-white/15 border border-white/25 px-4 py-2.5 text-sm outline-none placeholder:text-white/60"
+            />
+            <button type="submit" disabled={!draft.trim()} className="px-4 rounded-full bg-white text-black text-sm font-semibold press disabled:opacity-40">{hi ? "भेजें" : "Send"}</button>
+          </form>
         </div>
       )}
 
