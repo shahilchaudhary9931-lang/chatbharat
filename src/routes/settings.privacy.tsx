@@ -80,6 +80,10 @@ function PrivacyPage() {
         <SettingsRow icon="⏳" title="Default message timer" subtitle="Disappearing messages" right={soon} />
       </Section>
 
+      <Section title="App lock">
+        <Link to="/settings/app-lock"><SettingsRow icon="🔐" title="App lock" subtitle="Fingerprint, Face, PIN" right={<span className="text-muted-foreground">›</span>} /></Link>
+      </Section>
+
       <Section title="Blocked">
         <Link to="/settings/blocked"><SettingsRow icon="🚫" title="Blocked contacts" subtitle="People who can't message you" right={<span className="text-muted-foreground">›</span>} /></Link>
       </Section>

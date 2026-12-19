@@ -29,19 +29,10 @@ function SettingsHub() {
       <SettingsHeader title="Settings" back="/home" />
       <Section>
         <Link to="/profile"><SettingsRow icon="👤" title="Profile" subtitle="Name, photo, about" right={<Chev/>} /></Link>
-        <Link to="/profile" hash="invite"><SettingsRow icon="📨" title={lang === "hi" ? "दोस्तों को आमंत्रित करें" : "Invite Friends"} subtitle={lang === "hi" ? "अपना लिंक और QR कोड साझा करें" : "Share your personal link and QR code"} right={<Chev/>} /></Link>
-        <SettingsRow
-          icon="📲"
-          title={lang === "hi" ? "ऐप इंस्टॉल करें" : "Install app"}
-          subtitle={lang === "hi" ? "होम स्क्रीन पर KOTHRIX जोड़ें" : "Add KOTHRIX to your home screen"}
-          right={<Chev/>}
-          onClick={() => window.dispatchEvent(new Event("chatbharat:install"))}
-        />
         <Link to="/settings/advanced"><SettingsRow icon="⚙️" title={lang === "hi" ? "एडवांस सेटिंग्स" : "Advanced settings"} subtitle={lang === "hi" ? "आवाज़ें और बटन पॉप" : "Sounds and button pop"} right={<Chev/>} /></Link>
         <SettingsRow icon="🎨" title={lang === "hi" ? "थीम" : "Themes"} subtitle={lang === "hi" ? "थीम गैलरी और क्लासिक थीम" : "Theme gallery and classic themes"} right={<Chev/>} onClick={() => setShowThemes(true)} />
         <Link to="/settings/privacy"><SettingsRow icon="🔒" title="Privacy" subtitle="Last seen, profile photo, blocked" right={<Chev/>} /></Link>
         <Link to="/settings/security"><SettingsRow icon="🛡️" title="Security" subtitle="Two-step verification, encryption" right={<Chev/>} /></Link>
-        <Link to="/settings/app-lock"><SettingsRow icon="🔐" title="App lock" subtitle="Fingerprint, Face, PIN" right={<Chev/>} /></Link>
       </Section>
       <Section title="Account & devices">
         <Link to="/settings/blocked"><SettingsRow icon="🚫" title="Blocked users" right={<Chev/>} /></Link>
