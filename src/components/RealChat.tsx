@@ -28,6 +28,7 @@ import { fetchReactions, setReaction, removeReaction, type Reaction, fetchPins, 
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 import { useI18n } from "@/lib/i18n";
 import { MediaGallery } from "@/components/MediaGallery";
+import { purgeExpiredMessages } from "@/lib/privacy-sync";
 import { GameLauncher } from "@/components/games/GameLauncher";
 import { getChatProfile } from "@/lib/profile-lookup.functions";
 import { useContactNames } from "@/lib/contact-names";
@@ -362,6 +363,9 @@ export function RealChat({ peerId }: { peerId: string }) {
       .subscribe();
     typingChannel.current = tc;
 
+    void purgeExpiredMessages();
+    const purgeIv = setInterval(() => { void purgeExpiredMessages(); }, 60000);
+
     const onVis = () => {
       if (document.visibilityState === "visible") void markThreadRead(user.id, peerId);
     };
@@ -369,6 +373,7 @@ export function RealChat({ peerId }: { peerId: string }) {
 
     return () => {
       active = false;
+      clearInterval(purgeIv);
       document.removeEventListener("visibilitychange", onVis);
       void supabase.removeChannel(channel);
       void supabase.removeChannel(tc);

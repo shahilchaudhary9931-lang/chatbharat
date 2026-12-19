@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SettingsHeader, SettingsRow, Section, Toggle, Pill } from "@/components/SettingsShell";
-import { usePrivacy, type Audience } from "@/lib/privacy-store";
+import { usePrivacy, type Audience, type PrivacySettings } from "@/lib/privacy-store";
+import { syncPrivacyToServer } from "@/lib/privacy-sync";
 
 export const Route = createFileRoute("/settings/privacy")({
   head: () => ({
@@ -29,14 +30,30 @@ function PrivacyPage() {
   const patch = (x: Parameters<typeof update>[0]) => {
     update(x);
     setSaved(true);
+    void syncPrivacyToServer({ ...p, ...x } as PrivacySettings);
   };
+  useEffect(() => {
+    void syncPrivacyToServer(p);
+    // push the saved choices once when the page opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const audienceRow = (icon: string, title: string, key: "profilePhoto" | "about" | "status" | "groups", sub?: string) => (
+    <div className="px-4 py-3 border-b border-border/60">
+      <div className="text-[15px] font-medium mb-0.5">{icon} {title}</div>
+      {sub && <div className="text-xs text-muted-foreground mb-2">{sub}</div>}
+      <div className="flex gap-2 flex-wrap mt-1">
+        {audiences.map((a) => (
+          <Pill key={a.v} active={p[key] === a.v} onClick={() => patch({ [key]: a.v } as Partial<PrivacySettings>)}>{a.label}</Pill>
+        ))}
+      </div>
+    </div>
+  );
   useEffect(() => {
     if (!saved) return;
     const t = setTimeout(() => setSaved(false), 1400);
     return () => clearTimeout(t);
   }, [saved]);
 
-  const soon = <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground font-semibold">Soon</span>;
 
   return (
     <div className="min-h-screen bg-background pb-12">
@@ -54,13 +71,14 @@ function PrivacyPage() {
           <div className="text-[15px] font-medium mb-0.5">Last seen &amp; online</div>
           <div className="text-xs text-muted-foreground mb-2">If you hide yours, you won&apos;t see anyone else&apos;s either.</div>
           <div className="flex gap-2 flex-wrap">
-            <Pill active={p.lastSeen !== "nobody"} onClick={() => patch({ lastSeen: "everyone" })}>Everyone</Pill>
-            <Pill active={p.lastSeen === "nobody"} onClick={() => patch({ lastSeen: "nobody" })}>Nobody</Pill>
+            {audiences.map((a) => (
+              <Pill key={a.v} active={p.lastSeen === a.v} onClick={() => patch({ lastSeen: a.v })}>{a.label}</Pill>
+            ))}
           </div>
         </div>
-        <SettingsRow icon="🖼️" title="Profile picture" subtitle="Everyone" right={soon} />
-        <SettingsRow icon="ℹ️" title="About" subtitle="Everyone" right={soon} />
-        <SettingsRow icon="⭕" title="Status" subtitle="Everyone" right={soon} />
+        {audienceRow("🖼️", "Profile picture", "profilePhoto")}
+        {audienceRow("ℹ️", "About", "about")}
+        {audienceRow("⭕", "Status", "status", "Who can see my status updates")}
       </Section>
 
       <Section title="Messaging">
@@ -76,8 +94,16 @@ function PrivacyPage() {
           subtitle="If turned off, you won't show or see 'typing…'"
           right={<Toggle checked={p.typingIndicator} onChange={(v) => patch({ typingIndicator: v })} />}
         />
-        <SettingsRow icon="👥" title="Groups" subtitle="Who can add me to groups" right={soon} />
-        <SettingsRow icon="⏳" title="Default message timer" subtitle="Disappearing messages" right={soon} />
+        {audienceRow("👥", "Groups", "groups", "Who can add me to groups")}
+        <div className="px-4 py-3 border-b border-border/60">
+          <div className="text-[15px] font-medium mb-0.5">⏳ Default message timer</div>
+          <div className="text-xs text-muted-foreground mb-2">New messages you send disappear after this time</div>
+          <div className="flex gap-2 flex-wrap mt-1">
+            {([["off", "Off"], ["24h", "24 hours"], ["7d", "7 days"], ["90d", "90 days"]] as const).map(([v, l]) => (
+              <Pill key={v} active={p.disappearingDefault === v} onClick={() => patch({ disappearingDefault: v })}>{l}</Pill>
+            ))}
+          </div>
+        </div>
       </Section>
 
       <Section title="App lock">
