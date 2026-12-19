@@ -844,6 +844,12 @@ export function GroupChat({ groupId }: { groupId: string }) {
             <div className="mt-1">
               {group.members.map((m) => (
                 <div key={m.user_id} className="flex items-center gap-3 px-5 py-2.5">
+                  <button
+                    type="button"
+                    disabled={m.user_id === user?.id || m.status !== "active"}
+                    onClick={() => { setShowInfo(false); void navigate({ to: "/chat/$id", params: { id: m.user_id } }); }}
+                    className="flex items-center gap-3 flex-1 min-w-0 text-left press"
+                  >
                   <Avatar name={m.name} hue={hueFor(m.user_id)} size={40} src={m.avatar} />
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate">{m.user_id === user?.id ? (hi ? "आप" : "You") : m.name}</div>
@@ -854,6 +860,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                     )}
                     {m.status === "invited" && <div className="text-[11px] text-muted-foreground">{hi ? "निमंत्रण भेजा, जवाब का इंतज़ार" : "Invite sent, waiting to accept"}</div>}
                   </div>
+                  </button>
                   {isAdmin && m.status === "active" && m.user_id !== user?.id && m.role === "member" && adminCount < MAX_GROUP_ADMINS && (
                     <button onClick={() => void changeRole(m.user_id, "admin")} className="text-xs px-3 py-1.5 rounded-full border border-primary text-primary press mr-1.5">
                       {hi ? "एडमिन बनाएँ" : "Make admin"}
