@@ -29,171 +29,177 @@ interface Props {
 
 type Engine = { stop: () => void; key: (k: string) => void; swipe: (dx: number, dy: number) => void };
 
-// ───────────────────────── Car race (top view) ─────────────────────────
-interface Particle { x: number; y: number; vx: number; vy: number; life: number; c: string; r: number }
+// ───────────────────────── Highway Rush (car race) ─────────────────────────
+interface HPart { x: number; y: number; vx: number; vy: number; size: number; life: number; color: string }
+interface HCar { lane: number; y: number; color: string }
+
+function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string) {
+  ctx.fillStyle = color;
+  roundRect(ctx, x, y, w, h, r);
+  ctx.fill();
+}
+
+function hTree(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.arc(x + 5, y + 7, size, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#694b2c"; ctx.fillRect(x - 3, y, size * 0.12, size * 0.8);
+  ctx.fillStyle = "#0d6335"; ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#178c49"; ctx.beginPath(); ctx.arc(x - 4, y - 5, size * 0.7, 0, Math.PI * 2); ctx.fill();
+}
+
+function hCar(ctx: CanvasRenderingContext2D, W: number, x: number, y: number, color: string, isPlayer: boolean) {
+  const w = W * 0.14, h = w * 1.7;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = "rgba(0,0,0,.42)"; ctx.beginPath(); ctx.ellipse(4, h * 0.55, w * 0.52, h * 0.58, 0, 0, Math.PI * 2); ctx.fill();
+  rr(ctx, -w * 0.51, h * 0.16, w * 0.16, h * 0.22, 3, "#090b10");
+  rr(ctx, w * 0.35, h * 0.16, w * 0.16, h * 0.22, 3, "#090b10");
+  rr(ctx, -w * 0.51, h * 0.66, w * 0.16, h * 0.22, 3, "#090b10");
+  rr(ctx, w * 0.35, h * 0.66, w * 0.16, h * 0.22, 3, "#090b10");
+  const body = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+  body.addColorStop(0, "#343a40"); body.addColorStop(0.2, color); body.addColorStop(0.7, color); body.addColorStop(1, "#20252b");
+  ctx.fillStyle = body; roundRect(ctx, -w * 0.43, 0, w * 0.86, h, 12); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.19)"; ctx.fillRect(-w * 0.12, 5, w * 0.24, h * 0.2);
+  const glass = ctx.createLinearGradient(0, h * 0.2, 0, h * 0.45);
+  glass.addColorStop(0, "#17283a"); glass.addColorStop(1, "#7896ad");
+  rr(ctx, -w * 0.32, h * 0.2, w * 0.64, h * 0.2, 7, glass as unknown as string);
+  rr(ctx, -w * 0.31, h * 0.59, w * 0.62, h * 0.19, 6, "#17283a");
+  ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(-w * 0.04, h * 0.24, w * 0.08, h * 0.32);
+  rr(ctx, -w * 0.35, 2, w * 0.19, 5, 2, "#fff3b2");
+  rr(ctx, w * 0.16, 2, w * 0.19, 5, 2, "#fff3b2");
+  ctx.fillStyle = "#ff2929"; ctx.fillRect(-w * 0.35, h - 5, w * 0.2, 5); ctx.fillRect(w * 0.15, h - 5, w * 0.2, 5);
+  if (isPlayer) { ctx.fillStyle = "#222"; ctx.fillRect(-w * 0.38, h * 0.94, w * 0.76, 4); }
+  ctx.restore();
+}
 
 function startCar(cv: HTMLCanvasElement, seed: number, report: (d: number, done: boolean, s: number) => void, getCount: () => number): Engine {
+  void getCount;
   const ctx = cv.getContext("2d")!;
-  const LANES = 3, LW = 90, RX = (CW - LANES * LW) / 2;
-  const laneX = (l: number) => RX + LW * l + LW / 2;
-  const SEG = 260;
-  let lane = 1, x = laneX(1), world = 0, t0 = performance.now(), last = t0, dead = false, lastRep = 0, raf = 0, shake = 0, tilt = 0;
-  const parts: Particle[] = [];
+  const W = CW, H = CH;
+  const lanes = [0.25, 0.5, 0.75];
+  const laneX = (l: number) => W * lanes[l];
+  const rnd = rngFor(seed, 424242); // same traffic for every player
   const eng = engineSound();
-  const cars = (i: number) => {
-    const r = rngFor(seed, i);
-    const out: { lane: number; c: string; kind: number }[] = [];
-    if (i < 3) return out;
-    const n = r() < 0.45 ? 2 : 1;
-    const a = Math.floor(r() * 3);
-    out.push({ lane: a, c: ["#ef4444", "#f59e0b", "#a855f7", "#10b981", "#ec4899"][Math.floor(r() * 5)], kind: r() < 0.25 ? 1 : 0 });
-    if (n === 2) out.push({ lane: (a + 1 + Math.floor(r() * 2)) % 3, c: "#94a3b8", kind: 0 });
-    return out;
-  };
-  const PY = 500, CWd = 44;
-  const burst = (bx: number, by: number, n: number, colors: string[], sp: number) => {
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, v = Math.random() * sp;
-      parts.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.5 + Math.random() * 0.6, c: colors[i % colors.length], r: 2 + Math.random() * 4 });
-    }
-  };
-  let wasDead = false;
-  const frame = (now: number) => {
-    raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    const el = (now - t0) / 1000;
-    let speed = 0;
-    if (!dead) {
-      speed = Math.min(900, 380 + el * 14);
-      world += speed * dt;
-      const prevX = x;
-      x += (laneX(lane) - x) * Math.min(1, dt * 14);
-      tilt = Math.max(-0.35, Math.min(0.35, (x - prevX) * 0.08));
-      eng.update((speed - 380) / 520);
-      const base0 = Math.floor((world - 100) / SEG);
-      for (let i = Math.max(0, base0 - 1); i <= base0 + 2; i++) {
-        for (const c of cars(i)) {
-          const sy = world - (i * SEG + 100) + PY;
-          if (Math.abs(sy - PY) < 40 + (c.kind === 1 ? 55 : 40) - 8 && Math.abs(laneX(c.lane) - x) < CWd - 4) dead = true;
-        }
-      }
-      if (Math.random() < 0.5) parts.push({ x: x + (Math.random() - 0.5) * 20, y: PY + 42, vx: (Math.random() - 0.5) * 20, vy: 60 + speed * 0.15, life: 0.35, c: "#cbd5e155", r: 3 });
-      const dist = Math.floor(world / 12);
-      if (dead) report(dist, true, dist);
-      else if (now - lastRep > 400) { lastRep = now; report(dist, false, dist); }
-    }
-    if (dead && !wasDead) {
-      wasDead = true; shake = 1; eng.stop(); sfx.crash();
-      burst(x, PY, 40, ["#f97316", "#facc15", "#ef4444", "#444"], 260);
-    }
-    shake = Math.max(0, shake - dt * 1.6);
-    for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
-    for (let i = parts.length - 1; i >= 0; i--) if (parts[i].life <= 0) parts.splice(i, 1);
+  const COLORS = ["#d6dce5", "#dc3434", "#2879d1", "#e4b52b", "#a855f7", "#303d4c"];
+  let best = 0;
+  try { best = Number(localStorage.getItem("highwayBest")) || 0; } catch { /* ignore */ }
+  let running = true, score = 0, speed = 7, roadMove = 0, spawn = 0, shake = 0, raf = 0, lastRep = 0;
+  let cars: HCar[] = [];
+  let parts: HPart[] = [];
+  const player = { lane: 1, x: laneX(1), target: laneX(1), y: H * 0.74 };
+  let last = performance.now(), acc = 0;
+  const STEP = 1000 / 60;
 
+  const spawnCar = () => {
+    const free = [0, 1, 2].filter((l) => !cars.some((c) => c.lane === l && c.y < 160));
+    if (!free.length) { rnd(); rnd(); return; }
+    const lane = free[Math.floor(rnd() * free.length)];
+    cars.push({ lane, y: -120, color: COLORS[Math.floor(rnd() * COLORS.length)] });
+  };
+
+  const crash = () => {
+    if (!running) return;
+    running = false; shake = 12; sfx.crash(); eng.stop();
+    try { navigator.vibrate?.([150, 70, 250]); } catch { /* ignore */ }
+    for (let i = 0; i < 30; i++) {
+      parts.push({ x: player.x, y: player.y + 45, vx: (Math.random() - 0.5) * 9, vy: (Math.random() - 0.5) * 9, size: Math.random() * 5 + 2, life: 1, color: ["#ff9f00", "#ff3333", "#ffe45c"][i % 3] });
+    }
+    best = Math.max(best, Math.floor(score));
+    try { localStorage.setItem("highwayBest", String(best)); } catch { /* ignore */ }
+    report(Math.floor(score), true, Math.floor(score));
+  };
+
+  const update = (dt: number) => {
+    if (running) {
+      speed = Math.min(15, 7 + score * 0.006);
+      score += dt * 0.018 * speed;
+      player.target = laneX(player.lane);
+      player.x += (player.target - player.x) * Math.min(1, dt * 0.018);
+      spawn += dt;
+      if (spawn > Math.max(360, 850 - score * 0.7)) { spawnCar(); spawn = 0; }
+      for (const c of cars) {
+        c.y += dt * (0.22 + speed * 0.042);
+        if (c.lane === player.lane && Math.abs(c.y - player.y) < W * 0.14) crash();
+      }
+      cars = cars.filter((c) => c.y < H + 130);
+      eng.update((speed - 7) / 8);
+    }
+    for (const p of parts) { p.x += p.vx; p.y += p.vy; p.life -= dt * 0.002; }
+    parts = parts.filter((p) => p.life > 0);
+    roadMove += dt * speed * 0.35;
+  };
+
+  const draw = () => {
     ctx.save();
-    if (shake > 0) ctx.translate((Math.random() - 0.5) * 14 * shake, (Math.random() - 0.5) * 14 * shake);
-    // grass with mowing stripes
-    const off = world % 120;
-    for (let y = -120; y < CH + 120; y += 120) {
-      ctx.fillStyle = "#166534"; ctx.fillRect(0, y + off, CW, 60);
-      ctx.fillStyle = "#15803d"; ctx.fillRect(0, y + off + 60, CW, 60);
+    if (shake > 0) { ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake); shake *= 0.8; if (shake < 0.3) shake = 0; }
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, "#0b6d37"); g.addColorStop(1, "#14552e");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#d8d9d8"; ctx.fillRect(W * 0.105, 0, 5, H); ctx.fillRect(W * 0.895 - 5, 0, 5, H);
+    ctx.fillStyle = "#303945"; ctx.fillRect(W * 0.12, 0, W * 0.76, H);
+    for (let i = 0; i < 65; i++) {
+      const y = ((i * 97 + roadMove * 0.8) % (H + 20)) - 10;
+      const x = W * 0.13 + ((i * 61) % Math.floor(W * 0.74));
+      ctx.fillStyle = "rgba(255,255,255,.035)"; ctx.fillRect(x, y, 2, 4);
     }
-    // trees (deterministic by index)
-    for (let k = Math.floor((world - 80) / 140) - 1; k < Math.floor((world + CH) / 140) + 2; k++) {
-      const rr = rngFor(seed, k + 90000);
-      for (const side of [0, 1]) {
-        const ty = world - k * 140 - rr() * 100 + CH - 200;
-        const tx = side ? CW - 12 - rr() * 30 : 12 + rr() * 30;
-        if (ty < -40 || ty > CH + 40) continue;
-        ctx.fillStyle = "#00000033"; ctx.beginPath(); ctx.ellipse(tx + 6, ty + 8, 16, 11, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#14532d"; ctx.beginPath(); ctx.arc(tx, ty, 16, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#22c55e"; ctx.beginPath(); ctx.arc(tx - 4, ty - 4, 10, 0, Math.PI * 2); ctx.fill();
-      }
+    ctx.fillStyle = "#f0f1ed";
+    for (let l = 1; l <= 2; l++) {
+      const x = W * (0.12 + l * 0.253);
+      for (let y = -65 + (roadMove % 95); y < H; y += 95) ctx.fillRect(x - 2, y, 4, 48);
     }
-    // kerbs
-    const kOff = world % 40;
-    for (let y = -40; y < CH + 40; y += 40) {
-      ctx.fillStyle = "#ef4444"; ctx.fillRect(RX - 9, y + kOff, 9, 20); ctx.fillRect(RX + LANES * LW, y + kOff, 9, 20);
-      ctx.fillStyle = "#f8fafc"; ctx.fillRect(RX - 9, y + kOff + 20, 9, 20); ctx.fillRect(RX + LANES * LW, y + kOff + 20, 9, 20);
+    for (let y = -40 + (roadMove % 75); y < H; y += 75) {
+      ctx.fillStyle = "#f3f3ed"; ctx.fillRect(W * 0.105, y, 7, 35); ctx.fillRect(W * 0.888, y, 7, 35);
+      ctx.fillStyle = "#e44343"; ctx.fillRect(W * 0.105, y + 35, 7, 35); ctx.fillRect(W * 0.888, y + 35, 7, 35);
     }
-    // asphalt
-    const ag = ctx.createLinearGradient(RX, 0, RX + LANES * LW, 0);
-    ag.addColorStop(0, "#2b323d"); ag.addColorStop(0.5, "#3a4250"); ag.addColorStop(1, "#2b323d");
-    ctx.fillStyle = ag; ctx.fillRect(RX, 0, LANES * LW, CH);
-    ctx.fillStyle = "#ffffff0d";
-    for (let k = 0; k < 40; k++) { const rr = rngFor(seed, k + 777); ctx.fillRect(RX + rr() * LANES * LW, ((rr() * CH + world) % CH), 3, 8); }
-    ctx.fillStyle = "#e5e7ebdd";
-    const dOff = world % 70;
-    for (let l = 1; l < LANES; l++) for (let y = -70; y < CH + 70; y += 70) ctx.fillRect(RX + l * LW - 2, y + dOff, 4, 36);
-    // traffic
-    const base = Math.floor(world / SEG) - 1;
-    for (let i = base; i <= base + 4; i++) {
-      for (const c of cars(i)) {
-        const sy = world - (i * SEG + 100) + PY;
-        if (sy < -140 || sy > CH + 140) continue;
-        drawCar(ctx, laneX(c.lane), sy, c.c, true, c.kind === 1);
-      }
+    for (let i = 0; i < 10; i++) {
+      const y = ((i * 105 + roadMove * 1.25) % (H + 100)) - 50;
+      hTree(ctx, W * 0.055, y, 12); hTree(ctx, W * 0.945, y + 45, 12);
     }
-    // speed lines
-    if (!dead && speed > 600) {
-      ctx.strokeStyle = "#ffffff22"; ctx.lineWidth = 2;
-      for (let k = 0; k < 10; k++) { const rr = rngFor(seed, k + Math.floor(now / 60)); const lx = RX + rr() * LANES * LW; const ly = rr() * CH; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx, ly + 50 + speed * 0.05); ctx.stroke(); }
+    for (const c of cars) hCar(ctx, W, laneX(c.lane), c.y, c.color, false);
+    hCar(ctx, W, player.x, player.y, "#ffb000", true);
+    for (const p of parts) {
+      ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
     }
-    // headlight glow + player
-    if (!dead) {
-      const hg = ctx.createLinearGradient(0, PY - 40, 0, PY - 230);
-      hg.addColorStop(0, "#fef9c355"); hg.addColorStop(1, "#fef9c300");
-      ctx.fillStyle = hg; ctx.beginPath(); ctx.moveTo(x - 18, PY - 40); ctx.lineTo(x - 55, PY - 230); ctx.lineTo(x + 55, PY - 230); ctx.lineTo(x + 18, PY - 40); ctx.closePath(); ctx.fill();
-    }
-    ctx.save(); ctx.translate(x, PY); ctx.rotate(tilt); ctx.translate(-x, -PY);
-    if (!dead) drawCar(ctx, x, PY, "#38bdf8", false, false);
-    ctx.restore();
-    // particles
-    for (const p of parts) { ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2)); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
     ctx.globalAlpha = 1;
     ctx.restore();
     // HUD
-    ctx.fillStyle = "#0008"; roundRect(ctx, 8, 8, 120, 40, 10); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.font = "bold 22px system-ui"; ctx.textAlign = "left";
-    ctx.fillText(`${Math.floor(world / 12)} m`, 18, 36);
-    ctx.fillStyle = "#0008"; roundRect(ctx, CW - 108, 8, 100, 40, 10); ctx.fill();
-    ctx.fillStyle = "#fbbf24"; ctx.textAlign = "right"; ctx.font = "bold 18px system-ui";
-    ctx.fillText(`${Math.round((dead ? 0 : speed) / 4)} km/h`, CW - 16, 34);
-    void getCount;
-    if (dead) { ctx.fillStyle = "#000a"; ctx.fillRect(0, CH / 2 - 50, CW, 100); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "bold 34px system-ui"; ctx.fillText("💥 Crash!", CW / 2, CH / 2 + 10); }
+    ctx.fillStyle = "#000a"; roundRect(ctx, 8, 8, W - 16, 44, 12); ctx.fill();
+    ctx.textAlign = "center"; ctx.fillStyle = "#9eafc2"; ctx.font = "11px system-ui";
+    ctx.fillText("SCORE", 60, 24); ctx.fillText("SPEED", W / 2, 24); ctx.fillText("BEST", W - 60, 24);
+    ctx.fillStyle = "#ffc400"; ctx.font = "bold 17px system-ui";
+    ctx.fillText(String(Math.floor(score)), 60, 44);
+    ctx.fillText(`${running ? Math.floor(speed * 20) : 0} km/h`, W / 2, 44);
+    ctx.fillText(String(best), W - 60, 44);
+    if (!running) {
+      ctx.fillStyle = "#000b"; ctx.fillRect(0, H / 2 - 55, W, 110);
+      ctx.fillStyle = "#ffc400"; ctx.font = "bold 34px system-ui"; ctx.fillText("💥 CRASH!", W / 2, H / 2 + 2);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 18px system-ui"; ctx.fillText(`Score ${Math.floor(score)}`, W / 2, H / 2 + 32);
+    }
+  };
+
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    acc += Math.min(100, now - last); last = now;
+    while (acc >= STEP) { update(STEP); acc -= STEP; }
+    draw();
+    if (running && now - lastRep > 400) { lastRep = now; report(Math.floor(score), false, Math.floor(score)); }
   };
   sfx.go();
   raf = requestAnimationFrame(frame);
+
+  const move = (dir: number) => {
+    if (!running) return;
+    const o = player.lane;
+    player.lane = Math.max(0, Math.min(2, player.lane + dir));
+    if (o !== player.lane) sfx.lane();
+  };
   return {
     stop: () => { cancelAnimationFrame(raf); eng.stop(); },
-    key: (k) => { if (k === "ArrowLeft") { lane = Math.max(0, lane - 1); sfx.lane(); } if (k === "ArrowRight") { lane = Math.min(LANES - 1, lane + 1); sfx.lane(); } },
-    swipe: (dx, dy) => { void dy; const o = lane; if (dx < 0) lane = Math.max(0, lane - 1); else if (dx > 0) lane = Math.min(LANES - 1, lane + 1); if (o !== lane) sfx.lane(); },
+    key: (k) => { if (k === "ArrowLeft") move(-1); else if (k === "ArrowRight") move(1); },
+    swipe: (dx) => { if (dx < 0) move(-1); else if (dx > 0) move(1); },
   };
 }
 
-function drawCar(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, enemy: boolean, truck: boolean) {
-  ctx.save();
-  ctx.translate(x, y);
-  const len = truck ? 110 : 80, top = -len / 2;
-  ctx.fillStyle = "#0000004d"; roundRect(ctx, -20, top + 8, 48, len, 10); ctx.fill();
-  const g = ctx.createLinearGradient(-22, 0, 22, 0);
-  g.addColorStop(0, color); g.addColorStop(0.5, "#ffffffaa"); g.addColorStop(0.6, color); g.addColorStop(1, color);
-  ctx.fillStyle = "#111"; ctx.fillRect(-27, top + 12, 6, 16); ctx.fillRect(21, top + 12, 6, 16); ctx.fillRect(-27, top + len - 28, 6, 16); ctx.fillRect(21, top + len - 28, 6, 16);
-  ctx.fillStyle = g; roundRect(ctx, -22, top, 44, len, 11); ctx.fill();
-  ctx.strokeStyle = "#00000055"; ctx.lineWidth = 1.5; ctx.stroke();
-  if (truck) {
-    ctx.fillStyle = "#e5e7eb"; roundRect(ctx, -19, top + 30, 38, len - 36, 4); ctx.fill();
-    ctx.fillStyle = "#93c5fd"; roundRect(ctx, -15, top + 6, 30, 18, 5); ctx.fill();
-  } else {
-    ctx.fillStyle = "#0f172acc"; roundRect(ctx, -15, enemy ? top + 40 : top + 22, 30, 20, 6); ctx.fill();
-    ctx.fillStyle = "#0f172acc"; roundRect(ctx, -14, enemy ? top + 12 : top + 52, 28, 10, 4); ctx.fill();
-  }
-  // lights
-  if (enemy) { ctx.fillStyle = "#fef08a"; ctx.fillRect(-18, top + len - 5, 8, 4); ctx.fillRect(10, top + len - 5, 8, 4); ctx.fillStyle = "#ef4444"; ctx.fillRect(-18, top + 1, 8, 3); ctx.fillRect(10, top + 1, 8, 3); }
-  else { ctx.fillStyle = "#fef08a"; ctx.fillRect(-18, top + 1, 8, 4); ctx.fillRect(10, top + 1, 8, 4); ctx.fillStyle = "#ef4444"; ctx.fillRect(-18, top + len - 4, 8, 3); ctx.fillRect(10, top + len - 4, 8, 3); }
-  ctx.restore();
-}
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
