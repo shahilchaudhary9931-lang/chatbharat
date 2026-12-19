@@ -312,7 +312,12 @@ export function GroupChat({ groupId }: { groupId: string }) {
 
   const sendVoice = async (file: File) => {
     if (!user) return;
-    const path = await uploadAttachment(user.id, file);
+    let path: string;
+    try { path = await uploadAttachment(user.id, file); }
+    catch (err) {
+      flash((hi ? "वॉइस अपलोड नहीं हुआ: " : "Voice upload failed: ") + ((err as { message?: string })?.message ?? ""));
+      throw err;
+    }
     const msg: GroupMessage = {
       id: crypto.randomUUID(),
       group_id: groupId,
@@ -662,7 +667,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
             <button onClick={() => setReplyTo(null)} className="p-1 text-muted-foreground" aria-label="cancel">✕</button>
           </div>
         )}
-        <div className="flex items-end gap-2">
+        <div className="relative flex items-end gap-2">
           <div className="flex-1 flex items-center bg-card rounded-full px-4 py-2.5 shadow-sm border border-border">
             <input
               value={draft}

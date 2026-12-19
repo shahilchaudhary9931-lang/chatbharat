@@ -143,8 +143,14 @@ export function VoiceRecorder({
         if (s + 1 >= 300) rec.state === "recording" && rec.stop();
         return s + 1;
       }), 1000);
-    } catch {
-      onError(hi ? "माइक्रोफ़ोन की अनुमति नहीं मिली" : "Microphone permission denied");
+    } catch (err) {
+      stopStream();
+      const name = (err as { name?: string })?.name ?? "";
+      if (!navigator.mediaDevices?.getUserMedia) onError(hi ? "इस ब्राउज़र में माइक सपोर्ट नहीं है (https चाहिए)" : "Microphone not supported here (needs https)");
+      else if (name === "NotAllowedError" || name === "SecurityError") onError(hi ? "माइक की अनुमति बंद है — ब्राउज़र की साइट सेटिंग में Microphone Allow करो" : "Mic blocked — allow Microphone in the browser's site settings");
+      else if (name === "NotFoundError") onError(hi ? "कोई माइक नहीं मिला" : "No microphone found");
+      else if (name === "NotReadableError") onError(hi ? "माइक दूसरे ऐप में चालू है" : "Microphone is busy in another app");
+      else onError((hi ? "रिकॉर्डिंग शुरू नहीं हुई: " : "Couldn't start recording: ") + (name || "error"));
     }
   };
 
@@ -167,6 +173,8 @@ export function VoiceRecorder({
     try {
       await onSend(fileRef.current);
       discard();
+    } catch {
+      /* the caller already showed why it failed; keep the recording so the user can retry */
     } finally {
       setSending(false);
     }

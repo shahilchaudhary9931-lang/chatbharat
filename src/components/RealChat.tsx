@@ -513,7 +513,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       await afterSend(data, "🎤 Voice message");
     } catch (err) {
       console.error("Voice upload failed", err);
-      flash(L.cantSend);
+      flash(`${L.cantSend}: ${(err as { message?: string })?.message ?? ""}`);
       throw err;
     }
   };
