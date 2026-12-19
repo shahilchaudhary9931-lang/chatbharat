@@ -13,6 +13,9 @@ export interface GroupMessage {
   message_text: string;
   created_at: string;
   reply_to_id?: string | null;
+  attachment_path?: string | null;
+  attachment_name?: string | null;
+  attachment_type?: string | null;
   deliveryState?: "sending" | "failed";
 }
 
@@ -52,7 +55,17 @@ export interface GroupInvite {
 
 export const MAX_GROUP_MEMBERS = 50;
 
-const MSG_COLS = "id, group_id, sender_id, message_text, created_at, reply_to_id";
+const MSG_COLS_BASE = "id, group_id, sender_id, message_text, created_at, reply_to_id";
+const MSG_COLS_V2 = MSG_COLS_BASE + ", attachment_path, attachment_name, attachment_type";
+// Falls back to the old column list if 18_group_voice.sql has not been run yet.
+let voiceCols = true;
+const msgCols = () => (voiceCols ? MSG_COLS_V2 : MSG_COLS_BASE);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function withCols<T extends { error?: any }>(run: (cols: string) => PromiseLike<T>): Promise<T> {
+  const r = await run(msgCols());
+  if (r.error && voiceCols && /attachment_/i.test(String(r.error.message ?? ""))) { voiceCols = false; return run(msgCols()); }
+  return r;
+}
 
 // ---- "read up to" markers (local to this phone) ----
 const readKey = (gid: string) => `cw_group_read_${gid}`;
@@ -97,12 +110,12 @@ export async function fetchMyGroups(userId: string): Promise<GroupConversation[]
   if (groups.length === 0) return [];
 
   const ids = groups.map((g) => g.id);
-  const { data: msgs } = await db
+  const { data: msgs } = await withCols((cols) => db
     .from("group_messages")
-    .select(MSG_COLS)
+    .select(cols)
     .in("group_id", ids)
     .order("created_at", { ascending: false })
-    .limit(400);
+    .limit(400));
   const rows = (msgs ?? []) as GroupMessage[];
 
   const last = new Map<string, GroupMessage>();
@@ -125,7 +138,7 @@ export async function fetchMyGroups(userId: string): Promise<GroupConversation[]
       groupId: g.id,
       name: g.name,
       avatar: g.avatar_url ?? null,
-      lastMessage: m ? `${who}: ${m.message_text}` : "",
+      lastMessage: m ? `${who}: ${m.message_text || (m.attachment_path ? "🎤 Voice message" : "")}` : "",
       lastAt: m?.created_at ?? createdAt.get(g.id) ?? new Date(0).toISOString(),
       unread: unread.get(g.id) ?? 0,
     };
@@ -185,21 +198,31 @@ export async function fetchGroup(groupId: string): Promise<GroupInfo | null> {
 }
 
 export async function fetchGroupThread(groupId: string): Promise<GroupMessage[]> {
-  const { data } = await db
+  const { data } = await withCols((cols) => db
     .from("group_messages")
-    .select(MSG_COLS)
+    .select(cols)
     .eq("group_id", groupId)
     .order("created_at", { ascending: false })
-    .limit(500);
+    .limit(500));
   return ((data ?? []) as GroupMessage[]).reverse();
 }
 
-export async function sendGroupMessage(groupId: string, id: string, text: string, replyToId?: string | null) {
-  const { data, error } = await db
+export async function sendGroupMessage(
+  groupId: string,
+  id: string,
+  text: string,
+  replyToId?: string | null,
+  attachment?: { path: string; name: string; type: string } | null,
+) {
+  const { data, error } = await withCols((cols) => db
     .from("group_messages")
-    .insert({ id, group_id: groupId, message_text: text, ...(replyToId ? { reply_to_id: replyToId } : {}) })
-    .select(MSG_COLS)
-    .maybeSingle();
+    .insert({
+      id, group_id: groupId, message_text: text,
+      ...(replyToId ? { reply_to_id: replyToId } : {}),
+      ...(attachment ? { attachment_path: attachment.path, attachment_name: attachment.name, attachment_type: attachment.type } : {}),
+    })
+    .select(cols)
+    .maybeSingle());
   return { data: (data ?? null) as GroupMessage | null, error: error ? (error.message as string) : "" };
 }
 

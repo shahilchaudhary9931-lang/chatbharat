@@ -6,6 +6,8 @@ import { Avatar } from "@/components/Avatar";
 import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
 import { Linkify } from "@/components/Linkify";
 import { MediaGallery } from "@/components/MediaGallery";
+import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
+import { attachmentUrl, uploadAttachment } from "@/lib/chat-db";
 import { GroupAboutEditor } from "@/components/GroupAboutEditor";
 import { GroupStories } from "@/components/GroupStories";
 import { ShareCardModal } from "@/components/ShareCard";
@@ -41,6 +43,12 @@ function Sheet({ onClose, children }: { onClose: () => void; children: ReactNode
 }
 
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+
+function GroupVoice({ path }: { path: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => { void attachmentUrl(path).then(setUrl); }, [path]);
+  return <VoicePlayer src={url} />;
+}
 
 export function GroupChat({ groupId }: { groupId: string }) {
   const { user, loading, profile } = useAuth();
@@ -293,13 +301,34 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const activeCount = group?.members.filter((m) => m.status === "active").length ?? 0;
 
   const transmit = async (msg: GroupMessage) => {
-    const { data, error } = await sendGroupMessage(groupId, msg.id, msg.message_text, msg.reply_to_id);
+    const { data, error } = await sendGroupMessage(groupId, msg.id, msg.message_text, msg.reply_to_id, msg.attachment_path ? { path: msg.attachment_path, name: msg.attachment_name ?? "voice.webm", type: msg.attachment_type ?? "audio/webm" } : null);
     if (error) {
       setMessages((prev) => prev.map((x) => (x.id === msg.id ? { ...x, deliveryState: "failed" } : x)));
       flash((hi ? "भेज नहीं सके: " : "Couldn't send: ") + error);
       return;
     }
     if (data) setMessages((prev) => prev.map((x) => (x.id === msg.id ? data : x)));
+  };
+
+  const sendVoice = async (file: File) => {
+    if (!user) return;
+    const path = await uploadAttachment(user.id, file);
+    const msg: GroupMessage = {
+      id: crypto.randomUUID(),
+      group_id: groupId,
+      sender_id: user.id,
+      message_text: "",
+      created_at: new Date().toISOString(),
+      reply_to_id: replyTo?.id ?? null,
+      attachment_path: path,
+      attachment_name: file.name,
+      attachment_type: file.type || "audio/webm",
+      deliveryState: "sending",
+    };
+    setReplyTo(null);
+    setMessages((prev) => [...prev, msg]);
+    playSound("sent");
+    void transmit(msg);
   };
 
   const send = () => {
@@ -585,13 +614,16 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   return (
                     <div className="mb-1 rounded-lg border-l-4 border-primary bg-black/5 px-2 py-1 text-xs">
                       <div className="font-semibold text-primary">{q ? (q.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(q.sender_id)) : ""}</div>
-                      <div className="truncate text-muted-foreground">{q ? q.message_text : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
+                      <div className="truncate text-muted-foreground">{q ? (q.message_text || (q.attachment_path ? "🎤 Voice message" : "")) : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
                     </div>
                   );
                 })()}
-                <span className="whitespace-pre-wrap break-words">
-                  <Linkify text={m.message_text} />
-                </span>
+                {m.attachment_path && m.attachment_type?.startsWith("audio/") && <GroupVoice path={m.attachment_path} />}
+                {m.message_text && (
+                  <span className="whitespace-pre-wrap break-words">
+                    <Linkify text={m.message_text} />
+                  </span>
+                )}
                 <span className="ml-2 float-right text-[10px] text-muted-foreground mt-1.5">
                   {m.deliveryState === "sending"
                     ? "🕓"
@@ -625,7 +657,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           <div className="mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
             <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
               <div className="text-xs font-semibold text-primary">{replyTo.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(replyTo.sender_id)}</div>
-              <div className="text-xs truncate text-muted-foreground">{replyTo.message_text}</div>
+              <div className="text-xs truncate text-muted-foreground">{replyTo.message_text || (replyTo.attachment_path ? "🎤 Voice message" : "")}</div>
             </div>
             <button onClick={() => setReplyTo(null)} className="p-1 text-muted-foreground" aria-label="cancel">✕</button>
           </div>
@@ -640,15 +672,18 @@ export function GroupChat({ groupId }: { groupId: string }) {
               className="flex-1 bg-transparent outline-none text-sm"
             />
           </div>
-          <button
-            onClick={send}
-            disabled={!draft.trim()}
-            className="w-11 h-11 rounded-full flex items-center justify-center text-white shadow press disabled:opacity-50"
-            style={{ background: "var(--color-primary)" }}
-            aria-label="send"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M2 21l21-9L2 3v7l15 2-15 2v7Z" /></svg>
-          </button>
+          {draft.trim() ? (
+            <button
+              onClick={send}
+              className="w-11 h-11 rounded-full flex items-center justify-center text-white shadow press"
+              style={{ background: "var(--color-primary)" }}
+              aria-label="send"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M2 21l21-9L2 3v7l15 2-15 2v7Z" /></svg>
+            </button>
+          ) : (
+            <VoiceRecorder hi={hi} onSend={sendVoice} onError={flash} />
+          )}
         </div>
       </div>
 
