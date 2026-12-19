@@ -227,6 +227,21 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement>(null);
+
+  // Lock the document so only the message list scrolls; the header can never be dragged away.
+  useEffect(() => {
+    const html = document.documentElement;
+    const prev = { h: html.style.overflow, b: document.body.style.overflow, o: html.style.overscrollBehavior };
+    html.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    window.scrollTo(0, 0);
+    return () => {
+      html.style.overflow = prev.h;
+      document.body.style.overflow = prev.b;
+      html.style.overscrollBehavior = prev.o;
+    };
+  }, []);
   const fileRef = useRef<HTMLInputElement>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingChannel = useRef<RealtimeChannel | null>(null);
@@ -551,7 +566,9 @@ export function RealChat({ peerId }: { peerId: string }) {
   };
   const jumpTo = (id: string) => {
     setPinsOpen(false);
-    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const el = document.getElementById(`msg-${id}`);
+    const box = scrollerRef.current;
+    if (el && box) box.scrollTo({ top: el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight / 2 + el.clientHeight / 2, behavior: "smooth" });
     setHighlightId(id);
     setTimeout(() => setHighlightId((h) => (h === id ? null : h)), 1800);
   };
@@ -742,7 +759,7 @@ export function RealChat({ peerId }: { peerId: string }) {
         </button>
       )}
 
-      <div ref={scrollerRef} className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5" onClick={() => setMenuOpen(false)}>
+      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto overscroll-none px-3 py-4 space-y-1.5" onClick={() => setMenuOpen(false)}>
         {ready && messages.length === 0 && (
           <p className="text-center text-sm text-muted-foreground py-10">{L.empty}</p>
         )}
