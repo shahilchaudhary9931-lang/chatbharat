@@ -77,6 +77,78 @@ export function VoicePlayer({ src }: { src: string | null }) {
   );
 }
 
+
+export type VoiceFx = "none" | "chipmunk" | "deep" | "robot" | "echo" | "radio";
+const FX_LIST: { id: VoiceFx; emoji: string; en: string; hi: string }[] = [
+  { id: "none", emoji: "🎙️", en: "Normal", hi: "सामान्य" },
+  { id: "chipmunk", emoji: "🐿️", en: "Chipmunk", hi: "चिपमंक" },
+  { id: "deep", emoji: "👹", en: "Deep", hi: "भारी" },
+  { id: "robot", emoji: "🤖", en: "Robot", hi: "रोबोट" },
+  { id: "echo", emoji: "🏔️", en: "Echo", hi: "इको" },
+  { id: "radio", emoji: "📻", en: "Radio", hi: "रेडियो" },
+];
+
+function encodeWav(buf: AudioBuffer): Blob {
+  const ch = buf.getChannelData(0);
+  const n = ch.length, rate = buf.sampleRate;
+  const out = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o: number, str: string) => { for (let i = 0; i < str.length; i++) out.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, "RIFF"); out.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+  w(36, "data"); out.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, ch[i])); out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+  return new Blob([out], { type: "audio/wav" });
+}
+
+/** Re-renders a recording through Web Audio with a voice effect and returns a WAV file. */
+async function applyVoiceFx(blob: Blob, fx: VoiceFx): Promise<File> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const AC = window.AudioContext || (window as any).webkitAudioContext;
+  const dctx = new AC();
+  const decoded = await dctx.decodeAudioData(await blob.arrayBuffer());
+  void dctx.close();
+  const RATE = 22050;
+  const factor = fx === "chipmunk" ? 1.55 : fx === "deep" ? 0.72 : 1;
+  const tail = fx === "echo" ? 2 : 0.2;
+  const length = Math.ceil((decoded.duration / factor + tail) * RATE);
+  const ctx = new OfflineAudioContext(1, length, RATE);
+  const src = ctx.createBufferSource();
+  src.buffer = decoded;
+  src.playbackRate.value = factor;
+  let last: AudioNode = src;
+  const chain = (n: AudioNode) => { last.connect(n); last = n; };
+  if (fx === "deep") {
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3200; chain(lp);
+    const g = ctx.createGain(); g.gain.value = 1.4; chain(g);
+  } else if (fx === "robot") {
+    const ring = ctx.createGain(); ring.gain.value = 0;
+    const osc = ctx.createOscillator(); osc.type = "sine"; osc.frequency.value = 55;
+    osc.connect(ring.gain); osc.start();
+    chain(ring);
+    const g = ctx.createGain(); g.gain.value = 2.2; chain(g);
+  } else if (fx === "echo") {
+    const dry = ctx.createGain(); const delay = ctx.createDelay(1); delay.delayTime.value = 0.27;
+    const fb = ctx.createGain(); fb.gain.value = 0.5; const wet = ctx.createGain(); wet.gain.value = 0.6;
+    const merge = ctx.createGain();
+    src.connect(dry); dry.connect(merge);
+    src.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(merge);
+    last = merge;
+  } else if (fx === "radio") {
+    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 600; chain(hp);
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2600; chain(lp);
+    const sh = ctx.createWaveShaper(); const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const x = (i / 128) - 1; curve[i] = Math.tanh(x * 3); }
+    sh.curve = curve; chain(sh);
+    const g = ctx.createGain(); g.gain.value = 0.9; chain(g);
+  }
+  last.connect(ctx.destination);
+  src.start();
+  const rendered = await ctx.startRendering();
+  const wav = encodeWav(rendered);
+  return new File([wav], `voice-${Date.now()}-${fx}.wav`, { type: "audio/wav" });
+}
+
 function pickMime() {
   if (typeof MediaRecorder === "undefined") return "";
   for (const t of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]) {
@@ -104,6 +176,9 @@ export function VoiceRecorder({
   const recRef = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const fileRef = useRef<File | null>(null);
+  const origRef = useRef<File | null>(null);
+  const [fx, setFx] = useState<VoiceFx>("none");
+  const [busyFx, setBusyFx] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
@@ -132,6 +207,8 @@ export function VoiceRecorder({
         if (blob.size < 500) { setState("idle"); return; }
         const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
         fileRef.current = new File([blob], `voice-${Date.now()}.${ext}`, { type });
+        origRef.current = fileRef.current;
+        setFx("none");
         setBlobUrl(URL.createObjectURL(blob));
         setState("preview");
       };
@@ -167,11 +244,28 @@ export function VoiceRecorder({
     if (blobUrl) URL.revokeObjectURL(blobUrl);
     setBlobUrl(null);
     fileRef.current = null;
+    origRef.current = null;
+    setFx("none");
     setState("idle");
   };
 
+  const pickFx = async (id: VoiceFx) => {
+    if (!origRef.current || busyFx || id === fx) return;
+    setBusyFx(true);
+    try {
+      const f = id === "none" ? origRef.current : await applyVoiceFx(origRef.current, id);
+      fileRef.current = f;
+      setBlobUrl((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(f); });
+      setFx(id);
+    } catch {
+      onError(hi ? "यह इफ़ेक्ट इस फ़ोन पर नहीं चला" : "Couldn't apply this effect on this device");
+    } finally {
+      setBusyFx(false);
+    }
+  };
+
   const send = async () => {
-    if (!fileRef.current) return;
+    if (!fileRef.current || busyFx) return;
     setSending(true);
     try {
       await onSend(fileRef.current);
@@ -205,6 +299,22 @@ export function VoiceRecorder({
 
   return (
     <div className="absolute inset-0 flex items-center gap-2 bg-card rounded-full px-2 shadow-sm border border-border anim-slide-up">
+      {state === "preview" && (
+        <div className="absolute bottom-full left-0 right-0 mb-2 flex gap-2 overflow-x-auto px-1 pb-1" style={{ scrollbarWidth: "none" }}>
+          {FX_LIST.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => void pickFx(f.id)}
+              disabled={busyFx}
+              className={"shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border press disabled:opacity-60 " + (fx === f.id ? "bg-primary text-primary-foreground border-primary" : "bg-card border-border")}
+            >
+              {f.emoji} {hi ? f.hi : f.en}
+            </button>
+          ))}
+          {busyFx && <span className="shrink-0 self-center text-xs text-muted-foreground">…</span>}
+        </div>
+      )}
       {TrashBtn}
       {state === "recording" ? (
         <>
