@@ -812,7 +812,7 @@ export function RealChat({ peerId }: { peerId: string }) {
           {L.blockedBar} · <span className="text-primary font-semibold">{L.unblock}</span>
         </button>
       ) : (
-        <div className="shrink-0 px-2 pt-2" style={vv && stableH.current - vv.h > 120 ? { paddingBottom: 8, background: "var(--color-background)", borderTop: "1px solid var(--color-border)" } : { paddingBottom: 8 }}>
+        <div className="shrink-0 px-2 pt-2" style={{ paddingBottom: vv && stableH.current - vv.h > 120 ? 2 : 8 }}>
           {replyTo && (
             <div className="mx-1 mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
               <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
