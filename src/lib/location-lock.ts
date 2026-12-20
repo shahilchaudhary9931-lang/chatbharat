@@ -25,6 +25,7 @@ export type OpenResult =
   | { status: "open"; body: string }
   | { status: "locked"; radius: number; label: string | null; dest?: { lat: number; lng: number } }
   | { status: "far"; radius: number; label: string | null; near: number; dest?: { lat: number; lng: number } }
+  | { status: "weak_gps"; radius: number; label: string | null }
   | { status: "not_found" | "error" };
 
 export async function sendLockedMessage(args: {

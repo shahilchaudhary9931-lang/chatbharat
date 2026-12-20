@@ -30,6 +30,7 @@ export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string;
       const r = await openLocked(kind, id, { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
       if (r.status === "open") setBody(r.body);
       else if (r.status === "far") { if (r.dest) setDest(r.dest); setNote(hi ? `आप लगभग ${fmtDist(r.near)} के अंदर हैं — ${fmtDist(r.radius)} के अंदर आकर फिर कोशिश करें` : `You are within about ${fmtDist(r.near)}. Get inside ${fmtDist(r.radius)} and try again.`); }
+      else if (r.status === "weak_gps") setNote(hi ? "GPS सटीक नहीं है। लोकेशन \"Precise\" करें, खुली जगह जाएँ और फिर कोशिश करें।" : "GPS isn't precise enough. Turn on Precise location, step outside and retry.");
       else setNote(hi ? "अभी खुल नहीं सका, फिर कोशिश करें" : "Couldn't unlock right now, try again.");
     } catch {
       setNote(hi ? "लोकेशन नहीं मिली। लोकेशन की अनुमति दें।" : "Couldn't get your location. Allow location access and retry.");
