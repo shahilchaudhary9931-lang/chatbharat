@@ -25,6 +25,7 @@ interface Props {
   progs: Record<string, RaceProg>;
   report: (dist: number, done: boolean, score: number) => void;
   onRematch?: () => void;
+  onExit?: () => void;
   hi: boolean;
 }
 
@@ -216,13 +217,40 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 // ───────────────────────── Shell ─────────────────────────
-export function RaceGame({ kind, seed, me, players, progs, report, onRematch, hi }: Props) {
+const POSTER: Record<string, string> = { car: "/games/car.jpg", temple: "/games/haunted.jpg" };
+
+export function RaceGame({ kind, seed, me, players, progs, report, onRematch, onExit, hi }: Props) {
   const cvRef = useRef<HTMLCanvasElement | null>(null);
   const eng = useRef<Engine | null>(null);
   const [count, setCount] = useState(3);
   const reportRef = useRef(report);
   reportRef.current = report;
   const startPt = useRef<{ x: number; y: number } | null>(null);
+  const scaleRef = useRef(1);
+  const [box, setBox] = useState({ w: 360, h: 640 });
+
+  // fit the 9:16 canvas to the whole screen
+  useEffect(() => {
+    const fit = () => {
+      const W = window.innerWidth, H = window.innerHeight;
+      const w = Math.min(W, (H * 9) / 16);
+      setBox({ w: Math.floor(w), h: Math.floor((w * 16) / 9) });
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+
+  // try real fullscreen (needs a user gesture; silently ignored otherwise)
+  useEffect(() => {
+    const go = () => { try { if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {}); } catch { /* ignore */ } };
+    window.addEventListener("pointerdown", go, { once: true });
+    go();
+    return () => {
+      window.removeEventListener("pointerdown", go);
+      try { if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {}); } catch { /* ignore */ }
+    };
+  }, []);
 
   useEffect(() => {
     setCount(3);
@@ -231,13 +259,34 @@ export function RaceGame({ kind, seed, me, players, progs, report, onRematch, hi
     return () => clearInterval(iv);
   }, [seed]);
 
+  const applyScale = (cv: HTMLCanvasElement, sc: number) => {
+    scaleRef.current = sc;
+    cv.width = Math.round(CW * sc);
+    cv.height = Math.round(CH * sc);
+    cv.getContext("2d")?.setTransform(sc, 0, 0, sc, 0, 0);
+  };
+
   useEffect(() => {
-    if (count > 0 || !cvRef.current) return;
+    const cv = cvRef.current;
+    if (count > 0 || !cv) return;
+    // up to 1080x1920 internal resolution
+    applyScale(cv, Math.min(3, Math.max(1.5, window.devicePixelRatio || 1)));
     const r = (d: number, done: boolean, s: number) => reportRef.current(d, done, s);
-    eng.current = kind === "car" ? startCar(cvRef.current, seed, r, () => 0) : startHaunted(cvRef.current, seed, r);
+    eng.current = kind === "car" ? startCar(cv, seed, r, () => 0) : startHaunted(cv, seed, r);
+    // adaptive quality: if frames are slow, lower the internal resolution (engine keeps running)
+    let raf = 0, last = performance.now(), acc = 0, n = 0;
+    const tick = (t: number) => {
+      acc += t - last; last = t; n++;
+      if (n >= 90) {
+        if (acc / n > 22 && scaleRef.current > 1.25) applyScale(cv, Math.max(1.25, scaleRef.current * 0.8));
+        acc = 0; n = 0;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
     const onKey = (e: KeyboardEvent) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) { e.preventDefault(); eng.current?.key(e.key); } };
     window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); eng.current?.stop(); eng.current = null; };
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("keydown", onKey); eng.current?.stop(); eng.current = null; };
   }, [count, kind, seed]);
 
   const dragged = useRef(false);
@@ -260,14 +309,8 @@ export function RaceGame({ kind, seed, me, players, progs, report, onRematch, hi
     if (dragged.current) { dragged.current = false; eng.current.swipe(0, 0); return; }
     const dx = e.clientX - s.x, dy = e.clientY - s.y;
     if (Math.abs(dx) > 24 || Math.abs(dy) > 24) { eng.current.swipe(dx, dy); return; }
-    // tap: car → left/right half, temple → jump
-    if (kind === "car") {
-      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      eng.current.swipe(e.clientX < r.left + r.width / 2 ? -1 : 1, 0);
-    } else {
-      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      eng.current.swipe(e.clientX < r.left + r.width / 2 ? -1 : 1, 0);
-    }
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    eng.current.swipe(e.clientX < r.left + r.width / 2 ? -1 : 1, 0);
   };
 
   const rows = players.map((p) => ({ p, g: progs[p.id] })).sort((a, b) => (b.g?.score ?? 0) - (a.g?.score ?? 0));
@@ -277,43 +320,60 @@ export function RaceGame({ kind, seed, me, players, progs, report, onRematch, hi
     : (hi ? "बाएँ/दाएँ टैप या स्वाइप · ऊपर=कूदो · नीचे=स्लाइड" : "Tap or swipe ◀ ▶ lanes · ▲ jump · ▼ slide");
 
   return (
-    <div className="flex flex-col items-center gap-3 w-full">
-      <div className="relative w-full max-w-xs">
+    <div className="fixed inset-0 z-[90] bg-black grid place-items-center select-none">
+      <div className="relative" style={{ width: box.w, height: box.h }}>
         <canvas
           ref={cvRef}
           width={CW}
           height={CH}
-          className="w-full rounded-xl shadow-lg touch-none select-none bg-black"
-          style={{ aspectRatio: `${CW}/${CH}` }}
+          className="w-full h-full touch-none select-none bg-black"
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={() => { startPt.current = null; if (dragged.current) { dragged.current = false; eng.current?.swipe(0, 0); } }}
         />
+        {/* top bar: exit + live ranking chips */}
+        <div className="absolute left-0 right-0 bottom-0 flex gap-1.5 px-2 pb-2 pt-6 overflow-x-auto pointer-events-none bg-gradient-to-t from-black/60 to-transparent">
+          {rows.map(({ p, g }, i) => (
+            <div key={p.id} className="shrink-0 rounded-full bg-black/55 text-white text-[11px] px-2.5 py-1 flex gap-1.5 items-center">
+              <span>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : i + 1}</span>
+              <span className="max-w-[72px] truncate">{p.id === me ? (hi ? "आप" : "You") : p.name}</span>
+              <b className="tabular-nums">{g?.score ?? 0}</b>
+            </div>
+          ))}
+        </div>
+        {onExit && (
+          <button onClick={onExit} aria-label="exit" className="absolute top-2 right-2 w-9 h-9 rounded-full bg-black/55 text-white text-lg grid place-items-center press">✕</button>
+        )}
         {count > 0 && (
-          <div className="absolute inset-0 grid place-items-center bg-black/55 rounded-xl text-white">
+          <div className="absolute inset-0 grid place-items-center text-white bg-cover bg-center" style={{ backgroundImage: `linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.6)),url(${POSTER[kind]})` }}>
             <div className="text-center">
-              <div className="text-7xl font-black">{count}</div>
-              <div className="text-xs mt-3 px-6 opacity-90">{helpText}</div>
+              <div className="text-8xl font-black drop-shadow-lg">{count}</div>
+              <div className="text-xs mt-3 px-6 opacity-95">{helpText}</div>
+            </div>
+          </div>
+        )}
+        {allDone && (
+          <div className="absolute inset-0 grid place-items-center bg-black/75 text-white px-5">
+            <div className="w-full max-w-xs">
+              <div className="text-center text-2xl font-black mb-3">🏁 {hi ? "रिज़ल्ट" : "Results"}</div>
+              <div className="rounded-xl bg-white/10 divide-y divide-white/10">
+                {rows.map(({ p, g }, i) => (
+                  <div key={p.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                    <span className="w-6 text-center">{i === 0 ? "🏆" : i + 1}</span>
+                    <span className="flex-1 truncate">{p.name}{p.id === me ? (hi ? " (आप)" : " (you)") : ""}</span>
+                    <b className="tabular-nums">{g?.score ?? 0}</b>
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-2 mt-4">
+                {onRematch && <button onClick={onRematch} className="flex-1 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold press">{hi ? "फिर से खेलें" : "Play again"}</button>}
+                {onExit && <button onClick={onExit} className="flex-1 py-2.5 rounded-full bg-white/15 text-sm font-semibold press">{hi ? "बंद करें" : "Close"}</button>}
+              </div>
             </div>
           </div>
         )}
       </div>
-      <div className="w-full max-w-xs rounded-xl border border-border bg-card/70 divide-y divide-border">
-        {rows.map(({ p, g }, i) => (
-          <div key={p.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-            <span className="w-5 text-center">{allDone && i === 0 ? "🏆" : i + 1}</span>
-            <span className="flex-1 truncate">{p.name}{p.id === me ? (hi ? " (आप)" : " (you)") : ""}</span>
-            <span className="text-xs text-muted-foreground">{g?.done ? "✔" : g ? "🏁…" : ""}</span>
-            <b className="tabular-nums">{g?.score ?? 0}</b>
-          </div>
-        ))}
-      </div>
-      {allDone && onRematch && (
-        <button onClick={onRematch} className="px-5 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold press">
-          {hi ? "फिर से खेलें" : "Play again"}
-        </button>
-      )}
     </div>
   );
 }

@@ -181,6 +181,7 @@ export function Carrom({ me, players, state, push, hi }: Props) {
       const ctx = cv.getContext("2d");
       if (!ctx) return;
       const s = stateRef.current;
+      ctx.setTransform(1.8, 0, 0, 1.8, 0, 0);
       ctx.save();
       ctx.clearRect(0, 0, W, W);
       if (flip) { ctx.translate(W, W); ctx.rotate(Math.PI); }
@@ -295,10 +296,10 @@ export function Carrom({ me, players, state, push, hi }: Props) {
       </div>
       <canvas
         ref={canvasRef}
-        width={W}
-        height={W}
-        className="w-full max-w-md rounded-xl shadow-lg touch-none select-none"
-        style={{ aspectRatio: "1" }}
+        width={1080}
+        height={1080}
+        className="rounded-xl shadow-lg touch-none select-none"
+        style={{ aspectRatio: "1", width: "min(100%, 66dvh)" }}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}

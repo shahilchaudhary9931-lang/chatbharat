@@ -181,14 +181,16 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
         <div className="font-semibold flex-1">🎮 {meta ? (hi ? meta.titleHi : meta.title) : (hi ? "गेम्स" : "Games")}</div>
         {live && <button onClick={stop} className="text-xs px-3 py-1.5 rounded-full border border-destructive text-destructive press">{hi ? "गेम बंद" : "End game"}</button>}
       </div>
-      <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col items-center">
+      <div className={"flex-1 overflow-y-auto flex flex-col items-center " + (live && (live.game === "ludo" || live.game === "carrom") ? "px-1 py-2" : "px-4 py-4")}>
         {!live && !table && (
           <div className="w-full max-w-md grid grid-cols-2 gap-3">
             {GAMES.map((g) => (
-              <button key={g.kind} onClick={() => pickGame(g.kind)} className="rounded-2xl border border-border bg-card p-4 text-left press shadow-sm">
-                <div className="text-4xl">{g.emoji}</div>
-                <div className="font-semibold mt-2">{hi ? g.titleHi : g.title}</div>
-                <div className="text-xs text-muted-foreground mt-0.5">{g.desc}</div>
+              <button key={g.kind} onClick={() => pickGame(g.kind)} className="rounded-2xl border border-border bg-card text-left press shadow-sm overflow-hidden">
+                {g.poster ? <img src={g.poster} alt="" loading="lazy" className="w-full aspect-square object-cover" /> : <div className="text-5xl p-4 pb-0">{g.emoji}</div>}
+                <div className="p-3 pt-2">
+                  <div className="font-semibold">{g.emoji} {hi ? g.titleHi : g.title}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">{g.desc}</div>
+                </div>
               </button>
             ))}
             <div className="col-span-2 text-xs text-center text-muted-foreground mt-2">
@@ -198,7 +200,7 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
         )}
         {!live && table && meta && (
           <div className="w-full max-w-md flex flex-col items-center gap-4">
-            <div className="text-6xl">{meta.emoji}</div>
+            {meta.poster ? <img src={meta.poster} alt="" className="w-full max-w-xs aspect-square object-cover rounded-2xl shadow-lg" /> : <div className="text-6xl">{meta.emoji}</div>}
             <div className="text-sm text-muted-foreground">{meta.min === meta.max ? `${meta.max}` : `${meta.min}–${meta.max}`} {hi ? "खिलाड़ी" : "players"}</div>
             <div className="w-full rounded-xl border border-border divide-y divide-border bg-card">
               {table.players.map((p) => (
@@ -249,6 +251,7 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
               progs={progs}
               report={report}
               hi={hi}
+              onExit={() => onOpenChange(false)}
               onRematch={live.players[0]?.id === myId ? () => begin(live.game, live.players) : undefined}
             />
           ) : (

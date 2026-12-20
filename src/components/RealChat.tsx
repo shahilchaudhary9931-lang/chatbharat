@@ -236,7 +236,10 @@ export function RealChat({ peerId }: { peerId: string }) {
     document.body.style.overflow = "hidden";
     html.style.overscrollBehavior = "none";
     window.scrollTo(0, 0);
+    const reset = () => { if (window.scrollY !== 0) window.scrollTo(0, 0); html.scrollTop = 0; document.body.scrollTop = 0; };
+    window.addEventListener("scroll", reset, { passive: true });
     return () => {
+      window.removeEventListener("scroll", reset);
       html.style.overflow = prev.h;
       document.body.style.overflow = prev.b;
       html.style.overscrollBehavior = prev.o;
