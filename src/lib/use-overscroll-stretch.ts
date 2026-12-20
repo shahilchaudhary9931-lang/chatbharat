@@ -1,0 +1,89 @@
+import { useEffect, type RefObject } from "react";
+
+/**
+ * Android-12-style overscroll stretch for a scroll container.
+ * Pulling past the top/bottom (touch or wheel) stretches the container (scaleY, max ~1.1) with
+ * rubber-band resistance, then springs back crisply on release.
+ * Listeners are delegated on window, so the container may mount later than the hook.
+ */
+export function useOverscrollStretch(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const MAX = 0.1, RANGE = 420, K = 260, C = 30;
+    let raw = 0, x = 0, v = 0, holding = false, raf = 0, last = 0, lastY = 0, releaseTimer: ReturnType<typeof setTimeout> | undefined;
+    let active: HTMLElement | null = null;
+
+    const damp = (r: number) => Math.sign(r) * MAX * (1 - Math.exp(-Math.abs(r) / RANGE));
+    const apply = () => {
+      const el = active ?? ref.current; if (!el) return;
+      if (x === 0) { el.style.transform = ""; el.style.willChange = ""; return; }
+      el.style.willChange = "transform";
+      el.style.transformOrigin = x >= 0 ? "50% 0%" : "50% 100%";
+      el.style.transform = `scaleY(${1 + Math.abs(x)})`;
+    };
+    const loop = (t: number) => {
+      const dt = Math.min(0.032, (t - last) / 1000 || 0.016); last = t;
+      if (holding) { x = damp(raw); v = 0; }
+      else {
+        const prev = x;
+        v += (-K * x - C * v) * dt; x += v * dt;
+        if (prev * x < 0) { x = 0; v = 0; }
+        if (Math.abs(x) < 0.0003 && Math.abs(v) < 0.01) { x = 0; v = 0; raf = 0; apply(); active = null; return; }
+      }
+      apply();
+      raf = requestAnimationFrame(loop);
+    };
+    const kick = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); } };
+    const mine = (e: Event) => { const el = ref.current; return !!el && e.target instanceof Node && el.contains(e.target); };
+    const atTop = (el: HTMLElement) => el.scrollTop <= 0;
+    const atBottom = (el: HTMLElement) => el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+
+    const pull = (el: HTMLElement, d: number) => {
+      if (raw === 0) {
+        if (d > 0 && atTop(el)) raw = 0.0001;
+        else if (d < 0 && atBottom(el)) raw = -0.0001;
+        else return false;
+      }
+      raw += d * (1 - Math.min(0.85, (Math.abs(damp(raw)) / MAX) * 0.85));
+      if ((raw > 0 && !atTop(el)) || (raw < 0 && !atBottom(el)) || Math.abs(raw) < 0.0002) raw = 0;
+      holding = raw !== 0; active = el; kick();
+      return true;
+    };
+    const release = () => { raw = 0; holding = false; kick(); };
+
+    const onStart = (e: TouchEvent) => { if (!mine(e)) return; lastY = e.touches[0].clientY; };
+    const onMove = (e: TouchEvent) => {
+      const el = ref.current; if (!el || !mine(e)) return;
+      const y = e.touches[0].clientY, d = y - lastY; lastY = y;
+      if (raw !== 0 && Math.sign(d) !== Math.sign(raw)) {
+        const before = raw; raw += d * 1.2;
+        if (Math.sign(raw) !== Math.sign(before)) raw = 0;
+        holding = raw !== 0; active = el; kick(); if (e.cancelable) e.preventDefault(); return;
+      }
+      if (pull(el, d) && e.cancelable) e.preventDefault();
+    };
+    const onEnd = () => { if (raw !== 0 || x !== 0) release(); };
+    const onWheel = (e: WheelEvent) => {
+      const el = ref.current; if (!el || !mine(e)) return;
+      const d = -e.deltaY;
+      if (raw !== 0 && Math.sign(d) !== Math.sign(raw)) { raw += d * 0.6; if (Math.sign(raw) !== Math.sign(d) && Math.abs(raw) < 1) raw = 0; }
+      else if (!pull(el, d * 0.5)) return;
+      holding = raw !== 0; kick(); e.preventDefault();
+      clearTimeout(releaseTimer); releaseTimer = setTimeout(release, 90);
+    };
+
+    window.addEventListener("touchstart", onStart, { passive: true, capture: true });
+    window.addEventListener("touchmove", onMove, { passive: false, capture: true });
+    window.addEventListener("touchend", onEnd, true);
+    window.addEventListener("touchcancel", onEnd, true);
+    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    return () => {
+      window.removeEventListener("touchstart", onStart, true);
+      window.removeEventListener("touchmove", onMove, true);
+      window.removeEventListener("touchend", onEnd, true);
+      window.removeEventListener("touchcancel", onEnd, true);
+      window.removeEventListener("wheel", onWheel, true);
+      cancelAnimationFrame(raf); clearTimeout(releaseTimer);
+      const el = active ?? ref.current; if (el) { el.style.transform = ""; el.style.willChange = ""; }
+    };
+  }, [ref]);
+}

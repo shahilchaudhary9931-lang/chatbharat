@@ -1,4 +1,5 @@
 import { playSound } from "@/lib/ui-sound";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
@@ -85,6 +86,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  useOverscrollStretch(mainRef);
   const innerRef = useRef<HTMLDivElement>(null);
   const firstScroll = useRef(true);
 

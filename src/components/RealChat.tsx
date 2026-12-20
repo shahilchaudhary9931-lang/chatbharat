@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { playSound } from "@/lib/ui-sound";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { useAuth } from "@/lib/auth";
 import { Avatar } from "@/components/Avatar";
 import { Ticks } from "@/components/Ticks";
@@ -227,6 +228,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(scrollerRef);
 
   // Lock the document so only the message list scrolls; the header can never be dragged away.
   useEffect(() => {
