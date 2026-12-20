@@ -53,6 +53,7 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
   const [live, setLive] = useState<LiveGame | null>(null);
   const [progs, setProgs] = useState<Record<string, RaceProg>>({});
   const [mounted, setMounted] = useState(false);
+  const [hub, setHub] = useState(false);
   const chRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const tableRef = useRef(table); tableRef.current = table;
   const liveRef = useRef(live); liveRef.current = live;
@@ -121,8 +122,9 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
   const iPlay = !!live?.players.some((p) => p.id === myId);
 
   const pickGame = (kind: GameKind) => {
+    if (liveRef.current) { setHub(false); return; }
     const t: Table = { game: kind, host: myId, players: [me] };
-    setTable(t);
+    setTable(t); setHub(false);
     send({ t: "table", table: t });
   };
   const join = () => { setTable((t) => (t ? { ...t, players: [...t.players, me] } : t)); send({ t: "join", p: me }); };
@@ -134,7 +136,7 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
     const data = game === "ludo" ? ludoInit(players.length) : game === "carrom" ? carromInit() : null;
     const l: LiveGame = { game, players, seed: (Math.random() * 2 ** 31) | 0, startAt: Date.now(), data, v: 0 };
     void meta;
-    setLive(l); setTable(null); setProgs({});
+    setLive(l); setTable(null); setProgs({}); setHub(false);
     send({ t: "start", live: l });
   };
   const start = () => { if (table) begin(table.game, table.players); };
@@ -172,17 +174,43 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
     document.body,
   );
 
+  // Back: game screen -> game collection -> close. Also wired to the phone's back button.
+  const hubRef = useRef(hub); hubRef.current = hub;
+  const inGameRef = useRef(false); inGameRef.current = !!(live || table);
+  const goBack = useCallback(() => {
+    if (inGameRef.current && !hubRef.current) setHub(true);
+    else { setHub(false); onOpenChange(false); }
+  }, [onOpenChange]);
+  const goBackRef = useRef(goBack); goBackRef.current = goBack;
+  useEffect(() => {
+    if (!open) return;
+    window.history.pushState({ gameOverlay: true }, "");
+    const onPop = () => {
+      const leaving = !(inGameRef.current && !hubRef.current);
+      goBackRef.current();
+      if (!leaving) window.history.pushState({ gameOverlay: true }, "");
+      else listening = false;
+    };
+    let listening = true;
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      if (listening && window.history.state?.gameOverlay) window.history.back();
+    };
+  }, [open]);
+
+  const showPicker = hub || (!live && !table);
   const meta = live ? GAMES.find((g) => g.kind === live.game)! : table ? GAMES.find((g) => g.kind === table.game)! : null;
 
   const overlay = open && mounted && createPortal(
     <div className="fixed inset-0 z-[80] bg-background flex flex-col anim-fade" data-game-overlay>
       <div className="flex items-center gap-2 px-3 py-3 border-b border-border">
-        <button onClick={() => onOpenChange(false)} className="p-2 -ml-1 rounded-full hover:bg-muted press" aria-label="back">←</button>
+        <button onClick={goBack} className="p-2 -ml-1 rounded-full hover:bg-muted press" aria-label="back">←</button>
         <div className="font-semibold flex-1">🎮 {meta ? (hi ? meta.titleHi : meta.title) : (hi ? "गेम्स" : "Games")}</div>
         {live && <button onClick={stop} className="text-xs px-3 py-1.5 rounded-full border border-destructive text-destructive press">{hi ? "गेम बंद" : "End game"}</button>}
       </div>
       <div className={"flex-1 overflow-y-auto flex flex-col items-center " + (live && (live.game === "ludo" || live.game === "carrom") ? "px-1 py-2" : "px-4 py-4")}>
-        {!live && !table && (
+        {showPicker && (
           <div className="w-full max-w-md grid grid-cols-2 gap-3">
             {GAMES.map((g) => (
               <button key={g.kind} onClick={() => pickGame(g.kind)} className="rounded-2xl border border-border bg-card text-left press shadow-sm overflow-hidden">
@@ -193,12 +221,17 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
                 </div>
               </button>
             ))}
+            {(live || table) && (
+              <button onClick={() => setHub(false)} className="col-span-2 py-3 rounded-full bg-primary text-primary-foreground font-semibold press">
+                ▶ {hi ? "चालू गेम पर वापस जाएँ" : "Back to current game"}
+              </button>
+            )}
             <div className="col-span-2 text-xs text-center text-muted-foreground mt-2">
               {hi ? "गेम चुनो, दोस्त \"जुड़ें\" दबाएँगे, फिर शुरू करो" : "Pick a game, friends tap Join, then start"}
             </div>
           </div>
         )}
-        {!live && table && meta && (
+        {!showPicker && !live && table && meta && (
           <div className="w-full max-w-md flex flex-col items-center gap-4">
             {meta.poster ? <img src={meta.poster} alt="" className="w-full max-w-xs aspect-square object-cover rounded-2xl shadow-lg" /> : <div className="text-6xl">{meta.emoji}</div>}
             <div className="text-sm text-muted-foreground">{meta.min === meta.max ? `${meta.max}` : `${meta.min}–${meta.max}`} {hi ? "खिलाड़ी" : "players"}</div>
@@ -238,10 +271,10 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
             )}
           </div>
         )}
-        {live && !iPlay && <div className="text-sm text-muted-foreground mb-3">👀 {hi ? "आप देख रहे हैं" : "You are watching"}</div>}
-        {live && live.game === "ludo" && <Ludo me={myId} players={live.players} state={live.data as LudoState} push={pushState} hi={hi} />}
-        {live && live.game === "carrom" && <Carrom me={myId} players={live.players} state={live.data as CarromState} push={pushState} hi={hi} />}
-        {live && (live.game === "car" || live.game === "temple") && (
+        {!showPicker && live && !iPlay && <div className="text-sm text-muted-foreground mb-3">👀 {hi ? "आप देख रहे हैं" : "You are watching"}</div>}
+        {!showPicker && live && live.game === "ludo" && <Ludo me={myId} players={live.players} state={live.data as LudoState} push={pushState} hi={hi} />}
+        {!showPicker && live && live.game === "carrom" && <Carrom me={myId} players={live.players} state={live.data as CarromState} push={pushState} hi={hi} />}
+        {!showPicker && live && (live.game === "car" || live.game === "temple") && (
           iPlay ? (
             <RaceGame
               kind={live.game}
@@ -251,7 +284,7 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
               progs={progs}
               report={report}
               hi={hi}
-              onExit={() => onOpenChange(false)}
+              onExit={goBack}
               onRematch={live.players[0]?.id === myId ? () => begin(live.game, live.players) : undefined}
             />
           ) : (
@@ -262,7 +295,7 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
             </div>
           )
         )}
-        {live && (live.game === "car" || live.game === "temple") && iPlay && (
+        {!showPicker && live && (live.game === "car" || live.game === "temple") && iPlay && (
           <div className="w-full max-w-xs mt-3"><Leaderboard room={roomKey} game={live.game} myId={myId} hi={hi} tick={lbTick} /></div>
         )}
       </div>
