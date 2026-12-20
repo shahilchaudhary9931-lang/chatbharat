@@ -86,6 +86,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const toBottom = () => requestAnimationFrame(() => mainRef.current?.scrollTo({ top: mainRef.current.scrollHeight, behavior: "smooth" }));
   useOverscrollStretch(mainRef);
   const innerRef = useRef<HTMLDivElement>(null);
   const firstScroll = useRef(true);
@@ -547,7 +549,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   return (
     <div
       className="relative flex flex-col overflow-hidden isolate"
-      style={{ height: vvH ?? "100dvh" }}
+      style={{ height: vvH ?? "100dvh", overflow: "clip" }}
       onScroll={(e) => { if (e.currentTarget.scrollTop !== 0) e.currentTarget.scrollTop = 0; }}
     >
       <div
@@ -676,16 +678,20 @@ export function GroupChat({ groupId }: { groupId: string }) {
         <div className="relative flex items-end gap-2">
           <div className="flex-1 flex items-center bg-card rounded-full px-4 py-2.5 shadow-sm border border-border">
             <input
+              ref={inputRef}
+              enterKeyHint="send"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && send()}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); send(); toBottom(); } }}
               placeholder={hi ? "संदेश लिखें" : "Type a message"}
               className="flex-1 bg-transparent outline-none text-sm"
             />
           </div>
           {draft.trim() ? (
             <button
-              onClick={send}
+              onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { send(); inputRef.current?.focus({ preventScroll: true }); toBottom(); }}
               className="w-11 h-11 rounded-full flex items-center justify-center text-white shadow press"
               style={{ background: "var(--color-primary)" }}
               aria-label="send"

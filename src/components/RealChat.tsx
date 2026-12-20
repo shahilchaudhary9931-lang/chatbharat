@@ -228,6 +228,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   useOverscrollStretch(scrollerRef);
 
   // Lock the document so only the message list scrolls; the header can never be dragged away.
@@ -662,7 +663,8 @@ export function RealChat({ peerId }: { peerId: string }) {
   return (
     <div
       className="relative flex flex-col overflow-hidden isolate"
-      style={{ height: vv ? vv.h : "100dvh" }}
+      style={{ height: vv ? vv.h : "100dvh", overflow: "clip" }}
+      onScroll={(e) => { if (e.currentTarget.scrollTop !== 0) e.currentTarget.scrollTop = 0; }}
     >
       <div
         aria-hidden
@@ -823,9 +825,11 @@ export function RealChat({ peerId }: { peerId: string }) {
           <div className="relative flex items-end gap-2">
             <div className="flex-1 flex items-center bg-card rounded-full px-3 py-2 shadow-sm border border-border gap-2">
               <input
+                ref={inputRef}
+                enterKeyHint="send"
                 value={draft}
                 onChange={(e) => onDraftChange(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && void send()}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void send(); requestAnimationFrame(() => scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight })); } }}
                 placeholder={L.placeholder}
                 className="flex-1 bg-transparent outline-none text-sm"
               />
@@ -846,7 +850,9 @@ export function RealChat({ peerId }: { peerId: string }) {
             </div>
             {draft.trim() ? (
               <button
-                onClick={() => void send()}
+                onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { void send(); inputRef.current?.focus({ preventScroll: true }); requestAnimationFrame(() => scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight })); }}
                 className="w-11 h-11 rounded-full flex items-center justify-center text-white shadow press"
                 style={{ background: "var(--color-primary)" }}
                 aria-label="send"
