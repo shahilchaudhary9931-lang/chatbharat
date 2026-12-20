@@ -665,7 +665,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
         <div className="text-center text-xs text-destructive pb-1 px-3">{toast}</div>
       )}
 
-      <div className="px-3 pt-1 shrink-0" style={{ paddingBottom: vvH != null && stableH.current - vvH > 120 ? 2 : 12 }}>
+      <div className="px-3 pt-1 shrink-0" style={vvH != null && stableH.current - vvH > 120 ? { paddingBottom: 8, background: "var(--color-background)", borderTop: "1px solid var(--color-border)" } : { paddingBottom: 12 }}>
         {replyTo && (
           <div className="mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
             <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
