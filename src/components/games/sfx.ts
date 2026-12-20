@@ -52,7 +52,7 @@ export const sfx = {
   pocket() { tone(520, 0.28, "sine", 0.2, 120); noise(0.1, 0.12, 900); },
   count() { tone(660, 0.14, "square", 0.12); },
   go() { tone(990, 0.35, "square", 0.14); },
-  coin() { tone(1250, 0.07, "square", 0.09); tone(1900, 0.16, "square", 0.09, undefined, 0.07); },
+  coin() { tone(988, 0.09, "triangle", 0.3); tone(1318, 0.09, "square", 0.16, undefined, 0.06); tone(1976, 0.28, "triangle", 0.3, undefined, 0.12); },
   jump() { tone(280, 0.22, "sine", 0.14, 620); },
   slide() { noise(0.25, 0.18, 1800, 0, 300); },
   crash() { noise(0.55, 0.45, 1500); tone(110, 0.5, "sawtooth", 0.25, 35); },

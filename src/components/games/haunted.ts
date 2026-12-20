@@ -32,6 +32,7 @@ export function startHaunted(cv: HTMLCanvasElement, seed: number, report: (d: nu
   const xAt = (wx: number, dz: number) => CW / 2 + wx * K * proj(dz);
   let raf = 0, last = performance.now(), acc = 0, lastRep = 0, stepT = 0, flash = 0, doneSent = false;
   const STEP = 1 / 60;
+  const SPD = 1.4; // game speed multiplier
 
   const process = () => {
     while (run.events.length) {
@@ -151,6 +152,8 @@ export function startHaunted(cv: HTMLCanvasElement, seed: number, report: (d: nu
     void t;
     const T = stepT;
     ctx.save();
+    // zoom in toward the runner
+    ctx.translate(CW / 2, CH * 0.9); ctx.scale(1.17, 1.17); ctx.translate(-CW / 2, -CH * 0.9);
     if (run.shake > 0) ctx.translate((Math.random() - 0.5) * 18 * run.shake, (Math.random() - 0.5) * 18 * run.shake);
     // sky
     const sky = ctx.createLinearGradient(0, 0, 0, HZ);
@@ -264,7 +267,7 @@ export function startHaunted(cv: HTMLCanvasElement, seed: number, report: (d: nu
     raf = requestAnimationFrame(frame);
     acc += Math.min(0.1, (now - last) / 1000); last = now;
     while (acc >= STEP) {
-      step(run, STEP, rnd);
+      step(run, STEP * SPD, rnd);
       stepT += STEP; flash = Math.max(0, flash - STEP * 2);
       if (run.phase === "running" && stepT - lastStepSound > 0.32) { lastStepSound = stepT; sfx.step(); }
       process();

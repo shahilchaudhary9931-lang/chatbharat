@@ -327,6 +327,7 @@ export function RaceGame({ kind, seed, me, players, progs, report, onRematch, on
           width={CW}
           height={CH}
           className="w-full h-full touch-none select-none bg-black"
+          style={{ filter: "saturate(1.45) contrast(1.06) brightness(1.04)" }}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
@@ -342,6 +343,7 @@ export function RaceGame({ kind, seed, me, players, progs, report, onRematch, on
             </div>
           ))}
         </div>
+        <div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(160deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,0) 28%,rgba(255,255,255,0) 72%,rgba(120,180,255,.10) 100%)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,.18), inset 0 0 40px rgba(255,255,255,.06)" }} />
         {onExit && (
           <button onClick={onExit} aria-label="exit" className="absolute top-2 right-2 w-9 h-9 rounded-full bg-black/55 text-white text-lg grid place-items-center press">✕</button>
         )}

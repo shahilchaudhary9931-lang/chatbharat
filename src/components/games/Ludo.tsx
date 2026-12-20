@@ -232,7 +232,7 @@ export function Ludo({ me, players, state, push, hi }: Props) {
         ))}
       </div>
 
-      <svg viewBox="-0.3 -0.3 15.6 15.6" className="rounded-2xl touch-manipulation" style={{ aspectRatio: "1", width: "min(100%, 66dvh)", background: "linear-gradient(135deg,#7c4a1e,#4a2a0e)", boxShadow: "0 14px 30px #0006, inset 0 0 0 2px #d9a35a" }}>
+      <svg viewBox="-0.3 -0.3 15.6 15.6" className="rounded-2xl touch-manipulation" style={{ aspectRatio: "1", width: "min(100%, 66dvh)", filter: "saturate(1.4) contrast(1.05)", background: "linear-gradient(135deg,#7c4a1e,#4a2a0e)", boxShadow: "0 14px 30px #0006, inset 0 0 0 2px #d9a35a" }}>
         <defs>
           {COLORS.map((c, i) => (
             <radialGradient key={i} id={`pg${i}`} cx="0.35" cy="0.3" r="0.85">

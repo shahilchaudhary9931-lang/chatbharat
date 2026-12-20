@@ -299,7 +299,7 @@ export function Carrom({ me, players, state, push, hi }: Props) {
         width={1080}
         height={1080}
         className="rounded-xl shadow-lg touch-none select-none"
-        style={{ aspectRatio: "1", width: "min(100%, 66dvh)" }}
+        style={{ aspectRatio: "1", width: "min(100%, 66dvh)", filter: "saturate(1.4) contrast(1.05)", boxShadow: "0 10px 30px #0006, inset 0 0 0 1px #fff4" }}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
