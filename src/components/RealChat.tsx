@@ -4,6 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { playSound } from "@/lib/ui-sound";
+import { LockedBody, LockComposeSheet, type LockDraft } from "@/components/LockedMessage";
+import { LOCK_PREFIX, isLockText, sendLockedMessage } from "@/lib/location-lock";
 import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { useAuth } from "@/lib/auth";
 import { Avatar } from "@/components/Avatar";
@@ -107,12 +109,13 @@ type RowProps = {
   onCancel: () => void;
   onActions: (m: DbMessage) => void;
   onRetry: (m: ChatMessage) => void;
+  hi: boolean;
 };
 
 // One chat bubble. Memoised so typing in the composer doesn't re-render every message.
 const MessageRow = memo(function MessageRow({
   m, fromMe, quoted, quotedMine, shownName, highlighted, pinned, rxEmoji, rxCount, receipts, animate, L,
-  onPress, onCancel, onActions, onRetry,
+  onPress, onCancel, onActions, onRetry, hi,
 }: RowProps) {
   return (
     <div id={`msg-${m.id}`} className={`flex rounded-xl transition-colors duration-500 ${highlighted ? "bg-primary/15" : ""} ${fromMe ? "justify-end" : "justify-start"}`}>
@@ -141,7 +144,9 @@ const MessageRow = memo(function MessageRow({
               </div>
             )}
             <Attachment m={m} />
-            {m.message_text && <span className="whitespace-pre-wrap break-words"><Linkify text={m.message_text} /></span>}
+            {isLockText(m.message_text)
+              ? <LockedBody kind="dm" id={m.id} text={m.message_text} hi={hi} />
+              : m.message_text && <span className="whitespace-pre-wrap break-words"><Linkify text={m.message_text} /></span>}
           </>
         )}
         <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
@@ -197,6 +202,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [uploading, setUploading] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [lockOpen, setLockOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -477,7 +483,26 @@ export function RealChat({ peerId }: { peerId: string }) {
     void transmitText(optimistic);
   };
 
+  const sendLock = async (d: LockDraft): Promise<string> => {
+    if (!user || blocked) return hi ? "भेज नहीं सके" : "Can't send";
+    const id = crypto.randomUUID();
+    const placeholder: ChatMessage = {
+      id, sender_id: user.id, receiver_id: peerId,
+      message_text: LOCK_PREFIX + JSON.stringify({ l: d.label || null, r: d.radius }),
+      created_at: new Date().toISOString(), reply_to_id: null,
+      attachment_path: null, attachment_name: null, attachment_type: null, read_at: null, deleted_for_everyone: false,
+      deliveryState: "sending",
+    };
+    setMessages((prev) => [...prev, placeholder]);
+    const err = await sendLockedMessage({ kind: "dm", to: peerId, id, body: d.body, lat: d.lat, lng: d.lng, radius: d.radius, label: d.label });
+    if (err) { setMessages((prev) => prev.filter((x) => x.id !== id)); return (hi ? "भेज नहीं सके: " : "Couldn't send: ") + err; }
+    setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, deliveryState: undefined } : x)));
+    playSound("sent");
+    return "";
+  };
+
   const retryText = (message: ChatMessage) => {
+    if (isLockText(message.message_text)) return;
     if (!user || message.deliveryState !== "failed" || blocked) return;
     const retry: ChatMessage = {
       ...message,
@@ -777,6 +802,7 @@ export function RealChat({ peerId }: { peerId: string }) {
           return (
             <MessageRow
               key={m.id}
+              hi={hi}
               m={m}
               fromMe={fromMe}
               quoted={quoted}
@@ -807,6 +833,7 @@ export function RealChat({ peerId }: { peerId: string }) {
 
       {sendError && <div className="text-center text-xs text-destructive pb-1">{sendError}</div>}
 
+      <LockComposeSheet open={lockOpen} onClose={() => setLockOpen(false)} onSend={sendLock} hi={hi} />
       {blocked ? (
         <button onClick={() => void toggleBlock()} className="shrink-0 py-4 text-sm text-center bg-card border-t border-border">
           {L.blockedBar} · <span className="text-primary font-semibold">{L.unblock}</span>
@@ -833,6 +860,7 @@ export function RealChat({ peerId }: { peerId: string }) {
                 placeholder={L.placeholder}
                 className="flex-1 bg-transparent outline-none text-sm"
               />
+              <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="text-muted-foreground press" aria-label="location lock">📍</button>
               <button onClick={() => fileRef.current?.click()} disabled={uploading} className="text-muted-foreground press disabled:opacity-50" aria-label={L.attach}>
                 {uploading ? (
                   <span className="block w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />

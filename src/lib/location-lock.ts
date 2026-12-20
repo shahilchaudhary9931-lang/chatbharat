@@ -1,0 +1,65 @@
+import { supabase } from "@/integrations/supabase/client";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+export const LOCK_PREFIX = "📍LOCK|";
+export type LockKind = "dm" | "group";
+
+export interface LockMeta { label: string | null; radius: number }
+
+/** The chat row only holds a placeholder; the secret text lives server-side. */
+export function parseLock(text: string | null | undefined): LockMeta | null {
+  if (!text || !text.startsWith(LOCK_PREFIX)) return null;
+  try {
+    const j = JSON.parse(text.slice(LOCK_PREFIX.length));
+    return { label: typeof j.l === "string" ? j.l : null, radius: Number(j.r) || 150 };
+  } catch {
+    return { label: null, radius: 150 };
+  }
+}
+
+export const isLockText = (t: string | null | undefined) => !!t && t.startsWith(LOCK_PREFIX);
+
+export type OpenResult =
+  | { status: "open"; body: string }
+  | { status: "locked"; radius: number; label: string | null }
+  | { status: "far"; radius: number; label: string | null; near: number }
+  | { status: "not_found" | "error" };
+
+export async function sendLockedMessage(args: {
+  kind: LockKind; to: string; id: string; replyTo?: string | null;
+  body: string; lat: number; lng: number; radius: number; label: string;
+}): Promise<string> {
+  const { error } = await db.rpc("send_locked_message", {
+    p_kind: args.kind, p_to: args.to, p_id: args.id, p_reply: args.replyTo ?? null,
+    p_body: args.body, p_lat: args.lat, p_lng: args.lng, p_radius: args.radius, p_label: args.label,
+  });
+  return error ? String(error.message ?? "error") : "";
+}
+
+const opened = new Map<string, string>();
+
+export async function openLocked(kind: LockKind, id: string, pos?: { lat: number; lng: number; acc?: number }): Promise<OpenResult> {
+  const key = `${kind}:${id}`;
+  const hit = opened.get(key);
+  if (hit !== undefined) return { status: "open", body: hit };
+  const { data, error } = await db.rpc("open_locked_message", {
+    p_kind: kind, p_id: id, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null,
+  });
+  if (error || !data) return { status: "error" };
+  const r = data as OpenResult;
+  if (r.status === "open") opened.set(key, r.body);
+  return r;
+}
+
+export function getPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) { reject(new Error("no-geo")); return; }
+    navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  });
+}
+
+export function fmtDist(m: number) {
+  return m >= 1000 ? `${Math.round(m / 100) / 10} km` : `${m} m`;
+}

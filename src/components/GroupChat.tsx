@@ -1,4 +1,6 @@
 import { playSound } from "@/lib/ui-sound";
+import { LockedBody, LockComposeSheet, type LockDraft } from "@/components/LockedMessage";
+import { LOCK_PREFIX, isLockText, sendLockedMessage } from "@/lib/location-lock";
 import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -65,6 +67,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [missing, setMissing] = useState(false);
   const [draft, setDraft] = useState("");
   const [toast, setToast] = useState("");
+  const [lockOpen, setLockOpen] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
   const [editAbout, setEditAbout] = useState(false);
@@ -367,7 +370,24 @@ export function GroupChat({ groupId }: { groupId: string }) {
     void transmit(msg);
   };
 
+  const sendLock = async (d: LockDraft): Promise<string> => {
+    if (!user) return "";
+    const id = crypto.randomUUID();
+    const msg: GroupMessage = {
+      id, group_id: groupId, sender_id: user.id,
+      message_text: LOCK_PREFIX + JSON.stringify({ l: d.label || null, r: d.radius }),
+      created_at: new Date().toISOString(), reply_to_id: null, deliveryState: "sending",
+    };
+    setMessages((prev) => [...prev, msg]);
+    const err = await sendLockedMessage({ kind: "group", to: groupId, id, body: d.body, lat: d.lat, lng: d.lng, radius: d.radius, label: d.label });
+    if (err) { setMessages((prev) => prev.filter((x) => x.id !== id)); return (hi ? "भेज नहीं सके: " : "Couldn't send: ") + err; }
+    setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, deliveryState: undefined } : x)));
+    playSound("sent");
+    return "";
+  };
+
   const retry = (m: GroupMessage) => {
+    if (isLockText(m.message_text)) return;
     setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, deliveryState: "sending" } : x)));
     void transmit(m);
   };
@@ -632,7 +652,9 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   );
                 })()}
                 {m.attachment_path && m.attachment_type?.startsWith("audio/") && <GroupVoice path={m.attachment_path} />}
-                {m.message_text && (
+                {isLockText(m.message_text) ? (
+                  <LockedBody kind="group" id={m.id} text={m.message_text} hi={hi} />
+                ) : m.message_text && (
                   <span className="whitespace-pre-wrap break-words">
                     <Linkify text={m.message_text} />
                   </span>
@@ -665,6 +687,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
         <div className="text-center text-xs text-destructive pb-1 px-3">{toast}</div>
       )}
 
+      <LockComposeSheet open={lockOpen} onClose={() => setLockOpen(false)} onSend={sendLock} hi={hi} />
       <div className="px-3 pt-1 shrink-0" style={{ paddingBottom: vvH != null && stableH.current - vvH > 120 ? 2 : 12 }}>
         {replyTo && (
           <div className="mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
@@ -686,6 +709,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
               placeholder={hi ? "संदेश लिखें" : "Type a message"}
               className="flex-1 bg-transparent outline-none text-sm"
             />
+            <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="ml-2 text-muted-foreground press" aria-label="location lock">📍</button>
           </div>
           {draft.trim() ? (
             <button

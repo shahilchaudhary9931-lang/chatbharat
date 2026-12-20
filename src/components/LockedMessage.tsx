@@ -1,0 +1,114 @@
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { fmtDist, getPosition, openLocked, parseLock, type LockKind } from "@/lib/location-lock";
+
+/** Bubble content for a location-locked message. */
+export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string; text: string; hi: boolean }) {
+  const meta = parseLock(text) ?? { label: null, radius: 150 };
+  const [body, setBody] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    void openLocked(kind, id).then((r) => { if (live && r.status === "open") setBody(r.body); });
+    return () => { live = false; };
+  }, [kind, id]);
+
+  const unlock = async () => {
+    setBusy(true); setNote("");
+    try {
+      const p = await getPosition();
+      const r = await openLocked(kind, id, { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
+      if (r.status === "open") setBody(r.body);
+      else if (r.status === "far") setNote(hi ? `आप लगभग ${fmtDist(r.near)} के अंदर हैं — ${fmtDist(r.radius)} के अंदर आकर फिर कोशिश करें` : `You are within about ${fmtDist(r.near)}. Get inside ${fmtDist(r.radius)} and try again.`);
+      else setNote(hi ? "अभी खुल नहीं सका, फिर कोशिश करें" : "Couldn't unlock right now, try again.");
+    } catch {
+      setNote(hi ? "लोकेशन नहीं मिली। लोकेशन की अनुमति दें।" : "Couldn't get your location. Allow location access and retry.");
+    } finally { setBusy(false); }
+  };
+
+  if (body !== null) {
+    return (
+      <div>
+        <div className="text-[11px] font-semibold opacity-70 mb-0.5">📍 {meta.label ? meta.label : hi ? "लोकेशन संदेश" : "Location message"}</div>
+        <span className="whitespace-pre-wrap break-words">{body}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="min-w-[190px]">
+      <div className="font-semibold">🔒 {hi ? "लोकेशन-लॉक संदेश" : "Location-locked message"}</div>
+      <div className="text-xs opacity-75 mt-0.5">
+        {meta.label ? `${hi ? "संकेत" : "Hint"}: ${meta.label} · ` : ""}{hi ? "दायरा" : "Radius"} {fmtDist(meta.radius)}
+      </div>
+      <button
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => void unlock()}
+        disabled={busy}
+        className="mt-2 w-full rounded-full bg-primary text-primary-foreground text-xs font-semibold py-1.5 press disabled:opacity-60"
+      >
+        {busy ? (hi ? "जाँच रहे हैं…" : "Checking location…") : hi ? "अनलॉक करें" : "Unlock now"}
+      </button>
+      {note && <div className="text-[11px] mt-1.5 opacity-85">{note}</div>}
+    </div>
+  );
+}
+
+export interface LockDraft { body: string; label: string; radius: number; lat: number; lng: number }
+
+/** Bottom sheet to compose a location-locked message. */
+export function LockComposeSheet({ open, onClose, onSend, hi }: {
+  open: boolean; onClose: () => void; hi: boolean; onSend: (d: LockDraft) => Promise<string> | string | void;
+}) {
+  const [mounted, setMounted] = useState(false);
+  const [text, setText] = useState("");
+  const [label, setLabel] = useState("");
+  const [radius, setRadius] = useState(150);
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted || !open) return null;
+
+  const doPin = async () => {
+    setNote(""); setBusy(true);
+    try { const p = await getPosition(); setPin({ lat: p.coords.latitude, lng: p.coords.longitude }); setNote(hi ? "लोकेशन पिन हो गई ✓" : "Location pinned ✓"); }
+    catch { setNote(hi ? "लोकेशन नहीं मिली। अनुमति दें।" : "Couldn't get location. Allow location access."); }
+    finally { setBusy(false); }
+  };
+  const doSend = async () => {
+    if (!text.trim() || !pin) { setNote(hi ? "संदेश और लोकेशन पिन दोनों चाहिए" : "Message and a pinned location are both needed"); return; }
+    setBusy(true);
+    const err = await onSend({ body: text.trim(), label: label.trim(), radius, lat: pin.lat, lng: pin.lng });
+    setBusy(false);
+    if (err) { setNote(String(err)); return; }
+    setText(""); setLabel(""); setPin(null); setNote(""); onClose();
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/40 anim-fade" onClick={onClose}>
+      <div className="w-full max-w-md rounded-t-2xl bg-card text-foreground p-5 shadow-2xl anim-slide-up space-y-3" onClick={(e) => e.stopPropagation()}>
+        <div className="font-semibold">📍 {hi ? "लोकेशन-लॉक संदेश" : "Location-locked message"}</div>
+        <div className="text-xs text-muted-foreground">{hi ? "संदेश तभी खुलेगा जब सामने वाला इस जगह के पास पहुँचेगा।" : "The message opens only when the other person reaches this spot."}</div>
+        <button onClick={() => void doPin()} disabled={busy} className="w-full rounded-xl border border-border py-2 text-sm font-medium press">
+          {pin ? (hi ? "✓ पिन हुआ — फिर से अपडेट करें" : "✓ Pinned — update") : hi ? "मेरी मौजूदा लोकेशन पिन करें" : "Pin my current location"}
+        </button>
+        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} placeholder={hi ? "जगह का संकेत (जैसे कॉलेज गेट)" : "Place hint (e.g. College gate)"} className="w-full bg-muted rounded-xl px-3 py-2 text-sm outline-none" />
+        <div className="flex items-center gap-2 text-sm">
+          <span>{hi ? "दायरा" : "Radius"}</span>
+          <select value={radius} onChange={(e) => setRadius(Number(e.target.value))} className="bg-muted rounded-lg px-2 py-1 outline-none">
+            <option value={50}>50 m</option><option value={150}>150 m</option><option value={500}>500 m</option><option value={1000}>1 km</option>
+          </select>
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={3} placeholder={hi ? "गुप्त संदेश लिखें…" : "Write the secret message…"} className="w-full bg-muted rounded-xl px-3 py-2 text-sm outline-none resize-none" />
+        {note && <div className="text-xs text-muted-foreground">{note}</div>}
+        <div className="flex gap-2">
+          <button onClick={onClose} className="flex-1 py-2.5 rounded-full bg-muted text-sm font-semibold press">{hi ? "रद्द करें" : "Cancel"}</button>
+          <button onClick={() => void doSend()} disabled={busy || !pin || !text.trim()} className="flex-1 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold press disabled:opacity-50">{hi ? "लॉक करके भेजें" : "Lock & send"}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
