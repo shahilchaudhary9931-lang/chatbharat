@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { fmtDist, getPosition, openLocked, parseLock, type LockKind } from "@/lib/location-lock";
+import { useServerFn } from "@tanstack/react-start";
+import { directionsUrl, fmtDist, getPosition, mapEmbedUrl, openLocked, parseLock, type LockKind } from "@/lib/location-lock";
+import { isShortMapsLink, parseCoords } from "@/lib/maps-parse";
+import { resolveMapsLink } from "@/lib/maps-link.functions";
 
 /** Bubble content for a location-locked message. */
 export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string; text: string; hi: boolean }) {
@@ -8,10 +11,15 @@ export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string;
   const [body, setBody] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [dest, setDest] = useState<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
     let live = true;
-    void openLocked(kind, id).then((r) => { if (live && r.status === "open") setBody(r.body); });
+    void openLocked(kind, id).then((r) => {
+      if (!live) return;
+      if (r.status === "open") setBody(r.body);
+      else if (r.status === "locked" && r.dest) setDest(r.dest);
+    });
     return () => { live = false; };
   }, [kind, id]);
 
@@ -21,7 +29,7 @@ export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string;
       const p = await getPosition();
       const r = await openLocked(kind, id, { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
       if (r.status === "open") setBody(r.body);
-      else if (r.status === "far") setNote(hi ? `आप लगभग ${fmtDist(r.near)} के अंदर हैं — ${fmtDist(r.radius)} के अंदर आकर फिर कोशिश करें` : `You are within about ${fmtDist(r.near)}. Get inside ${fmtDist(r.radius)} and try again.`);
+      else if (r.status === "far") { if (r.dest) setDest(r.dest); setNote(hi ? `आप लगभग ${fmtDist(r.near)} के अंदर हैं — ${fmtDist(r.radius)} के अंदर आकर फिर कोशिश करें` : `You are within about ${fmtDist(r.near)}. Get inside ${fmtDist(r.radius)} and try again.`); }
       else setNote(hi ? "अभी खुल नहीं सका, फिर कोशिश करें" : "Couldn't unlock right now, try again.");
     } catch {
       setNote(hi ? "लोकेशन नहीं मिली। लोकेशन की अनुमति दें।" : "Couldn't get your location. Allow location access and retry.");
@@ -50,12 +58,18 @@ export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string;
       >
         {busy ? (hi ? "जाँच रहे हैं…" : "Checking location…") : hi ? "अनलॉक करें" : "Unlock now"}
       </button>
+      {dest && (
+        <a href={directionsUrl(dest)} target="_blank" rel="noopener noreferrer" onPointerDown={(e) => e.stopPropagation()}
+          className="mt-1.5 block w-full text-center rounded-full border border-border text-xs font-semibold py-1.5 press">
+          🧭 {hi ? "Google Maps से रास्ता देखें" : "Directions in Google Maps"}
+        </a>
+      )}
       {note && <div className="text-[11px] mt-1.5 opacity-85">{note}</div>}
     </div>
   );
 }
 
-export interface LockDraft { body: string; label: string; radius: number; lat: number; lng: number }
+export interface LockDraft { body: string; label: string; radius: number; lat: number; lng: number; nav: boolean }
 
 /** Bottom sheet to compose a location-locked message. */
 export function LockComposeSheet({ open, onClose, onSend, hi }: {
@@ -68,6 +82,9 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState("");
+  const [nav, setNav] = useState(true);
+  const resolve = useServerFn(resolveMapsLink);
   useEffect(() => setMounted(true), []);
   if (!mounted || !open) return null;
 
@@ -77,10 +94,22 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
     catch { setNote(hi ? "लोकेशन नहीं मिली। अनुमति दें।" : "Couldn't get location. Allow location access."); }
     finally { setBusy(false); }
   };
+  const doLink = async () => {
+    const v = link.trim();
+    if (!v) return;
+    setBusy(true); setNote("");
+    try {
+      let c = parseCoords(v);
+      if (!c && isShortMapsLink(v)) c = (await resolve({ data: { url: v } })).coords;
+      if (c) { setPin(c); setNote(hi ? "Google Maps की जगह सेट हो गई ✓" : "Google Maps spot set ✓"); }
+      else setNote(hi ? "लिंक से जगह नहीं मिली। Maps में जगह दबाकर रखें, फिर निशान के निर्देशांक (जैसे 26.91, 75.78) या लिंक पेस्ट करें।" : "Couldn't read a spot from that. In Maps, long-press the place, then paste the coordinates (e.g. 26.91, 75.78) or the link.");
+    } catch { setNote(hi ? "लिंक खोल नहीं सके" : "Couldn't open that link"); }
+    finally { setBusy(false); }
+  };
   const doSend = async () => {
     if (!text.trim() || !pin) { setNote(hi ? "संदेश और लोकेशन पिन दोनों चाहिए" : "Message and a pinned location are both needed"); return; }
     setBusy(true);
-    const err = await onSend({ body: text.trim(), label: label.trim(), radius, lat: pin.lat, lng: pin.lng });
+    const err = await onSend({ body: text.trim(), label: label.trim(), radius, lat: pin.lat, lng: pin.lng, nav });
     setBusy(false);
     if (err) { setNote(String(err)); return; }
     setText(""); setLabel(""); setPin(null); setNote(""); onClose();
@@ -94,6 +123,21 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
         <button onClick={() => void doPin()} disabled={busy} className="w-full rounded-xl border border-border py-2 text-sm font-medium press">
           {pin ? (hi ? "✓ पिन हुआ — फिर से अपडेट करें" : "✓ Pinned — update") : hi ? "मेरी मौजूदा लोकेशन पिन करें" : "Pin my current location"}
         </button>
+        <div className="rounded-xl border border-border p-2 space-y-2">
+          <button onClick={() => window.open("https://www.google.com/maps", "_blank", "noopener")} className="w-full rounded-lg bg-muted py-2 text-sm font-medium press">
+            🗺️ {hi ? "Google Maps में जगह चुनें" : "Choose a spot in Google Maps"}
+          </button>
+          <div className="text-[11px] text-muted-foreground">{hi ? "Maps में जगह पर देर तक दबाएँ → निर्देशांक या शेयर लिंक कॉपी करके यहाँ पेस्ट करें।" : "In Maps, long-press the spot, copy the coordinates or share link, and paste it here."}</div>
+          <div className="flex gap-2">
+            <input value={link} onChange={(e) => setLink(e.target.value)} placeholder={hi ? "लिंक या 26.91, 75.78" : "Link or 26.91, 75.78"} className="flex-1 min-w-0 bg-muted rounded-lg px-3 py-2 text-sm outline-none" />
+            <button onClick={() => void doLink()} disabled={busy || !link.trim()} className="rounded-lg bg-primary text-primary-foreground px-3 text-sm font-semibold press disabled:opacity-50">{hi ? "सेट" : "Set"}</button>
+          </div>
+          {pin && <iframe title="map" src={mapEmbedUrl(pin)} loading="lazy" referrerPolicy="no-referrer" className="w-full h-36 rounded-lg border-0" />}
+        </div>
+        <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={nav} onChange={(e) => setNav(e.target.checked)} />
+          {hi ? "सामने वाले को Google Maps से रास्ता दिखाएँ (जगह उसे दिख जाएगी)" : "Let them open Google Maps directions (reveals the spot to them)"}
+        </label>
         <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} placeholder={hi ? "जगह का संकेत (जैसे कॉलेज गेट)" : "Place hint (e.g. College gate)"} className="w-full bg-muted rounded-xl px-3 py-2 text-sm outline-none" />
         <div className="flex items-center gap-2 text-sm">
           <span>{hi ? "दायरा" : "Radius"}</span>

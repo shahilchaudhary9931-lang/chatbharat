@@ -23,17 +23,17 @@ export const isLockText = (t: string | null | undefined) => !!t && t.startsWith(
 
 export type OpenResult =
   | { status: "open"; body: string }
-  | { status: "locked"; radius: number; label: string | null }
-  | { status: "far"; radius: number; label: string | null; near: number }
+  | { status: "locked"; radius: number; label: string | null; dest?: { lat: number; lng: number } }
+  | { status: "far"; radius: number; label: string | null; near: number; dest?: { lat: number; lng: number } }
   | { status: "not_found" | "error" };
 
 export async function sendLockedMessage(args: {
   kind: LockKind; to: string; id: string; replyTo?: string | null;
-  body: string; lat: number; lng: number; radius: number; label: string;
+  body: string; lat: number; lng: number; radius: number; label: string; nav: boolean;
 }): Promise<string> {
   const { error } = await db.rpc("send_locked_message", {
     p_kind: args.kind, p_to: args.to, p_id: args.id, p_reply: args.replyTo ?? null,
-    p_body: args.body, p_lat: args.lat, p_lng: args.lng, p_radius: args.radius, p_label: args.label,
+    p_body: args.body, p_lat: args.lat, p_lng: args.lng, p_radius: args.radius, p_label: args.label, p_nav: args.nav,
   });
   return error ? String(error.message ?? "error") : "";
 }
@@ -63,3 +63,8 @@ export function getPosition(): Promise<GeolocationPosition> {
 export function fmtDist(m: number) {
   return m >= 1000 ? `${Math.round(m / 100) / 10} km` : `${m} m`;
 }
+
+export const directionsUrl = (d: { lat: number; lng: number }) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}&travelmode=walking`;
+export const mapEmbedUrl = (d: { lat: number; lng: number }) =>
+  `https://maps.google.com/maps?q=${d.lat},${d.lng}&z=16&output=embed`;

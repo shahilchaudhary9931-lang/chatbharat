@@ -494,7 +494,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       deliveryState: "sending",
     };
     setMessages((prev) => [...prev, placeholder]);
-    const err = await sendLockedMessage({ kind: "dm", to: peerId, id, body: d.body, lat: d.lat, lng: d.lng, radius: d.radius, label: d.label });
+    const err = await sendLockedMessage({ kind: "dm", to: peerId, id, body: d.body, lat: d.lat, lng: d.lng, radius: d.radius, label: d.label, nav: d.nav });
     if (err) { setMessages((prev) => prev.filter((x) => x.id !== id)); return (hi ? "भेज नहीं सके: " : "Couldn't send: ") + err; }
     setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, deliveryState: undefined } : x)));
     playSound("sent");
