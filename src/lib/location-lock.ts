@@ -22,7 +22,7 @@ export function parseLock(text: string | null | undefined): LockMeta | null {
 export const isLockText = (t: string | null | undefined) => !!t && t.startsWith(LOCK_PREFIX);
 
 export type OpenResult =
-  | { status: "open"; body: string }
+  | { status: "open"; body: string; radius?: number; dest?: { lat: number; lng: number } }
   | { status: "locked"; radius: number; label: string | null; dest?: { lat: number; lng: number } }
   | { status: "far"; radius: number; label: string | null; near: number; dest?: { lat: number; lng: number } }
   | { status: "weak_gps"; radius: number; label: string | null }
@@ -39,18 +39,18 @@ export async function sendLockedMessage(args: {
   return error ? String(error.message ?? "error") : "";
 }
 
-const opened = new Map<string, string>();
+const opened = new Map<string, OpenResult>();
 
 export async function openLocked(kind: LockKind, id: string, pos?: { lat: number; lng: number; acc?: number }): Promise<OpenResult> {
   const key = `${kind}:${id}`;
   const hit = opened.get(key);
-  if (hit !== undefined) return { status: "open", body: hit };
+  if (hit !== undefined) return hit;
   const { data, error } = await db.rpc("open_locked_message", {
     p_kind: kind, p_id: id, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null,
   });
   if (error || !data) return { status: "error" };
   const r = data as OpenResult;
-  if (r.status === "open") opened.set(key, r.body);
+  if (r.status === "open") opened.set(key, r);
   return r;
 }
 
@@ -71,3 +71,10 @@ export const mapEmbedUrl = (d: { lat: number; lng: number }) =>
   `https://maps.google.com/maps?q=${d.lat},${d.lng}&z=16&output=embed`;
 export const viewUrl = (d: { lat: number; lng: number }) =>
   `https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}`;
+
+/** Zoom so that a circle of `radiusM` is about `px` pixels in radius, plus the real pixel radius at that zoom. */
+export function radarZoom(lat: number, radiusM: number, px: number) {
+  const mpp0 = 156543.03392 * Math.cos((lat * Math.PI) / 180);
+  const z = Math.min(20, Math.max(3, Math.ceil(Math.log2((mpp0 * px) / radiusM))));
+  return { z, rPx: radiusM / (mpp0 / 2 ** z) };
+}

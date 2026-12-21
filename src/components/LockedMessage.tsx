@@ -1,9 +1,27 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
-import { directionsUrl, fmtDist, getPosition, mapEmbedUrl, openLocked, parseLock, viewUrl, type LockKind } from "@/lib/location-lock";
+import { directionsUrl, fmtDist, getPosition, openLocked, parseLock, radarZoom, viewUrl, type LockKind } from "@/lib/location-lock";
 import { isShortMapsLink, parseCoords } from "@/lib/maps-parse";
 import { resolveMapsLink } from "@/lib/maps-link.functions";
+
+/** Google map (static, centred on the spot) with the unlock radius drawn as a pulsing radar circle. */
+export function RadarMap({ lat, lng, radius, height = 160 }: { lat: number; lng: number; radius: number; height?: number }) {
+  const { z, rPx } = radarZoom(lat, radius, height * 0.36);
+  return (
+    <div className="relative w-full overflow-hidden rounded-lg bg-muted" style={{ height }}>
+      <iframe key={`${lat},${lng},${z}`} title="map" src={`https://maps.google.com/maps?q=${lat},${lng}&z=${z}&output=embed`} loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full border-0 pointer-events-none" />
+      <svg className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden>
+        <circle cx="50%" cy="50%" r={rPx} fill="rgba(245,180,0,.20)" stroke="rgb(245,180,0)" strokeWidth="2" />
+        <circle cx="50%" cy="50%" r={rPx} fill="none" stroke="rgb(245,180,0)" strokeWidth="2">
+          <animate attributeName="r" from={rPx * 0.3} to={rPx} dur="2s" repeatCount="indefinite" />
+          <animate attributeName="opacity" from="0.9" to="0" dur="2s" repeatCount="indefinite" />
+        </circle>
+      </svg>
+      <div className="absolute left-2 bottom-1.5 rounded-full bg-black/60 text-white text-[10px] px-2 py-0.5">{fmtDist(radius)}</div>
+    </div>
+  );
+}
 
 /** Bubble content for a location-locked message. */
 export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string; text: string; hi: boolean }) {
@@ -17,7 +35,7 @@ export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string;
     let live = true;
     void openLocked(kind, id).then((r) => {
       if (!live) return;
-      if (r.status === "open") setBody(r.body);
+      if (r.status === "open") { setBody(r.body); if (r.dest) setDest(r.dest); }
       else if (r.status === "locked" && r.dest) setDest(r.dest);
     });
     return () => { live = false; };
@@ -28,7 +46,7 @@ export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string;
     try {
       const p = await getPosition();
       const r = await openLocked(kind, id, { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
-      if (r.status === "open") setBody(r.body);
+      if (r.status === "open") { setBody(r.body); if (r.dest) setDest(r.dest); }
       else if (r.status === "far") { if (r.dest) setDest(r.dest); setNote(hi ? `आप लगभग ${fmtDist(r.near)} के अंदर हैं — ${fmtDist(r.radius)} के अंदर आकर फिर कोशिश करें` : `You are within about ${fmtDist(r.near)}. Get inside ${fmtDist(r.radius)} and try again.`); }
       else if (r.status === "weak_gps") setNote(hi ? "GPS सटीक नहीं है। लोकेशन \"Precise\" करें, खुली जगह जाएँ और फिर कोशिश करें।" : "GPS isn't precise enough. Turn on Precise location, step outside and retry.");
       else setNote(hi ? "अभी खुल नहीं सका, फिर कोशिश करें" : "Couldn't unlock right now, try again.");
@@ -42,6 +60,7 @@ export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string;
       <div>
         <div className="text-[11px] font-semibold opacity-70 mb-0.5">📍 {meta.label ? meta.label : hi ? "लोकेशन संदेश" : "Location message"}</div>
         <span className="whitespace-pre-wrap break-words">{body}</span>
+        {dest && <div className="mt-2"><RadarMap lat={dest.lat} lng={dest.lng} radius={meta.radius} height={130} /></div>}
       </div>
     );
   }
@@ -51,6 +70,7 @@ export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string;
       <div className="text-xs opacity-75 mt-0.5">
         {meta.label ? `${hi ? "संकेत" : "Hint"}: ${meta.label} · ` : ""}{hi ? "दायरा" : "Radius"} {fmtDist(meta.radius)}
       </div>
+      {dest && <div className="mt-2"><RadarMap lat={dest.lat} lng={dest.lng} radius={meta.radius} /></div>}
       <button
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => void unlock()}
@@ -135,7 +155,7 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
           </div>
           {pin && (
             <>
-              <iframe key={`${pin.lat},${pin.lng}`} title="map" src={mapEmbedUrl(pin)} loading="lazy" referrerPolicy="no-referrer" className="w-full h-36 rounded-lg border-0 bg-muted" />
+              <RadarMap lat={pin.lat} lng={pin.lng} radius={radius} height={150} />
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="text-muted-foreground tabular-nums">📍 {pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</span>
                 <a href={viewUrl(pin)} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary">{hi ? "Google Maps में देखें" : "View in Google Maps"}</a>
