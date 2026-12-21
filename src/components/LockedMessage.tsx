@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
-import { directionsUrl, fmtDist, getPosition, mapEmbedUrl, openLocked, parseLock, type LockKind } from "@/lib/location-lock";
+import { directionsUrl, fmtDist, getPosition, mapEmbedUrl, openLocked, parseLock, viewUrl, type LockKind } from "@/lib/location-lock";
 import { isShortMapsLink, parseCoords } from "@/lib/maps-parse";
 import { resolveMapsLink } from "@/lib/maps-link.functions";
 
@@ -133,7 +133,15 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
             <input value={link} onChange={(e) => setLink(e.target.value)} placeholder={hi ? "लिंक या 26.91, 75.78" : "Link or 26.91, 75.78"} className="flex-1 min-w-0 bg-muted rounded-lg px-3 py-2 text-sm outline-none" />
             <button onClick={() => void doLink()} disabled={busy || !link.trim()} className="rounded-lg bg-primary text-primary-foreground px-3 text-sm font-semibold press disabled:opacity-50">{hi ? "सेट" : "Set"}</button>
           </div>
-          {pin && <iframe title="map" src={mapEmbedUrl(pin)} loading="lazy" referrerPolicy="no-referrer" className="w-full h-36 rounded-lg border-0" />}
+          {pin && (
+            <>
+              <iframe key={`${pin.lat},${pin.lng}`} title="map" src={mapEmbedUrl(pin)} loading="lazy" referrerPolicy="no-referrer" className="w-full h-36 rounded-lg border-0 bg-muted" />
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-muted-foreground tabular-nums">📍 {pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</span>
+                <a href={viewUrl(pin)} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary">{hi ? "Google Maps में देखें" : "View in Google Maps"}</a>
+              </div>
+            </>
+          )}
         </div>
         <label className="flex items-center gap-2 text-xs">
           <input type="checkbox" checked={nav} onChange={(e) => setNav(e.target.checked)} />

@@ -69,3 +69,5 @@ export const directionsUrl = (d: { lat: number; lng: number }) =>
   `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}&travelmode=walking`;
 export const mapEmbedUrl = (d: { lat: number; lng: number }) =>
   `https://maps.google.com/maps?q=${d.lat},${d.lng}&z=16&output=embed`;
+export const viewUrl = (d: { lat: number; lng: number }) =>
+  `https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}`;
