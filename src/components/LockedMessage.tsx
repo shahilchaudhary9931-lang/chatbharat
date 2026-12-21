@@ -9,10 +9,11 @@ import { resolveMapsLink } from "@/lib/maps-link.functions";
 export function RadarMap({ lat, lng, radius, height = 160 }: { lat: number; lng: number; radius: number; height?: number }) {
   const { z, rPx } = radarZoom(lat, radius, height * 0.36);
   return (
-    <div className="relative w-full overflow-hidden rounded-lg bg-muted" style={{ height }}>
-      <iframe key={`${lat},${lng},${z}`} title="map" src={`https://maps.google.com/maps?q=${lat},${lng}&z=${z}&output=embed`} loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full border-0 pointer-events-none" />
+    <div className="relative w-full overflow-hidden rounded-lg" style={{ height, background: "radial-gradient(circle at 50% 50%, #12361f 0 18%, #0d2a18 18% 36%, #0a2013 36% 54%, #081a10 54% 100%)" }}>
+      <iframe key={`${lat},${lng},${z}`} title="map" src={`https://maps.google.com/maps?q=${lat},${lng}&ll=${lat},${lng}&z=${z}&t=m&hl=en&output=embed`} loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full border-0 pointer-events-none" />
       <svg className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden>
-        <circle cx="50%" cy="50%" r={rPx} fill="rgba(245,180,0,.20)" stroke="rgb(245,180,0)" strokeWidth="2" />
+        <circle cx="50%" cy="50%" r={rPx} fill="rgba(245,180,0,.22)" stroke="rgb(245,180,0)" strokeWidth="2.5" />
+        <circle cx="50%" cy="50%" r="5" fill="#e11d48" stroke="#fff" strokeWidth="2" />
         <circle cx="50%" cy="50%" r={rPx} fill="none" stroke="rgb(245,180,0)" strokeWidth="2">
           <animate attributeName="r" from={rPx * 0.3} to={rPx} dur="2s" repeatCount="indefinite" />
           <animate attributeName="opacity" from="0.9" to="0" dur="2s" repeatCount="indefinite" />
