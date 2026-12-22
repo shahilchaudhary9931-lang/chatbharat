@@ -4,6 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { directionsUrl, fmtDist, getPosition, openLocked, parseLock, radarView, viewUrl, type LockKind } from "@/lib/location-lock";
 import { isShortMapsLink, parseCoords } from "@/lib/maps-parse";
 import { resolveMapsLink } from "@/lib/maps-link.functions";
+import { findPlace } from "@/lib/place-search.functions";
+import { findPlusCode, isShortCode, recoverOlc } from "@/lib/olc";
 
 /** Map centred exactly on the spot (OpenStreetMap tiles, so the circle is geometrically exact) with the unlock radius as a pulsing radar circle. */
 export function RadarMap({ lat, lng, radius, height = 160 }: { lat: number; lng: number; radius: number; height?: number }) {
@@ -125,6 +127,7 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
   const [link, setLink] = useState("");
   const [nav, setNav] = useState(true);
   const resolve = useServerFn(resolveMapsLink);
+  const search = useServerFn(findPlace);
   useEffect(() => setMounted(true), []);
   if (!mounted || !open) return null;
 
@@ -141,6 +144,13 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
     try {
       let c = parseCoords(v);
       if (!c && isShortMapsLink(v)) c = (await resolve({ data: { url: v } })).coords;
+      if (!c && v.length >= 2) c = (await search({ data: { q: v } })).coords;
+      if (!c) {
+        // short Plus Code with no usable locality: use the phone's position as the reference (works within ~50 km)
+        const pc = findPlusCode(v);
+        if (pc && isShortCode(pc.code)) { try { const p = await getPosition(); c = recoverOlc(pc.code, p.coords.latitude, p.coords.longitude); } catch { /* ignore */ } }
+      }
+      if (!c) setPin(null);
       if (c) { setPin(c); setNote(hi ? "Google Maps की जगह सेट हो गई ✓" : "Google Maps spot set ✓"); }
       else setNote(hi ? "इस लिंक में चुनी हुई जगह नहीं है (सिर्फ़ नक्शे का व्यू है, जो अक्सर आपकी मौजूदा लोकेशन होती है)। Maps में जगह पर देर तक दबाकर पिन लगाएँ, फिर Share → Copy link करें, या निर्देशांक (जैसे 26.91, 75.78) पेस्ट करें।" : "That link has no chosen spot (it is just a map view, usually your own current location). In Maps, long-press the place to drop a pin, then Share → Copy link, or paste the coordinates (e.g. 26.91, 75.78).");
     } catch { setNote(hi ? "लिंक खोल नहीं सके" : "Couldn't open that link"); }

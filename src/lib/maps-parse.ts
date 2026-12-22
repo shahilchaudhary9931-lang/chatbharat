@@ -1,8 +1,13 @@
+import { decodeOlc, findPlusCode, isShortCode } from "@/lib/olc";
+
 /** Pull "lat,lng" out of coordinates text or a Google Maps URL. Returns null if none found. */
 export function parseCoords(input: string): { lat: number; lng: number } | null {
   let t = input.trim().replace(/\+/g, " ");
   try { t = decodeURIComponent(t); } catch { t = t.replace(/%2C/gi, ","); }
   const ok = (a: number, b: number) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 ? { lat: a, lng: b } : null;
+  // full Plus Code (e.g. 7MXX4FF5+8G); short ones need a reference place and are resolved elsewhere
+  const pc = findPlusCode(t);
+  if (pc && !isShortCode(pc.code)) { const d = decodeOlc(pc.code); if (d && ok(d.lat, d.lng)) return d; }
   // DMS / hemisphere formats Google Maps shows: 26°54'44.6"N 75°47'14.3"E  or  26.9124° N, 75.7873° E
   const dms = t.match(/(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*["″]?\s*([NS])[\s,]*(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*["″]?\s*([EW])/i);
   if (dms) {
