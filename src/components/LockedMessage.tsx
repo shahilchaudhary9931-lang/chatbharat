@@ -170,11 +170,8 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
       <div className="w-full max-w-md rounded-t-2xl bg-card text-foreground p-5 shadow-2xl anim-slide-up space-y-3" onClick={(e) => e.stopPropagation()}>
         <div className="font-semibold">📍 {hi ? "लोकेशन-लॉक संदेश" : "Location-locked message"}</div>
         <div className="text-xs text-muted-foreground">{hi ? "संदेश तभी खुलेगा जब सामने वाला इस जगह के पास पहुँचेगा।" : "The message opens only when the other person reaches this spot."}</div>
-        <button onClick={() => void doPin()} disabled={busy} className="w-full rounded-xl border border-border py-2 text-sm font-medium press">
-          {hi ? "📍 मौजूदा लोकेशन" : "📍 Current location"}
-        </button>
         <div className="rounded-xl border border-border p-2 space-y-2">
-          <button onClick={() => window.open("https://www.google.com/maps", "_blank", "noopener")} className="w-full rounded-lg bg-muted py-2 text-sm font-medium press">
+          <button onClick={() => window.open("https://www.google.com/maps", "_blank", "noopener")} className="w-full rounded-xl bg-primary text-primary-foreground py-3.5 text-base font-semibold press">
             🗺️ {hi ? "Google Maps में जगह चुनें" : "Choose a spot in Google Maps"}
           </button>
           <div className="text-[11px] text-muted-foreground">{hi ? "Maps में जगह पर देर तक दबाएँ → निर्देशांक या शेयर लिंक कॉपी करके यहाँ पेस्ट करें।" : "In Maps, long-press the spot, copy the coordinates or share link, and paste it here."}</div>
@@ -205,6 +202,9 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
         </div>
         <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={3} placeholder={hi ? "गुप्त संदेश लिखें…" : "Write the secret message…"} className="w-full bg-muted rounded-xl px-3 py-2 text-sm outline-none resize-none" />
         {note && <div className="text-xs text-muted-foreground">{note}</div>}
+        <button onClick={() => void doPin()} disabled={busy} className="block mx-auto text-xs text-muted-foreground underline underline-offset-2 press">
+          📍 {hi ? "मेरी मौजूदा लोकेशन पिन करें" : "Pin my current location"}
+        </button>
         <div className="flex gap-2">
           <button onClick={onClose} className="flex-1 py-2.5 rounded-full bg-muted text-sm font-semibold press">{hi ? "रद्द करें" : "Cancel"}</button>
           <button onClick={() => void doSend()} disabled={busy || !pin || !text.trim()} className="flex-1 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold press disabled:opacity-50">{hi ? "लॉक करके भेजें" : "Lock & send"}</button>
