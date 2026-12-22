@@ -21,9 +21,14 @@ export function parseCoords(input: string): { lat: number; lng: number } | null 
     /[?&](?:q|ll|query|destination|center|daddr|sll)=(-?\d+(?:\.\d+)?)[, ]+(-?\d+(?:\.\d+)?)/,
     /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,                                  // map center
   ];
+  // "@lat,lng" is only the map VIEW centre (usually the user's own current location) — accept it
+  // only for place/search pages, never for a bare google.com/maps/@... view.
+  const viewOk = /\/maps\/(place|search)\//.test(t);
   for (const re of pats) {
     const m = t.match(re);
-    if (m) { const r = ok(Number(m[1]), Number(m[2])); if (r) return r; }
+    if (!m) continue;
+    if (re.source.startsWith("@") && !viewOk) continue;
+    const r = ok(Number(m[1]), Number(m[2])); if (r) return r;
   }
   return null;
 }

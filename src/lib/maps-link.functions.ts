@@ -23,11 +23,10 @@ export const resolveMapsLink = createServerFn({ method: "POST" })
       if (res.status >= 300 && res.status < 400 && loc) { url = new URL(loc, url); continue; }
       if (res.ok) {
         const text = (await res.text()).slice(0, 400_000);
-        // place pages carry the spot in the preview image (center=lat%2Clng), place data (!3d..!4d..) or @lat,lng
+        // Only trust page content for a real place page; a bare map view is centred on the visitor, not on a chosen spot.
+        if (!/\/maps\/place\//.test(url.pathname)) return { coords: null };
         const m = text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/)
-          ?? text.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
-          ?? text.match(/center=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/i)
-          ?? text.match(/\[null,null,(-?\d+\.\d+),(-?\d+\.\d+)\]/);
+          ?? text.match(/center=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/i);
         if (m) return { coords: parseCoords(`${m[1]}, ${m[2]}`) };
       }
       return { coords: null };

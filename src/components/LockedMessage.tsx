@@ -142,7 +142,7 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
       let c = parseCoords(v);
       if (!c && isShortMapsLink(v)) c = (await resolve({ data: { url: v } })).coords;
       if (c) { setPin(c); setNote(hi ? "Google Maps की जगह सेट हो गई ✓" : "Google Maps spot set ✓"); }
-      else setNote(hi ? "लिंक से जगह नहीं मिली। Maps में जगह दबाकर रखें, फिर निशान के निर्देशांक (जैसे 26.91, 75.78) या लिंक पेस्ट करें।" : "Couldn't read a spot from that. In Maps, long-press the place, then paste the coordinates (e.g. 26.91, 75.78) or the link.");
+      else setNote(hi ? "इस लिंक में चुनी हुई जगह नहीं है (सिर्फ़ नक्शे का व्यू है, जो अक्सर आपकी मौजूदा लोकेशन होती है)। Maps में जगह पर देर तक दबाकर पिन लगाएँ, फिर Share → Copy link करें, या निर्देशांक (जैसे 26.91, 75.78) पेस्ट करें।" : "That link has no chosen spot (it is just a map view, usually your own current location). In Maps, long-press the place to drop a pin, then Share → Copy link, or paste the coordinates (e.g. 26.91, 75.78).");
     } catch { setNote(hi ? "लिंक खोल नहीं सके" : "Couldn't open that link"); }
     finally { setBusy(false); }
   };
