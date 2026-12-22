@@ -24,9 +24,9 @@ export const resolveMapsLink = createServerFn({ method: "POST" })
       if (res.ok) {
         const text = (await res.text()).slice(0, 400_000);
         // place pages carry the spot in the preview image (center=lat%2Clng), place data (!3d..!4d..) or @lat,lng
-        const m = text.match(/center=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/i)
-          ?? text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/)
+        const m = text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/)
           ?? text.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
+          ?? text.match(/center=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/i)
           ?? text.match(/\[null,null,(-?\d+\.\d+),(-?\d+\.\d+)\]/);
         if (m) return { coords: parseCoords(`${m[1]}, ${m[2]}`) };
       }

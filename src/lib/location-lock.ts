@@ -78,3 +78,10 @@ export function radarZoom(lat: number, radiusM: number, px: number) {
   const z = Math.min(20, Math.max(3, Math.ceil(Math.log2((mpp0 * px) / radiusM))));
   return { z, rPx: radiusM / (mpp0 / 2 ** z) };
 }
+
+/** Web-mercator helpers for the radar map. */
+export function radarView(lat: number, radiusM: number, px: number) {
+  const mpp0 = 156543.03392 * Math.cos((lat * Math.PI) / 180);
+  const z = Math.min(19, Math.max(3, Math.floor(Math.log2((mpp0 * px) / radiusM))));
+  return { z, rPx: radiusM / (mpp0 / 2 ** z) };
+}

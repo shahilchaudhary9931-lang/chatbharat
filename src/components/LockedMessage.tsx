@@ -1,25 +1,43 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
-import { directionsUrl, fmtDist, getPosition, openLocked, parseLock, radarZoom, viewUrl, type LockKind } from "@/lib/location-lock";
+import { directionsUrl, fmtDist, getPosition, openLocked, parseLock, radarView, viewUrl, type LockKind } from "@/lib/location-lock";
 import { isShortMapsLink, parseCoords } from "@/lib/maps-parse";
 import { resolveMapsLink } from "@/lib/maps-link.functions";
 
-/** Google map (static, centred on the spot) with the unlock radius drawn as a pulsing radar circle. */
+/** Map centred exactly on the spot (OpenStreetMap tiles, so the circle is geometrically exact) with the unlock radius as a pulsing radar circle. */
 export function RadarMap({ lat, lng, radius, height = 160 }: { lat: number; lng: number; radius: number; height?: number }) {
-  const { z, rPx } = radarZoom(lat, radius, height * 0.36);
+  const { z, rPx: r } = radarView(lat, radius, height * 0.4);
+  const n = 2 ** z;
+  const x = ((lng + 180) / 360) * n;
+  const lr = (lat * Math.PI) / 180;
+  const y = ((1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2) * n;
+  const tx = Math.floor(x), ty = Math.floor(y);
+  const fx = (x - tx) * 256, fy = (y - ty) * 256;
+  const tiles: { k: string; l: number; t: number; src: string }[] = [];
+  for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+    const yy = ty + dy;
+    if (yy < 0 || yy >= n) continue;
+    const xx = (((tx + dx) % n) + n) % n;
+    tiles.push({ k: `${dx},${dy}`, l: dx * 256 - fx, t: dy * 256 - fy, src: `https://tile.openstreetmap.org/${z}/${xx}/${yy}.png` });
+  }
   return (
-    <div className="relative w-full overflow-hidden rounded-lg" style={{ height, background: "radial-gradient(circle at 50% 50%, #12361f 0 18%, #0d2a18 18% 36%, #0a2013 36% 54%, #081a10 54% 100%)" }}>
-      <iframe key={`${lat},${lng},${z}`} title="map" src={`https://maps.google.com/maps?q=${lat},${lng}&ll=${lat},${lng}&z=${z}&t=m&hl=en&output=embed`} loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full border-0 pointer-events-none" />
+    <div className="relative w-full overflow-hidden rounded-lg bg-[#e5e3df]" style={{ height }}>
+      <div className="absolute pointer-events-none" style={{ left: "50%", top: "50%", width: 0, height: 0 }}>
+        {tiles.map((t) => (
+          <img key={t.k} src={t.src} alt="" draggable={false} loading="lazy" referrerPolicy="no-referrer" className="absolute max-w-none select-none" style={{ left: t.l, top: t.t, width: 256, height: 256 }} />
+        ))}
+      </div>
       <svg className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden>
-        <circle cx="50%" cy="50%" r={rPx} fill="rgba(245,180,0,.22)" stroke="rgb(245,180,0)" strokeWidth="2.5" />
-        <circle cx="50%" cy="50%" r="5" fill="#e11d48" stroke="#fff" strokeWidth="2" />
-        <circle cx="50%" cy="50%" r={rPx} fill="none" stroke="rgb(245,180,0)" strokeWidth="2">
-          <animate attributeName="r" from={rPx * 0.3} to={rPx} dur="2s" repeatCount="indefinite" />
+        <circle cx="50%" cy="50%" r={r} fill="rgba(245,180,0,.25)" stroke="rgb(217,119,6)" strokeWidth="2.5" />
+        <circle cx="50%" cy="50%" r={r} fill="none" stroke="rgb(217,119,6)" strokeWidth="2">
+          <animate attributeName="r" from={r * 0.3} to={r} dur="2s" repeatCount="indefinite" />
           <animate attributeName="opacity" from="0.9" to="0" dur="2s" repeatCount="indefinite" />
         </circle>
+        <circle cx="50%" cy="50%" r="5" fill="#e11d48" stroke="#fff" strokeWidth="2" />
       </svg>
       <div className="absolute left-2 bottom-1.5 rounded-full bg-black/60 text-white text-[10px] px-2 py-0.5">{fmtDist(radius)}</div>
+      <div className="absolute right-1 bottom-0.5 text-[8px] text-black/60">© OpenStreetMap</div>
     </div>
   );
 }
