@@ -161,7 +161,7 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
         <div className="font-semibold">📍 {hi ? "लोकेशन-लॉक संदेश" : "Location-locked message"}</div>
         <div className="text-xs text-muted-foreground">{hi ? "संदेश तभी खुलेगा जब सामने वाला इस जगह के पास पहुँचेगा।" : "The message opens only when the other person reaches this spot."}</div>
         <button onClick={() => void doPin()} disabled={busy} className="w-full rounded-xl border border-border py-2 text-sm font-medium press">
-          {pin ? (hi ? "✓ पिन हुआ — फिर से अपडेट करें" : "✓ Pinned — update") : hi ? "मेरी मौजूदा लोकेशन पिन करें" : "Pin my current location"}
+          {hi ? "📍 मौजूदा लोकेशन" : "📍 Current location"}
         </button>
         <div className="rounded-xl border border-border p-2 space-y-2">
           <button onClick={() => window.open("https://www.google.com/maps", "_blank", "noopener")} className="w-full rounded-lg bg-muted py-2 text-sm font-medium press">

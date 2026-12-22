@@ -21,14 +21,8 @@ export const resolveMapsLink = createServerFn({ method: "POST" })
       const res = await fetch(url.toString(), { redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36", "accept-language": "en-US,en;q=0.9", cookie: "CONSENT=YES+1; SOCS=CAI" } });
       const loc = res.headers.get("location");
       if (res.status >= 300 && res.status < 400 && loc) { url = new URL(loc, url); continue; }
-      if (res.ok) {
-        const text = (await res.text()).slice(0, 400_000);
-        // Only trust page content for a real place page; a bare map view is centred on the visitor, not on a chosen spot.
-        if (!/\/maps\/place\//.test(url.pathname)) return { coords: null };
-        const m = text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/)
-          ?? text.match(/center=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/i);
-        if (m) return { coords: parseCoords(`${m[1]}, ${m[2]}`) };
-      }
+      // No coordinates in any redirect URL => do NOT guess from page content: Google fills pages with a
+      // viewport near the *visitor* (this server / the user), which is exactly the wrong spot.
       return { coords: null };
     }
     return { coords: null };
