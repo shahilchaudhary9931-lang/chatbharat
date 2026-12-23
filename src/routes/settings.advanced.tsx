@@ -1,3 +1,4 @@
+import { IconBadge, Ic } from "@/components/AppIcon";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SettingsHeader, Section } from "@/components/SettingsShell";
@@ -82,7 +83,7 @@ function AdvancedSettings() {
       <SettingsHeader title={hi ? "एडवांस सेटिंग्स" : "Advanced settings"} back="/settings" />
       <Section title={hi ? "आवाज़ें" : "Sounds"}>
         <div className="flex items-center gap-4 py-3.5 px-4 border-b border-border/60">
-          <span className="w-9 h-9 rounded-full flex items-center justify-center bg-muted text-base shrink-0">{master ? "🔔" : "🔕"}</span>
+          <IconBadge icon={master ? "🔔" : "🔕"} />
           <div className="flex-1 min-w-0">
             <div className="text-[15px] font-medium">{hi ? "सभी आवाज़ें" : "All sounds"}</div>
             <div className="text-xs text-muted-foreground">{hi ? "बंद करने पर नीचे की सभी आवाज़ें बंद" : "Turn off to silence everything below"}</div>
@@ -103,7 +104,7 @@ function AdvancedSettings() {
             <div className="text-sm font-semibold" style={{ color: "var(--color-primary)" }}>{vol}%</div>
           </div>
           <div className="flex items-center gap-3">
-            <span aria-hidden>🔈</span>
+            <Ic e="🔈" />
             <input
               data-no-sound
               type="range"
@@ -121,7 +122,7 @@ function AdvancedSettings() {
               onPointerUp={() => playSound("tap", true)}
               onKeyUp={() => playSound("tap", true)}
             />
-            <span aria-hidden>🔊</span>
+            <Ic e="🔊" />
           </div>
           <div className="text-xs text-muted-foreground mt-1.5">
             {hi ? "कम या ज़्यादा करें। छोड़ने पर नमूना बजेगा।" : "Make sounds quieter or louder. A sample plays when you let go."}

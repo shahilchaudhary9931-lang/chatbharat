@@ -1,3 +1,4 @@
+import { Ic } from "@/components/AppIcon";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -290,7 +291,7 @@ function Home() {
         <ul key="chats" className="flex-1 anim-stagger">
           {invites.map((iv) => (
             <li key={`inv-${iv.groupId}`} className="px-4 py-3 border-b border-border/60 bg-primary/5">
-              <div className="text-sm font-semibold truncate">👥 {iv.name}</div>
+              <div className="text-sm font-semibold truncate inline-flex items-center gap-1.5 max-w-full"><Ic e="👥" size={15} className="shrink-0" /> {iv.name}</div>
               <div className="text-xs text-muted-foreground mb-2">
                 {lang === "hi"
                   ? `${iv.invitedBy ? iv.invitedBy + " ने" : "किसी ने"} आपको ग्रुप में बुलाया है`
@@ -348,7 +349,7 @@ function Home() {
                   />
                   <div className="flex-1 min-w-0 border-b border-border/60 pb-3 -mb-3">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold truncate">👥 {g.name}</span>
+                      <span className="font-semibold truncate inline-flex items-center gap-1.5 max-w-full"><Ic e="👥" size={15} className="shrink-0" /> {g.name}</span>
                       <span className={`text-xs ${g.unread > 0 ? "text-primary font-semibold" : "text-muted-foreground"}`}>
                         {new Date(g.lastAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </span>

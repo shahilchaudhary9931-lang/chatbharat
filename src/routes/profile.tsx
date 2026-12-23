@@ -1,3 +1,4 @@
+import { IconBadge } from "@/components/AppIcon";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PhotoCropper } from "@/components/PhotoCropper";
 import { ShareCardModal } from "@/components/ShareCard";
@@ -319,7 +320,7 @@ function Profile() {
 function Row({ icon, label, children }: { icon: string; label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-4 py-3 border-b border-border/60">
-      <span className="text-xl pt-0.5" aria-hidden>{icon}</span>
+      <IconBadge icon={icon} className="mt-0.5" />
       <div className="flex-1 min-w-0">
         <div className="text-xs text-muted-foreground uppercase tracking-wide font-semibold">{label}</div>
         <div className="mt-1">{children}</div>

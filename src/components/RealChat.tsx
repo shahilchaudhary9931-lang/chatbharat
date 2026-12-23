@@ -1,3 +1,4 @@
+import { Ic } from "@/components/AppIcon";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -150,7 +151,7 @@ const MessageRow = memo(function MessageRow({
           </>
         )}
         <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
-          {pinned && !m.deleted_for_everyone && <span aria-label="pinned">📌</span>}
+          {pinned && !m.deleted_for_everyone && <span aria-label="pinned"><Ic e="📌" size={12} /></span>}
           {timeOf(m.created_at)}
         {fromMe && !m.deleted_for_everyone && <Ticks status={m.deliveryState === "sending" ? "sent" : m.read_at && receipts ? "seen" : "delivered"} />}
         {m.deliveryState === "failed" && (
@@ -730,7 +731,7 @@ export function RealChat({ peerId }: { peerId: string }) {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" /></svg>
           </button>
         )}
-        <button onClick={() => setGamesOpen(true)} className="p-2 rounded-full hover:bg-white/10 press text-lg leading-none" aria-label="games">🎮</button>
+        <button onClick={() => setGamesOpen(true)} className="p-2 rounded-full hover:bg-white/10 press text-lg leading-none" aria-label="games"><Ic e="🎮" size={22} /></button>
         <div className="relative">
           <button onClick={() => setMenuOpen((v) => !v)} className="p-2 rounded-full hover:bg-white/10 press" aria-label="menu">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
@@ -781,7 +782,7 @@ export function RealChat({ peerId }: { peerId: string }) {
           onClick={() => (pinnedMsgs.length === 1 ? jumpTo(pinnedMsgs[0].msg.id) : setPinsOpen(true))}
           className="shrink-0 flex items-center gap-2 px-3 py-2 bg-card border-b border-border text-left press"
         >
-          <span className="text-base">📌</span>
+          <Ic e="📌" size={18} />
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-semibold text-primary">
               {hi ? "पिन किए गए संदेश" : "Pinned messages"}{pinnedMsgs.length > 1 ? ` (${pinnedMsgs.length})` : ""}
@@ -901,7 +902,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       {pinsOpen && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 anim-fade" onClick={() => setPinsOpen(false)}>
           <div className="w-full max-w-sm m-3 max-h-[70dvh] flex flex-col rounded-2xl bg-card border border-border shadow-xl overflow-hidden anim-slide-up" onClick={(e) => e.stopPropagation()}>
-            <div className="px-4 py-3 text-sm font-semibold border-b border-border">📌 {hi ? "पिन किए गए संदेश" : "Pinned messages"}</div>
+            <div className="px-4 py-3 text-sm font-semibold border-b border-border inline-flex items-center gap-2 w-full"><Ic e="📌" size={16} /> {hi ? "पिन किए गए संदेश" : "Pinned messages"}</div>
             <div className="overflow-y-auto">
               {pinnedMsgs.map(({ msg }) => (
                 <div key={msg.id} className="flex items-center gap-2 px-4 py-3 border-b border-border last:border-b-0">
@@ -1005,7 +1006,7 @@ export function RealChat({ peerId }: { peerId: string }) {
               onClick={() => { setShowInfo(false); setShowGallery(true); }}
               className="w-full mt-4 flex items-center justify-between rounded-xl bg-muted px-4 py-3 text-sm font-medium press"
             >
-              <span>🖼️ {hi ? "मीडिया, लिंक" : "Media & links"}</span>
+              <span className="inline-flex items-center gap-2"><Ic e="🖼️" /> {hi ? "मीडिया, लिंक" : "Media & links"}</span>
               <span className="text-muted-foreground">›</span>
             </button>
             <div className="w-full flex gap-2 mt-3">

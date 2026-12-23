@@ -1,3 +1,4 @@
+import { IconBadge } from "@/components/AppIcon";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
@@ -28,7 +29,7 @@ export function SettingsRow({
       onClick={onClick}
       className={`w-full text-left flex items-center gap-4 py-3.5 px-4 border-b border-border/60 hover-lift press ${danger ? "text-destructive" : ""}`}
     >
-      {icon && <span className="w-9 h-9 rounded-full flex items-center justify-center bg-muted text-base shrink-0">{icon}</span>}
+      {icon && <IconBadge icon={icon} danger={danger} />}
       <div className="flex-1 min-w-0">
         <div className="text-[15px] font-medium truncate">{title}</div>
         {subtitle && <div className="text-xs text-muted-foreground mt-0.5 truncate">{subtitle}</div>}

@@ -1,3 +1,4 @@
+import { Ic } from "@/components/AppIcon";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SettingsHeader, Section, SettingsRow } from "@/components/SettingsShell";
@@ -67,7 +68,7 @@ function AppLockPage() {
       <SettingsHeader title="App lock" back="/settings" />
       <div className="px-6 py-6 text-center">
         <div className="w-14 h-14 rounded-full mx-auto flex items-center justify-center text-2xl"
-          style={{ background: "color-mix(in oklab, var(--color-primary) 15%, transparent)" }}>🔐</div>
+          style={{ background: "color-mix(in oklab, var(--color-primary) 15%, transparent)" }}><Ic e="🔐" size={26} className="text-primary" /></div>
         <p className="text-xs text-muted-foreground mt-3 max-w-xs mx-auto">
           Ask for a PIN or your phone&apos;s fingerprint / face lock when KOTHRIX opens or comes back from the background. It protects the app on this phone only.
         </p>

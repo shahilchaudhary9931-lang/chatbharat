@@ -1,3 +1,4 @@
+import { Ic } from "@/components/AppIcon";
 import { playSound } from "@/lib/ui-sound";
 import { LockedBody, LockComposeSheet, type LockDraft } from "@/components/LockedMessage";
 import { LOCK_PREFIX, isLockText, sendLockedMessage } from "@/lib/location-lock";
@@ -555,7 +556,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   if (ready && missing) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-8 text-center bg-background">
-        <div className="text-4xl">👥</div>
+        <div className="text-primary"><Ic e="👥" size={40} /></div>
         <p className="text-sm text-muted-foreground">
           {hi ? "ये ग्रुप नहीं मिला, या आप अब इसके सदस्य नहीं हैं।" : "This group wasn't found, or you're no longer a member."}
         </p>
@@ -599,7 +600,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
             </div>
           </div>
         </button>
-        <button onClick={() => setGamesOpen(true)} className="p-2 rounded-full hover:bg-white/10 press text-lg leading-none" aria-label="games">🎮</button>
+        <button onClick={() => setGamesOpen(true)} className="p-2 rounded-full hover:bg-white/10 press text-lg leading-none" aria-label="games"><Ic e="🎮" size={22} /></button>
         <button onClick={() => setShowInfo(true)} className="p-2 rounded-full hover:bg-white/10 press" aria-label="info">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
         </button>
@@ -609,7 +610,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
         <div ref={innerRef} className="space-y-1.5" style={{ willChange: "transform" }}>
         {group && aboutText && group.about_show && !bannerHidden && (
           <div className="mb-2 rounded-2xl border border-border bg-card/90 px-3 py-2 text-xs flex items-start gap-2 shadow-sm anim-pop">
-            <span aria-hidden>📢</span>
+            <Ic e="📢" size={16} />
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-primary mb-0.5">{hi ? "एडमिन की ओर से" : "From the admins"}</div>
               <div className="whitespace-pre-wrap break-words">{aboutText}</div>
@@ -897,7 +898,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   onClick={() => void openInvite()}
                   className="w-full flex items-center justify-between rounded-xl bg-muted px-4 py-3 text-sm font-medium press mb-2"
                 >
-                  <span>🔗 {hi ? "इन्वाइट लिंक और QR कार्ड" : "Invite link & QR card"}</span>
+                  <span className="inline-flex items-center gap-2"><Ic e="🔗" /> {hi ? "इन्वाइट लिंक और QR कार्ड" : "Invite link & QR card"}</span>
                   <span className="text-muted-foreground">›</span>
                 </button>
               )}
@@ -912,7 +913,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                 onClick={() => { setShowInfo(false); setShowGallery(true); }}
                 className="w-full flex items-center justify-between rounded-xl bg-muted px-4 py-3 text-sm font-medium press"
               >
-                <span>🖼️ {hi ? "मीडिया, लिंक" : "Media & links"}</span>
+                <span className="inline-flex items-center gap-2"><Ic e="🖼️" /> {hi ? "मीडिया, लिंक" : "Media & links"}</span>
                 <span className="text-muted-foreground">›</span>
               </button>
             </div>

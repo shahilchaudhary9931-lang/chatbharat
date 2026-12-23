@@ -1,3 +1,4 @@
+import { IconBadge } from "@/components/AppIcon";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -79,7 +80,7 @@ function BlockedPage() {
 
       <Section>
         <button onClick={() => setOpen(true)} className="w-full flex items-center gap-3 px-4 py-3 text-left press">
-          <span className="w-11 h-11 rounded-full bg-muted grid place-items-center text-lg">➕</span>
+          <IconBadge icon="➕" className="!w-11 !h-11" />
           <span className="text-[15px] font-medium">Block a user</span>
         </button>
       </Section>
