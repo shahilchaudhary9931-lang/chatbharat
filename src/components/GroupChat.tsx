@@ -1,3 +1,6 @@
+import { MentionJump, PinnedStrip, SeenBy } from "@/components/chat-extras/GroupContext";
+import { activeMentionQuery, applyMention, mentionsName } from "@/lib/mentions";
+import { readPrivacy } from "@/lib/privacy-store";
 import { MessageExtras, ReactBurst } from "@/components/chat-extras/MessageExtras";
 import { getDraftText, setDraftText } from "@/lib/drafts";
 import { getQuickEmoji, useTapGesture } from "@/lib/use-tap-gesture";
@@ -31,8 +34,7 @@ import {
   addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
   fetchGroupReactions, setGroupReaction, removeGroupReaction, fetchHiddenIds, hideGroupMessage, updateGroupProfile, photoToDataUrl, setMemberRole, MAX_GROUP_ADMINS, getGroupInviteToken, resetGroupInviteToken,
-  type GroupInfo, type GroupMessage, type GroupReaction,
-} from "@/lib/group-db";
+  type GroupInfo, type GroupMessage, type GroupReaction, fetchGroupPins, fetchGroupReads, groupReadAt, pinGroupMessage, touchGroupRead, unpinGroupMessage, type GroupPin, type GroupRead,} from "@/lib/group-db";
 
 // Overlays are portalled to <body>: pages animate with transform, which traps `fixed` children.
 function Sheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
@@ -72,6 +74,13 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [draft, setDraft] = useState(() => getDraftText(`grp:${groupId}`));
   useEffect(() => { setDraftText(`grp:${groupId}`, draft); }, [draft, groupId]);
   const [burstId, setBurstId] = useState<string | null>(null);
+  const [pins, setPins] = useState<GroupPin[]>([]);
+  const [pinIdx, setPinIdx] = useState(0);
+  const [reads, setReads] = useState<GroupRead[]>([]);
+  const [seenMentions, setSeenMentions] = useState<Set<string>>(new Set());
+  const [jumpDir, setJumpDir] = useState<"up" | "down">("down");
+  const [hlId, setHlId] = useState<string | null>(null);
+  const readBase = useRef(groupReadAt(groupId));
   const gPress = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gStart = useRef<{ x: number; y: number } | null>(null);
   const gLong = useRef(false);
@@ -316,6 +325,93 @@ export function GroupChat({ groupId }: { groupId: string }) {
   }, [group, hi]);
 
   const visibleMessages = useMemo(() => messages.filter((m) => !hidden.has(m.id)), [messages, hidden]);
+
+  // ---- pinned decision/plan strip, mentions, seen-by ----
+  const myName = group?.members.find((x) => x.user_id === user?.id)?.name;
+  const pinnedMsgs = useMemo(
+    () => pins.map((p) => visibleMessages.find((m) => m.id === p.message_id)).filter((m): m is GroupMessage => !!m),
+    [pins, visibleMessages],
+  );
+  const mentionMsgs = useMemo(
+    () => visibleMessages.filter((m) => m.sender_id !== user?.id && !m.deliveryState && m.created_at > readBase.current && mentionsName(m.message_text, myName)),
+    [visibleMessages, user?.id, myName],
+  );
+  const unseenMentions = useMemo(() => mentionMsgs.filter((m) => !seenMentions.has(m.id)), [mentionMsgs, seenMentions]);
+  const lastOwnId = useMemo(() => {
+    for (let i = visibleMessages.length - 1; i >= 0; i--) { const m = visibleMessages[i]; if (m.sender_id === user?.id && !m.deliveryState) return m.id; }
+    return null;
+  }, [visibleMessages, user?.id]);
+  const receiptsOn = readPrivacy().readReceipts;
+
+  const scrollToMsg = (id: string) => {
+    const el = document.getElementById(`gmsg-${id}`), main = mainRef.current;
+    if (!el || !main) return;
+    const r = el.getBoundingClientRect(), mr = main.getBoundingClientRect();
+    main.scrollTo({ top: main.scrollTop + (r.top - mr.top) - 70, behavior: "smooth" });
+    setHlId(id);
+    setTimeout(() => setHlId((h) => (h === id ? null : h)), 1800);
+  };
+
+  useEffect(() => {
+    if (!user) return;
+    let on = true;
+    void fetchGroupPins(groupId).then((p) => on && setPins(p));
+    void fetchGroupReads(groupId).then((r) => on && setReads(r));
+    const ch = supabase
+      .channel(`group-ctx-${groupId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "group_pins", filter: `group_id=eq.${groupId}` }, () => { void fetchGroupPins(groupId).then((p) => on && setPins(p)); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "group_reads", filter: `group_id=eq.${groupId}` }, (payload) => {
+        const n = payload.new as GroupRead;
+        if (n?.user_id) setReads((prev) => [...prev.filter((r) => r.user_id !== n.user_id), n]);
+      })
+      .subscribe();
+    return () => { on = false; void supabase.removeChannel(ch); };
+  }, [user, groupId]);
+
+  // tell the group we've read up to now (only if our own read receipts are on)
+  useEffect(() => {
+    if (!user || !ready || !messages.length || !readPrivacy().readReceipts) return;
+    const t = setTimeout(() => { if (document.visibilityState === "visible") void touchGroupRead(groupId, user.id); }, 1200);
+    return () => clearTimeout(t);
+  }, [user, ready, messages.length, groupId]);
+
+  // an @mention counts as seen once ~60% of its bubble has been on screen
+  useEffect(() => {
+    const root = mainRef.current;
+    if (!root || !mentionMsgs.length) return;
+    const io = new IntersectionObserver((es) => {
+      const ids = es.filter((e) => e.isIntersecting).map((e) => (e.target as HTMLElement).dataset.mid!).filter(Boolean);
+      if (ids.length) setSeenMentions((prev) => { const n = new Set(prev); ids.forEach((i) => n.add(i)); return n; });
+    }, { root, threshold: 0.6 });
+    mentionMsgs.forEach((m) => { const el = document.getElementById(`gmsg-${m.id}`); if (el) { el.dataset.mid = m.id; io.observe(el); } });
+    return () => io.disconnect();
+  }, [mentionMsgs]);
+
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main || !unseenMentions.length) return;
+    const calc = () => {
+      const el = document.getElementById(`gmsg-${unseenMentions[0].id}`);
+      if (!el) return;
+      setJumpDir(el.getBoundingClientRect().bottom < main.getBoundingClientRect().top ? "up" : "down");
+    };
+    calc();
+    main.addEventListener("scroll", calc, { passive: true });
+    return () => main.removeEventListener("scroll", calc);
+  }, [unseenMentions]);
+
+  const mq = activeMentionQuery(draft);
+  const mentionCandidates = mq === null ? [] : (group?.members ?? [])
+    .filter((x) => x.status === "active" && x.user_id !== user?.id && x.name.toLowerCase().includes(mq.toLowerCase()))
+    .slice(0, 5);
+
+  const togglePin = async (m: GroupMessage) => {
+    const pinnedNow = pins.some((p) => p.message_id === m.id);
+    if (!pinnedNow && pins.length >= 5) { flash(hi ? "ज़्यादा से ज़्यादा 5 पिन" : "Max 5 pinned messages"); return; }
+    const err = pinnedNow ? await unpinGroupMessage(groupId, m.id) : await pinGroupMessage(groupId, m.id);
+    if (err) { flash(hi ? "पिन नहीं हुआ (SQL 24 चलाएँ)" : "Couldn't pin (run SQL 24)"); return; }
+    setPins(await fetchGroupPins(groupId));
+  };
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const me = group?.members.find((m) => m.user_id === user?.id);
   const isAdmin = me?.role === "admin";
@@ -627,6 +723,19 @@ export function GroupChat({ groupId }: { groupId: string }) {
         </button>
       </header>
 
+      {pinnedMsgs.length > 0 && (() => {
+        const pm = pinnedMsgs[pinIdx % pinnedMsgs.length];
+        return (
+          <PinnedStrip
+            hi={hi}
+            index={pinIdx % pinnedMsgs.length}
+            total={pinnedMsgs.length}
+            text={pm.message_text && !isLockText(pm.message_text) ? pm.message_text.replace(/\s+/g, " ") : hi ? "संदेश" : "Message"}
+            onTap={() => { scrollToMsg(pm.id); setPinIdx((i) => i + 1); }}
+          />
+        );
+      })()}
+
       <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto overscroll-none px-3 py-3" style={{ scrollBehavior: "smooth", WebkitOverflowScrolling: "touch" }}>
         <div ref={innerRef} className="space-y-1.5" style={{ willChange: "transform" }}>
         {group && aboutText && group.about_show && !bannerHidden && (
@@ -650,9 +759,9 @@ export function GroupChat({ groupId }: { groupId: string }) {
           const showName = !fromMe && prev?.sender_id !== m.sender_id;
           const rx = reactions.filter((r) => r.message_id === m.id);
           return (
-            <div key={m.id} className={`flex flex-col ${fromMe ? "items-end" : "items-start"}`}>
+            <div key={m.id} id={`gmsg-${m.id}`} className={`flex flex-col rounded-xl transition-colors duration-500 ${hlId === m.id ? "bg-primary/15" : ""} ${fromMe ? "items-end" : "items-start"}`}>
               <div
-                className={`relative select-none [-webkit-touch-callout:none] max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? "anim-bubble" : ""}`}
+                className={`relative select-none [-webkit-touch-callout:none] ${!fromMe && mentionsName(m.message_text, myName) ? "ring-2 ring-primary/50" : ""} max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? "anim-bubble" : ""}`}
                 style={{
                   background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
                   color: "var(--color-foreground)",
@@ -711,11 +820,20 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   {rx.length > 1 && <span className="text-[10px] text-muted-foreground ml-0.5">{rx.length}</span>}
                 </button>
               )}
+              {receiptsOn && lastOwnId === m.id && (() => {
+                const people = reads
+                  .filter((r) => r.user_id !== user?.id && r.last_read_at >= m.created_at)
+                  .map((r) => group?.members.find((x) => x.user_id === r.user_id))
+                  .filter((x): x is NonNullable<typeof x> => !!x && x.status === "active")
+                  .map((x) => ({ id: x.user_id, name: x.name, avatar: x.avatar, hue: hueFor(x.user_id) }));
+                return <SeenBy people={people} />;
+              })()}
             </div>
           );
         })}
         <div ref={bottomRef} />
         </div>
+        {unseenMentions.length > 0 && <MentionJump count={unseenMentions.length} dir={jumpDir} onTap={() => scrollToMsg(unseenMentions[0].id)} />}
       </main>
 
       {toast && (
@@ -723,7 +841,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
       )}
 
       <LockComposeSheet open={lockOpen} onClose={() => setLockOpen(false)} onSend={sendLock} hi={hi} />
-      <div className="px-3 pt-1 shrink-0" style={{ paddingBottom: vvH != null && stableH.current - vvH > 120 ? 2 : 12 }}>
+      <div className="relative px-3 pt-1 shrink-0" style={{ paddingBottom: vvH != null && stableH.current - vvH > 120 ? 2 : 12 }}>
         {replyTo && (
           <div className="mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
             <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
@@ -731,6 +849,21 @@ export function GroupChat({ groupId }: { groupId: string }) {
               <div className="text-xs truncate text-muted-foreground">{replyTo.message_text || (replyTo.attachment_path ? "🎤 Voice message" : "")}</div>
             </div>
             <button onClick={() => setReplyTo(null)} className="p-1 text-muted-foreground" aria-label="cancel">✕</button>
+          </div>
+        )}
+        {mentionCandidates.length > 0 && (
+          <div className="absolute left-3 right-3 bottom-full mb-1 rounded-2xl border border-border bg-card shadow-lg overflow-hidden anim-pop z-20">
+            {mentionCandidates.map((c) => (
+              <button
+                key={c.user_id}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => { setDraft((d) => applyMention(d, c.name)); inputRef.current?.focus({ preventScroll: true }); }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-muted/60 press"
+              >
+                <Avatar name={c.name} hue={hueFor(c.user_id)} size={28} src={c.avatar} />
+                <span className="text-sm font-medium">@{c.name}</span>
+              </button>
+            ))}
           </div>
         )}
         <div className="relative flex items-end gap-2">
@@ -788,6 +921,14 @@ export function GroupChat({ groupId }: { groupId: string }) {
             style={{ animationDelay: "70ms" }}
             onClick={(e) => e.stopPropagation()}
           >
+            {isAdmin && !actionMsg.deliveryState && (
+              <button
+                onClick={() => { void togglePin(actionMsg); setActionMsg(null); }}
+                className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press border-b border-slate-900/10"
+              >
+                {pins.some((p) => p.message_id === actionMsg.id) ? (hi ? "पिन हटाएँ" : "Unpin") : (hi ? "फ़ैसला/प्लान के रूप में पिन करें" : "Pin as decision / plan")}
+              </button>
+            )}
             <button
               onClick={() => { setReplyTo(actionMsg); setActionMsg(null); }}
               className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press"

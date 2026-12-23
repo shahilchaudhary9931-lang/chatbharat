@@ -368,3 +368,29 @@ export async function joinGroupByToken(token: string): Promise<{ groupId: string
   const { data, error } = await db.rpc("join_group_by_token", { _token: token });
   return error ? { groupId: null, error: error.message } : { groupId: data as string, error: "" };
 }
+
+// ---- pinned decision/plan strip + seen-by (24_group_context.sql). All calls fail soft if the SQL isn't run yet. ----
+export interface GroupPin { group_id: string; message_id: string; pinned_by: string; created_at: string }
+export interface GroupRead { group_id: string; user_id: string; last_read_at: string }
+
+export const groupReadAt = (groupId: string) => readAt(groupId);
+
+export async function fetchGroupPins(groupId: string): Promise<GroupPin[]> {
+  const { data, error } = await db.from("group_pins").select("*").eq("group_id", groupId).order("created_at", { ascending: false });
+  return error ? [] : ((data ?? []) as GroupPin[]);
+}
+export async function pinGroupMessage(groupId: string, messageId: string): Promise<string> {
+  const { error } = await db.from("group_pins").insert({ group_id: groupId, message_id: messageId });
+  return error ? String(error.message ?? "error") : "";
+}
+export async function unpinGroupMessage(groupId: string, messageId: string): Promise<string> {
+  const { error } = await db.from("group_pins").delete().eq("group_id", groupId).eq("message_id", messageId);
+  return error ? String(error.message ?? "error") : "";
+}
+export async function fetchGroupReads(groupId: string): Promise<GroupRead[]> {
+  const { data, error } = await db.from("group_reads").select("*").eq("group_id", groupId);
+  return error ? [] : ((data ?? []) as GroupRead[]);
+}
+export async function touchGroupRead(groupId: string, userId: string): Promise<void> {
+  await db.from("group_reads").upsert({ group_id: groupId, user_id: userId, last_read_at: new Date().toISOString() }, { onConflict: "group_id,user_id" });
+}
