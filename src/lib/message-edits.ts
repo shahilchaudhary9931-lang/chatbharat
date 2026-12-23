@@ -22,7 +22,7 @@ export function canEditMessage(m: {
   attachment_path?: string | null; deleted_for_everyone?: boolean; deliveryState?: string;
 }, me: string | undefined | null): boolean {
   if (!me || m.sender_id !== me || m.deleted_for_everyone || m.deliveryState) return false;
-  if (m.message_text.startsWith("📍LOCK|")) return false;
+  if (m.message_text.startsWith("📍LOCK|") || m.message_text.startsWith("📊POLL|")) return false;
   if (m.attachment_type?.startsWith("audio/")) return false;
   if (!m.message_text.trim() && !m.attachment_path) return false;
   return Date.now() - new Date(m.created_at).getTime() < EDIT_WINDOW_MS;

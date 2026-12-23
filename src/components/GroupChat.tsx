@@ -36,7 +36,9 @@ import { GameLauncher } from "@/components/games/GameLauncher";
 import { MessageCardModal } from "@/components/MessageCardModal";
 import { SpoilerBlock } from "@/components/chat-extras/Spoiler";
 import { isSpoilerOpen, isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/spoiler";
-import { EyeOff, Pencil, X as XIcon } from "lucide-react";
+import { BarChart3, EyeOff, Pencil, X as XIcon } from "lucide-react";
+import { AnswerBadge, PollBody, PollSheet, TurnIntoPollChip } from "@/components/chat-extras/Poll";
+import { buildPollText, detectPollDraft, isPollText, pollPreview, useGroupAnswers, useGroupPollVotes, type PollData } from "@/lib/group-poll";
 import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHistory";
 import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
 import { tick } from "@/lib/feedback";
@@ -115,6 +117,10 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [editing, setEditing] = useState<GroupMessage | null>(null);
   const [editHist, setEditHist] = useState<MsgEdit[] | null>(null);
   const savedDraft = useRef("");
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollInit, setPollInit] = useState<PollData | null>(null);
+  const { votes: pollVotes, castVote } = useGroupPollVotes(groupId, ready && !!user, user?.id);
+  const { answers, mark: markAnswer, unmark: unmarkAnswer } = useGroupAnswers(groupId, ready && !!user);
   const { edits, refresh: refreshEdits } = useMessageEdits("group", groupId, messages.map((x) => x.id), ready && !!user);
   const [reactions, setReactions] = useState<GroupReaction[]>([]);
   const [replyTo, setReplyTo] = useState<GroupMessage | null>(null);
@@ -124,7 +130,13 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+  }, [draft]);
   const toBottom = () => requestAnimationFrame(() => mainRef.current?.scrollTo({ top: mainRef.current.scrollHeight, behavior: "smooth" }));
   useOverscrollStretch(mainRef);
   const innerRef = useRef<HTMLDivElement>(null);
@@ -551,6 +563,29 @@ export function GroupChat({ groupId }: { groupId: string }) {
     void transmit(msg);
   };
 
+  const pollDraft = editing || spoilerOn ? null : detectPollDraft(draft);
+
+  const openPoll = (init: PollData | null) => { setPollInit(init); setPollOpen(true); };
+
+  const sendPoll = (q: string, o: string[]) => {
+    if (!user) return;
+    const msg: GroupMessage = {
+      id: crypto.randomUUID(),
+      group_id: groupId,
+      sender_id: user.id,
+      message_text: buildPollText(q, o),
+      created_at: new Date().toISOString(),
+      reply_to_id: null,
+      deliveryState: "sending",
+    };
+    setPollOpen(false);
+    if (pollInit) setDraft(""); // the typed options became the poll
+    setMessages((prev) => [...prev, msg]);
+    playSound("sent");
+    void transmit(msg);
+    toBottom();
+  };
+
   const sendLock = async (d: LockDraft): Promise<string> => {
     if (!user) return "";
     const id = crypto.randomUUID();
@@ -807,7 +842,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
             hi={hi}
             index={pinIdx % pinnedMsgs.length}
             total={pinnedMsgs.length}
-            text={pm.message_text && !isLockText(pm.message_text) && !isSpoilerText(pm.message_text) ? pm.message_text.replace(/\s+/g, " ") : hi ? "संदेश" : "Message"}
+            text={pm.message_text && isPollText(pm.message_text) ? pollPreview(pm.message_text) : pm.message_text && !isLockText(pm.message_text) && !isSpoilerText(pm.message_text) ? pm.message_text.replace(/\s+/g, " ") : hi ? "संदेश" : "Message"}
             onTap={() => { scrollToMsg(pm.id); setPinIdx((i) => i + 1); }}
           />
         );
@@ -866,12 +901,23 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   return (
                     <div className="mb-1 rounded-lg border-l-4 border-primary bg-black/5 px-2 py-1 text-xs">
                       <div className="font-semibold text-primary">{q ? (q.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(q.sender_id)) : ""}</div>
-                      <div className="truncate text-muted-foreground">{q ? (isSpoilerText(q.message_text) ? "🫥 Spoiler message" : q.message_text || (q.attachment_path ? "🎤 Voice message" : "")) : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
+                      <div className="truncate text-muted-foreground">{q ? (isSpoilerText(q.message_text) ? "🫥 Spoiler message" : isPollText(q.message_text) ? pollPreview(q.message_text) : q.message_text || (q.attachment_path ? "🎤 Voice message" : "")) : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
                     </div>
                   );
                 })()}
                 {m.attachment_path && m.attachment_type?.startsWith("audio/") && <GroupVoice path={m.attachment_path} />}
-                {isSpoilerText(m.message_text) ? (
+                {answers.has(m.id) && (
+                  <AnswerBadge hi={hi} onTap={() => { const qid = answers.get(m.id); if (qid) scrollToMsg(qid); }} />
+                )}
+                {isPollText(m.message_text) ? (
+                  <PollBody
+                    text={m.message_text}
+                    votes={pollVotes.get(m.id) ?? []}
+                    me={user?.id}
+                    hi={hi}
+                    onVote={(i) => { if (m.deliveryState) return; void castVote(m.id, i).then((err) => { if (err) flash(hi ? "वोट नहीं हो सका (SQL 26 चलाई?)" : "Couldn't vote (SQL 26 run?)"); }); }}
+                  />
+                ) : isSpoilerText(m.message_text) ? (
                   <SpoilerBlock id={m.id} hide={!fromMe} hi={hi}>
                     {(open) => (
                       <>
@@ -887,7 +933,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                     <Linkify text={m.message_text} />
                   </span>
                 )}
-                {!isLockText(m.message_text) && !isSpoilerText(m.message_text) && m.message_text && <MessageExtras text={m.message_text} hi={hi} />}
+                {!isLockText(m.message_text) && !isSpoilerText(m.message_text) && !isPollText(m.message_text) && m.message_text && <MessageExtras text={m.message_text} hi={hi} />}
                 {burstId === m.id && <ReactBurst emoji={getQuickEmoji()} />}
                 <span className="ml-2 float-right text-[10px] text-muted-foreground mt-1.5">
                   {!!edits.get(m.id)?.length && <><EditedBadge hi={hi} onOpen={() => { if (isSpoilerText(m.message_text) && !fromMe && !isSpoilerOpen(m.id)) return; setEditHist(edits.get(m.id) ?? null); }} /> · </>}
@@ -929,6 +975,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
         <div className="text-center text-xs text-destructive pb-1 px-3">{toast}</div>
       )}
 
+      <PollSheet open={pollOpen} initial={pollInit} onClose={() => setPollOpen(false)} onSend={sendPoll} hi={hi} />
       <LockComposeSheet open={lockOpen} onClose={() => setLockOpen(false)} onSend={sendLock} hi={hi} />
       <div className="relative px-3 pt-1 shrink-0" style={{ paddingBottom: vvH != null && stableH.current - vvH > 120 ? 2 : 12 }}>
         {editing && (
@@ -945,11 +992,12 @@ export function GroupChat({ groupId }: { groupId: string }) {
           <div className="mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
             <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
               <div className="text-xs font-semibold text-primary">{replyTo.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(replyTo.sender_id)}</div>
-              <div className="text-xs truncate text-muted-foreground">{isSpoilerText(replyTo.message_text) ? "🫥 Spoiler message" : replyTo.message_text || (replyTo.attachment_path ? "🎤 Voice message" : "")}</div>
+              <div className="text-xs truncate text-muted-foreground">{isSpoilerText(replyTo.message_text) ? "🫥 Spoiler message" : isPollText(replyTo.message_text) ? pollPreview(replyTo.message_text) : replyTo.message_text || (replyTo.attachment_path ? "🎤 Voice message" : "")}</div>
             </div>
             <button onClick={() => setReplyTo(null)} className="p-1 text-muted-foreground" aria-label="cancel">✕</button>
           </div>
         )}
+        {pollDraft && !pollOpen && <TurnIntoPollChip hi={hi} onTap={() => openPoll(pollDraft)} />}
         {mentionCandidates.length > 0 && (
           <div className="absolute left-3 right-3 bottom-full mb-1 rounded-2xl border border-border bg-card shadow-lg overflow-hidden anim-pop z-20">
             {mentionCandidates.map((c) => (
@@ -967,15 +1015,24 @@ export function GroupChat({ groupId }: { groupId: string }) {
         )}
         <div className="relative flex items-end gap-2">
           <div className="flex-1 flex items-center bg-card rounded-full px-4 py-2.5 shadow-sm border border-border">
-            <input
+            <textarea
               ref={inputRef}
+              rows={1}
               enterKeyHint="send"
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); send(); toBottom(); } }}
+              onChange={(e) => { setDraft(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 96)}px`; }}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); toBottom(); } }}
               placeholder={spoilerOn ? (hi ? "स्पॉइलर संदेश…" : "Spoiler message…") : (hi ? "संदेश लिखें" : "Type a message")}
-              className="flex-1 bg-transparent outline-none text-sm"
+              className="flex-1 bg-transparent outline-none text-sm resize-none max-h-24 overflow-y-auto leading-5"
             />
+            <button
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => openPoll(pollDraft)}
+              className="ml-2 text-muted-foreground press"
+              aria-label={hi ? "पोल" : "Poll"}
+            >
+              <BarChart3 size={20} strokeWidth={1.9} />
+            </button>
             <button
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => setSpoilerOn((v) => !v)}
@@ -1055,6 +1112,23 @@ export function GroupChat({ groupId }: { groupId: string }) {
             >
               ↩ {hi ? "जवाब दें" : "Reply"}
             </button>
+            {actionMsg.reply_to_id && !actionMsg.deliveryState && (() => {
+              const q = byId.get(actionMsg.reply_to_id as string);
+              if (!q || !(q.sender_id === user?.id || isAdmin)) return null;
+              const isAns = answers.has(actionMsg.id);
+              return (
+                <button
+                  onClick={() => {
+                    const id = actionMsg.id;
+                    setActionMsg(null);
+                    void (isAns ? unmarkAnswer(id) : markAnswer(id, q.id)).then((err) => { if (err) flash(hi ? "जवाब मार्क नहीं हो सका (SQL 26 चलाई?)" : "Couldn't mark answer (SQL 26 run?)"); });
+                  }}
+                  className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press border-t border-slate-900/10"
+                >
+                  ✓ {isAns ? (hi ? "जवाब का निशान हटाएँ" : "Remove Answer mark") : (hi ? "जवाब मार्क करें" : "Mark as Answer")}
+                </button>
+              );
+            })()}
             {canEditMessage(actionMsg, user?.id) && (
               <button
                 onClick={() => { startEdit(actionMsg); setActionMsg(null); }}
@@ -1063,7 +1137,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                 ✏️ {hi ? "एडिट करें" : "Edit"}
               </button>
             )}
-            {!actionMsg.attachment_path && actionMsg.message_text.trim() && !isLockText(actionMsg.message_text) && (
+            {!actionMsg.attachment_path && actionMsg.message_text.trim() && !isLockText(actionMsg.message_text) && !isPollText(actionMsg.message_text) && (
               <button
                 onClick={() => { setCardMsg(actionMsg); setActionMsg(null); }}
                 className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press border-t border-slate-900/10"
