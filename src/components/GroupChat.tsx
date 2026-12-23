@@ -73,6 +73,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
   useEffect(() => { setDraftText(`grp:${groupId}`, draft); }, [draft, groupId]);
   const [burstId, setBurstId] = useState<string | null>(null);
   const gPress = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gStart = useRef<{ x: number; y: number } | null>(null);
+  const gLong = useRef(false);
   const gCancel = () => { if (gPress.current) clearTimeout(gPress.current); gPress.current = null; };
   const [toast, setToast] = useState("");
   const [lockOpen, setLockOpen] = useState(false);
@@ -650,17 +652,20 @@ export function GroupChat({ groupId }: { groupId: string }) {
           return (
             <div key={m.id} className={`flex flex-col ${fromMe ? "items-end" : "items-start"}`}>
               <div
-                className={`relative select-none max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? "anim-bubble" : ""}`}
+                className={`relative select-none [-webkit-touch-callout:none] max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? "anim-bubble" : ""}`}
                 style={{
                   background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
                   color: "var(--color-foreground)",
                 }}
-                onPointerDown={() => { if (!m.deliveryState && !isLockText(m.message_text)) gPress.current = setTimeout(() => setActionMsg(m), 450); }}
+                onPointerDown={(e) => { gStart.current = { x: e.clientX, y: e.clientY }; gCancel(); if (!m.deliveryState && !isLockText(m.message_text)) gPress.current = setTimeout(() => { gLong.current = true; setActionMsg(m); }, 420); }}
                 onPointerUp={gCancel}
                 onPointerLeave={gCancel}
-                onPointerMove={(e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) gCancel(); }}
+                onPointerCancel={gCancel}
+                onPointerMove={(e) => { const s0 = gStart.current; if (s0 && Math.abs(e.clientX - s0.x) + Math.abs(e.clientY - s0.y) > 12) gCancel(); }}
+                onContextMenu={(e) => { e.preventDefault(); if (!m.deliveryState && !isLockText(m.message_text)) { gCancel(); setActionMsg(m); } }}
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest("a,button,input,audio,video")) return;
+                  if (gLong.current) { gLong.current = false; return; }
                   if (m.deliveryState === "failed") retry(m);
                   else if (!m.deliveryState) tapMsg(m.id);
                 }}
