@@ -34,7 +34,10 @@ export async function editMessage(kind: EditKind, id: string, text: string): Pro
   if (!error) return "";
   const msg = String(error.message ?? "");
   const known = ["edit_window", "no_change", "empty", "not_editable", "too_long", "deleted", "not_allowed", "not_found"];
-  return known.find((k) => msg.includes(k)) ?? (/function .*edit_message|does not exist|schema cache/i.test(msg) ? "no_sql" : "error");
+  const hit = known.find((k) => msg.includes(k));
+  if (hit) return hit;
+  if (/could not find the function|schema cache|PGRST202/i.test(msg + String(error.code ?? ""))) return "no_sql";
+  return `error:${msg.slice(0, 120)}`;
 }
 
 export function editErrorText(code: string, hi: boolean): string {
@@ -45,8 +48,9 @@ export function editErrorText(code: string, hi: boolean): string {
     not_editable: ["This message can't be edited", "यह संदेश एडिट नहीं हो सकता"],
     too_long: ["Message is too long", "संदेश बहुत लंबा है"],
     deleted: ["Message was deleted", "संदेश हटा दिया गया है"],
-    no_sql: ["Edit isn't set up yet (SQL 25 not run)", "एडिट अभी सेट नहीं है (SQL 25 नहीं चला)"],
+    no_sql: ["Edit function not found on server (run SQL 25 again)", "सर्वर पर एडिट फ़ंक्शन नहीं मिला (SQL 25 दोबारा चलाएँ)"],
   };
+  if (code.startsWith("error:")) return `${hi ? "एडिट नहीं हो सका" : "Couldn't edit"}: ${code.slice(6)}`;
   const row = t[code] ?? ["Couldn't edit the message", "संदेश एडिट नहीं हो सका"];
   return hi ? row[1] : row[0];
 }
