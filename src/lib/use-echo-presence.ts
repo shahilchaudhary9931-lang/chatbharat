@@ -38,7 +38,7 @@ export interface EchoOptions {
 }
 
 /**
- * Ephemeral presence on channel `chat_echo:<threadId>` (no DB, no polling).
+ * Ephemeral presence on the private channel `chat_echo:<threadId>` (no DB, no polling).
  * While this thread is open AND visible I announce `{ since }`; when the other person is announcing too and
  * both `since` values are within 30 s, the pill shows for ~12 s. One-sided opens show nothing.
  */
@@ -50,7 +50,8 @@ export function useEchoPresence({ me, peerId, enabled, activityKey }: EchoOption
   useEffect(() => {
     if (!me || !peerId || me === peerId || !enabled || !echoAllowed()) return;
     const thread = [me, peerId].sort().join(":");
-    const ch = supabase.channel(`chat_echo:${thread}`, { config: { presence: { key: me } } });
+    // private channel: Realtime checks the RLS policy from SQL 27, so only these two people can join
+    const ch = supabase.channel(`chat_echo:${thread}`, { config: { private: true, presence: { key: me } } });
 
     let joinedAt: number | null = null;
     let matched = false;
