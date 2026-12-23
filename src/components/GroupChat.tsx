@@ -35,8 +35,10 @@ import { hueFor } from "@/lib/call-log";
 import { GameLauncher } from "@/components/games/GameLauncher";
 import { MessageCardModal } from "@/components/MessageCardModal";
 import { SpoilerBlock } from "@/components/chat-extras/Spoiler";
-import { isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/spoiler";
-import { EyeOff } from "lucide-react";
+import { isSpoilerOpen, isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/spoiler";
+import { EyeOff, Pencil, X as XIcon } from "lucide-react";
+import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHistory";
+import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
 import { tick } from "@/lib/feedback";
 import {
   addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
@@ -110,6 +112,10 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [actionMsg, setActionMsg] = useState<GroupMessage | null>(null);
   const [cardMsg, setCardMsg] = useState<GroupMessage | null>(null);
   const [spoilerOn, setSpoilerOn] = useState(false);
+  const [editing, setEditing] = useState<GroupMessage | null>(null);
+  const [editHist, setEditHist] = useState<MsgEdit[] | null>(null);
+  const savedDraft = useRef("");
+  const { edits, refresh: refreshEdits } = useMessageEdits("group", groupId, messages.map((x) => x.id), ready && !!user);
   const [reactions, setReactions] = useState<GroupReaction[]>([]);
   const [replyTo, setReplyTo] = useState<GroupMessage | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -278,6 +284,14 @@ export function GroupChat({ groupId }: { groupId: string }) {
           if (m.sender_id !== user?.id) playSound("received");
           setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => (x.id === m.id ? m : x)) : [...prev, m]));
           markGroupRead(groupId);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "group_messages", filter: `group_id=eq.${groupId}` },
+        (payload) => {
+          const m = payload.new as GroupMessage;
+          setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, message_text: m.message_text } : x)));
         },
       )
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "group_messages" }, (payload) => {
@@ -479,7 +493,41 @@ export function GroupChat({ groupId }: { groupId: string }) {
     void transmit(msg);
   };
 
+  const startEdit = (m: GroupMessage) => {
+    savedDraft.current = draft;
+    setEditing(m);
+    setSpoilerOn(false);
+    setReplyTo(null);
+    setDraft(stripSpoiler(m.message_text));
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+  };
+  const cancelEdit = () => {
+    setEditing(null);
+    setDraft(savedDraft.current);
+  };
+  const submitEdit = async () => {
+    const target = editing;
+    if (!target) return;
+    const text = draft.trim();
+    if (text.length > 4000) return flash(editErrorText("too_long", hi));
+    if (!text) return flash(editErrorText("empty", hi));
+    const newText = withSpoiler(text, isSpoilerText(target.message_text));
+    if (newText === target.message_text) return flash(editErrorText("no_change", hi));
+    const oldText = target.message_text;
+    setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, message_text: newText } : x)));
+    setEditing(null);
+    setDraft(savedDraft.current);
+    const err = await editMessage("group", target.id, newText);
+    if (err) {
+      setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, message_text: oldText } : x)));
+      flash(editErrorText(err, hi));
+    } else {
+      refreshEdits(target.id);
+    }
+  };
+
   const send = () => {
+    if (editing) { void submitEdit(); return; }
     const text = draft.trim();
     if (!text || !user) return;
     if (text.length > 4000) {
@@ -842,6 +890,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                 {!isLockText(m.message_text) && !isSpoilerText(m.message_text) && m.message_text && <MessageExtras text={m.message_text} hi={hi} />}
                 {burstId === m.id && <ReactBurst emoji={getQuickEmoji()} />}
                 <span className="ml-2 float-right text-[10px] text-muted-foreground mt-1.5">
+                  {!!edits.get(m.id)?.length && <><EditedBadge hi={hi} onOpen={() => { if (isSpoilerText(m.message_text) && !fromMe && !isSpoilerOpen(m.id)) return; setEditHist(edits.get(m.id) ?? null); }} /> · </>}
                   {m.deliveryState === "sending"
                     ? "🕓"
                     : m.deliveryState === "failed"
@@ -882,7 +931,17 @@ export function GroupChat({ groupId }: { groupId: string }) {
 
       <LockComposeSheet open={lockOpen} onClose={() => setLockOpen(false)} onSend={sendLock} hi={hi} />
       <div className="relative px-3 pt-1 shrink-0" style={{ paddingBottom: vvH != null && stableH.current - vvH > 120 ? 2 : 12 }}>
-        {replyTo && (
+        {editing && (
+          <div className="mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
+            <Pencil size={16} strokeWidth={2} className="text-primary shrink-0" />
+            <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
+              <div className="text-xs font-semibold text-primary">{hi ? "संदेश एडिट कर रहे हैं" : "Editing message"}</div>
+              <div className="text-xs truncate text-muted-foreground">{stripSpoiler(editing.message_text)}</div>
+            </div>
+            <button onClick={cancelEdit} className="p-1 text-muted-foreground" aria-label="cancel"><XIcon size={16} strokeWidth={2} /></button>
+          </div>
+        )}
+        {replyTo && !editing && (
           <div className="mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
             <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
               <div className="text-xs font-semibold text-primary">{replyTo.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(replyTo.sender_id)}</div>
@@ -945,6 +1004,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
         </div>
       </div>
 
+      <EditHistoryModal edits={editHist} hi={hi} onClose={() => setEditHist(null)} />
+
       <MessageCardModal
         open={!!cardMsg}
         onClose={() => setCardMsg(null)}
@@ -994,6 +1055,14 @@ export function GroupChat({ groupId }: { groupId: string }) {
             >
               ↩ {hi ? "जवाब दें" : "Reply"}
             </button>
+            {canEditMessage(actionMsg, user?.id) && (
+              <button
+                onClick={() => { startEdit(actionMsg); setActionMsg(null); }}
+                className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press border-t border-slate-900/10"
+              >
+                ✏️ {hi ? "एडिट करें" : "Edit"}
+              </button>
+            )}
             {!actionMsg.attachment_path && actionMsg.message_text.trim() && !isLockText(actionMsg.message_text) && (
               <button
                 onClick={() => { setCardMsg(actionMsg); setActionMsg(null); }}

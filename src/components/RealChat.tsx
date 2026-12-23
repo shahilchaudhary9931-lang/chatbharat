@@ -53,8 +53,10 @@ import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { Button } from "@/components/ui/button";
 import { MessageCardModal } from "@/components/MessageCardModal";
 import { SpoilerBlock } from "@/components/chat-extras/Spoiler";
-import { isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/spoiler";
-import { EyeOff } from "lucide-react";
+import { isSpoilerOpen, isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/spoiler";
+import { EyeOff, Pencil, X as XIcon } from "lucide-react";
+import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHistory";
+import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
 import { tick } from "@/lib/feedback";
 import { compressChatImage } from "@/lib/image-compression";
 
@@ -123,13 +125,15 @@ type RowProps = {
   onRetry: (m: ChatMessage) => void;
   onTap: (m: DbMessage) => void;
   burst: string | null;
+  edits?: MsgEdit[];
+  onShowEdits: (e: MsgEdit[]) => void;
   hi: boolean;
 };
 
 // One chat bubble. Memoised so typing in the composer doesn't re-render every message.
 const MessageRow = memo(function MessageRow({
   m, fromMe, quoted, quotedMine, shownName, highlighted, pinned, rxEmoji, rxCount, receipts, animate, L,
-  onPress, onCancel, onActions, onRetry, onTap, burst, hi,
+  onPress, onCancel, onActions, onRetry, onTap, burst, edits, onShowEdits, hi,
 }: RowProps) {
   return (
     <div id={`msg-${m.id}`} className={`flex rounded-xl transition-colors duration-500 ${highlighted ? "bg-primary/15" : ""} ${fromMe ? "justify-end" : "justify-start"}`}>
@@ -184,6 +188,7 @@ const MessageRow = memo(function MessageRow({
         )}
         <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
           {pinned && !m.deleted_for_everyone && <span aria-label="pinned"><Ic e="📌" size={12} /></span>}
+          {!!edits?.length && !m.deleted_for_everyone && <><EditedBadge hi={hi} onOpen={() => { if (isSpoilerText(m.message_text) && !fromMe && !isSpoilerOpen(m.id)) return; onShowEdits(edits); }} /><span aria-hidden>·</span></>}
           {timeOf(m.created_at)}
         {fromMe && !m.deleted_for_everyone && <Ticks status={m.deliveryState === "sending" ? "sent" : m.read_at && receipts ? "seen" : "delivered"} />}
         {m.deliveryState === "failed" && (
@@ -235,6 +240,10 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [actionMsg, setActionMsg] = useState<DbMessage | null>(null);
   const [cardMsg, setCardMsg] = useState<DbMessage | null>(null);
   const [spoilerOn, setSpoilerOn] = useState(false);
+  const [editing, setEditing] = useState<DbMessage | null>(null);
+  const [editHist, setEditHist] = useState<MsgEdit[] | null>(null);
+  const savedDraft = useRef("");
+  const { edits, refresh: refreshEdits } = useMessageEdits("dm", peerId, messages.map((x) => x.id), ready && !!user);
   const [replyTo, setReplyTo] = useState<DbMessage | null>(null);
   const [peerTyping, setPeerTyping] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -512,7 +521,41 @@ export function RealChat({ peerId }: { peerId: string }) {
     }
   };
 
+  const startEdit = (m: DbMessage) => {
+    savedDraft.current = draft;
+    setEditing(m);
+    setSpoilerOn(false);
+    setReplyTo(null);
+    setDraft(stripSpoiler(m.message_text));
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+  };
+  const cancelEdit = () => {
+    setEditing(null);
+    setDraft(savedDraft.current);
+  };
+  const submitEdit = async () => {
+    const target = editing;
+    if (!target) return;
+    const text = draft.trim();
+    if (text.length > 4000) return flash(editErrorText("too_long", hi));
+    if (!text && !target.attachment_path) return flash(editErrorText("empty", hi));
+    const newText = withSpoiler(text, isSpoilerText(target.message_text));
+    if (newText === target.message_text) return flash(editErrorText("no_change", hi));
+    const oldText = target.message_text;
+    setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, message_text: newText } : x)));
+    setEditing(null);
+    setDraft(savedDraft.current);
+    const err = await editMessage("dm", target.id, newText);
+    if (err) {
+      setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, message_text: oldText } : x)));
+      flash(editErrorText(err, hi));
+    } else {
+      refreshEdits(target.id);
+    }
+  };
+
   const send = () => {
+    if (editing) { void submitEdit(); return; }
     const text = draft.trim();
     if (text.length > 4000) {
       setSendError(hi ? "संदेश बहुत लंबा है (4000 अक्षर तक)" : "Message is too long (max 4000 characters)");
@@ -892,6 +935,8 @@ export function RealChat({ peerId }: { peerId: string }) {
               onCancel={onCancel}
               onActions={setActionMsg}
               onRetry={onRetry}
+              edits={edits.get(m.id)}
+              onShowEdits={setEditHist}
             />
           );
         })}
@@ -915,7 +960,17 @@ export function RealChat({ peerId }: { peerId: string }) {
         </button>
       ) : (
         <div className="shrink-0 px-2 pt-2" style={{ paddingBottom: vv && stableH.current - vv.h > 120 ? 2 : 8 }}>
-          {replyTo && (
+          {editing && (
+            <div className="mx-1 mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
+              <Pencil size={16} strokeWidth={2} className="text-primary shrink-0" />
+              <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
+                <div className="text-xs font-semibold text-primary">{hi ? "संदेश एडिट कर रहे हैं" : "Editing message"}</div>
+                <div className="text-xs truncate text-muted-foreground">{stripSpoiler(editing.message_text)}</div>
+              </div>
+              <button onClick={cancelEdit} className="p-1 text-muted-foreground" aria-label={L.cancel}><XIcon size={16} strokeWidth={2} /></button>
+            </div>
+          )}
+          {replyTo && !editing && (
             <div className="mx-1 mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
               <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
                 <div className="text-xs font-semibold text-primary">{replyTo.sender_id === user?.id ? L.you : shownName}</div>
@@ -1005,6 +1060,8 @@ export function RealChat({ peerId }: { peerId: string }) {
         </div>
       )}
 
+      <EditHistoryModal edits={editHist} hi={hi} onClose={() => setEditHist(null)} />
+
       <MessageCardModal
         open={!!cardMsg}
         onClose={() => setCardMsg(null)}
@@ -1052,6 +1109,14 @@ export function RealChat({ peerId }: { peerId: string }) {
             >
               ↩ {L.reply}
             </button>
+            {canEditMessage(actionMsg, user?.id) && (
+              <button
+                onClick={() => { startEdit(actionMsg); setActionMsg(null); }}
+                className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press border-t border-slate-900/10"
+              >
+                ✏️ {hi ? "एडिट करें" : "Edit"}
+              </button>
+            )}
             {!actionMsg.deleted_for_everyone && !actionMsg.attachment_path && !isLockText(actionMsg.message_text) && actionMsg.message_text.trim() && (
               <button
                 onClick={() => { setCardMsg(actionMsg); setActionMsg(null); }}
