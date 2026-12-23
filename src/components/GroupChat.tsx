@@ -427,7 +427,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
     setBurstId(id);
     setTimeout(() => setBurstId((b) => (b === id ? null : b)), 800);
   };
-  const tapMsg = useTapGesture(quickReact, (id) => { const msg = byId.get(id); if (msg && !msg.deliveryState) setActionMsg(msg); });
+  const tapMsg = useTapGesture(quickReact);
 
   const doDeleteForMe = async () => {
     if (!actionMsg || !user) return;
