@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { isSpoilerText } from "@/lib/spoiler";
 import { createPortal } from "react-dom";
 import { attachmentUrl } from "@/lib/chat-db";
 import { extractLinks } from "@/components/Linkify";
@@ -89,7 +90,7 @@ export function MediaGallery({ title, messages, hi, onClose }: {
     const media: MediaItem[] = [];
     const links: LinkItem[] = [];
     for (const m of messages) {
-      if (m.deleted_for_everyone) continue;
+      if (m.deleted_for_everyone || isSpoilerText(m.message_text)) continue; // spoilers stay out of the gallery
       const t = m.attachment_type ?? "";
       if (m.attachment_path && (t.startsWith("image/") || t.startsWith("video/"))) {
         media.push({ id: m.id, path: m.attachment_path, type: t, name: m.attachment_name || (t.startsWith("video/") ? "Video" : "Photo"), at: m.created_at });

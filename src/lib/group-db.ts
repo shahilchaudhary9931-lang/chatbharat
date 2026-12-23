@@ -1,5 +1,6 @@
 // Group chat data layer. Tables: groups, group_members, group_messages (05_groups.sql).
 import { isLockText } from "@/lib/location-lock";
+import { isSpoilerText } from "@/lib/spoiler";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchProfilesByIds, type MiniProfile } from "@/lib/chat-db";
 
@@ -139,7 +140,7 @@ export async function fetchMyGroups(userId: string): Promise<GroupConversation[]
       groupId: g.id,
       name: g.name,
       avatar: g.avatar_url ?? null,
-      lastMessage: m ? `${who}: ${isLockText(m.message_text) ? "📍 Location-locked message" : m.message_text || (m.attachment_path ? "🎤 Voice message" : "")}` : "",
+      lastMessage: m ? `${who}: ${isLockText(m.message_text) ? "📍 Location-locked message" : isSpoilerText(m.message_text) ? "🫥 Spoiler message" : m.message_text || (m.attachment_path ? "🎤 Voice message" : "")}` : "",
       lastAt: m?.created_at ?? createdAt.get(g.id) ?? new Date(0).toISOString(),
       unread: unread.get(g.id) ?? 0,
     };

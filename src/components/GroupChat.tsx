@@ -34,6 +34,9 @@ import { useChatWallpaper } from "@/lib/chat-wallpaper";
 import { hueFor } from "@/lib/call-log";
 import { GameLauncher } from "@/components/games/GameLauncher";
 import { MessageCardModal } from "@/components/MessageCardModal";
+import { SpoilerBlock } from "@/components/chat-extras/Spoiler";
+import { isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/spoiler";
+import { EyeOff } from "lucide-react";
 import { tick } from "@/lib/feedback";
 import {
   addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
@@ -106,6 +109,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [picked, setPicked] = useState<Map<string, PickProfile>>(new Map());
   const [actionMsg, setActionMsg] = useState<GroupMessage | null>(null);
   const [cardMsg, setCardMsg] = useState<GroupMessage | null>(null);
+  const [spoilerOn, setSpoilerOn] = useState(false);
   const [reactions, setReactions] = useState<GroupReaction[]>([]);
   const [replyTo, setReplyTo] = useState<GroupMessage | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -486,11 +490,12 @@ export function GroupChat({ groupId }: { groupId: string }) {
       id: crypto.randomUUID(),
       group_id: groupId,
       sender_id: user.id,
-      message_text: text,
+      message_text: withSpoiler(text, spoilerOn),
       created_at: new Date().toISOString(),
       reply_to_id: replyTo?.id ?? null,
       deliveryState: "sending",
     };
+    setSpoilerOn(false);
     setReplyTo(null);
     setMessages((prev) => [...prev, msg]);
     playSound("sent");
@@ -754,7 +759,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
             hi={hi}
             index={pinIdx % pinnedMsgs.length}
             total={pinnedMsgs.length}
-            text={pm.message_text && !isLockText(pm.message_text) ? pm.message_text.replace(/\s+/g, " ") : hi ? "संदेश" : "Message"}
+            text={pm.message_text && !isLockText(pm.message_text) && !isSpoilerText(pm.message_text) ? pm.message_text.replace(/\s+/g, " ") : hi ? "संदेश" : "Message"}
             onTap={() => { scrollToMsg(pm.id); setPinIdx((i) => i + 1); }}
           />
         );
@@ -813,19 +818,28 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   return (
                     <div className="mb-1 rounded-lg border-l-4 border-primary bg-black/5 px-2 py-1 text-xs">
                       <div className="font-semibold text-primary">{q ? (q.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(q.sender_id)) : ""}</div>
-                      <div className="truncate text-muted-foreground">{q ? (q.message_text || (q.attachment_path ? "🎤 Voice message" : "")) : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
+                      <div className="truncate text-muted-foreground">{q ? (isSpoilerText(q.message_text) ? "🫥 Spoiler message" : q.message_text || (q.attachment_path ? "🎤 Voice message" : "")) : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
                     </div>
                   );
                 })()}
                 {m.attachment_path && m.attachment_type?.startsWith("audio/") && <GroupVoice path={m.attachment_path} />}
-                {isLockText(m.message_text) ? (
+                {isSpoilerText(m.message_text) ? (
+                  <SpoilerBlock id={m.id} hide={!fromMe} hi={hi}>
+                    {(open) => (
+                      <>
+                        <span className="whitespace-pre-wrap break-words"><Linkify text={stripSpoiler(m.message_text)} /></span>
+                        {open && stripSpoiler(m.message_text) && <MessageExtras text={stripSpoiler(m.message_text)} hi={hi} />}
+                      </>
+                    )}
+                  </SpoilerBlock>
+                ) : isLockText(m.message_text) ? (
                   <LockedBody kind="group" id={m.id} text={m.message_text} hi={hi} />
                 ) : m.message_text && (
                   <span className="whitespace-pre-wrap break-words">
                     <Linkify text={m.message_text} />
                   </span>
                 )}
-                {!isLockText(m.message_text) && m.message_text && <MessageExtras text={m.message_text} hi={hi} />}
+                {!isLockText(m.message_text) && !isSpoilerText(m.message_text) && m.message_text && <MessageExtras text={m.message_text} hi={hi} />}
                 {burstId === m.id && <ReactBurst emoji={getQuickEmoji()} />}
                 <span className="ml-2 float-right text-[10px] text-muted-foreground mt-1.5">
                   {m.deliveryState === "sending"
@@ -872,7 +886,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           <div className="mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
             <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
               <div className="text-xs font-semibold text-primary">{replyTo.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(replyTo.sender_id)}</div>
-              <div className="text-xs truncate text-muted-foreground">{replyTo.message_text || (replyTo.attachment_path ? "🎤 Voice message" : "")}</div>
+              <div className="text-xs truncate text-muted-foreground">{isSpoilerText(replyTo.message_text) ? "🫥 Spoiler message" : replyTo.message_text || (replyTo.attachment_path ? "🎤 Voice message" : "")}</div>
             </div>
             <button onClick={() => setReplyTo(null)} className="p-1 text-muted-foreground" aria-label="cancel">✕</button>
           </div>
@@ -900,9 +914,18 @@ export function GroupChat({ groupId }: { groupId: string }) {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); send(); toBottom(); } }}
-              placeholder={hi ? "संदेश लिखें" : "Type a message"}
+              placeholder={spoilerOn ? (hi ? "स्पॉइलर संदेश…" : "Spoiler message…") : (hi ? "संदेश लिखें" : "Type a message")}
               className="flex-1 bg-transparent outline-none text-sm"
             />
+            <button
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => setSpoilerOn((v) => !v)}
+              className={`ml-2 press ${spoilerOn ? "text-primary" : "text-muted-foreground"}`}
+              aria-label={hi ? "स्पॉइलर" : "Spoiler"}
+              aria-pressed={spoilerOn}
+            >
+              <EyeOff size={20} strokeWidth={spoilerOn ? 2.4 : 1.9} />
+            </button>
             <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="ml-2 text-muted-foreground press" aria-label="location lock">📍</button>
           </div>
           {draft.trim() ? (
@@ -925,7 +948,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
       <MessageCardModal
         open={!!cardMsg}
         onClose={() => setCardMsg(null)}
-        text={cardMsg?.message_text ?? ""}
+        text={stripSpoiler(cardMsg?.message_text)}
         sender={cardMsg ? (cardMsg.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(cardMsg.sender_id)) : ""}
         time={cardMsg ? new Date(cardMsg.created_at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}
         mine={cardMsg?.sender_id === user?.id}

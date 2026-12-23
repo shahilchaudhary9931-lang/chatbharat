@@ -52,6 +52,9 @@ import { useCall } from "@/lib/call";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { Button } from "@/components/ui/button";
 import { MessageCardModal } from "@/components/MessageCardModal";
+import { SpoilerBlock } from "@/components/chat-extras/Spoiler";
+import { isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/spoiler";
+import { EyeOff } from "lucide-react";
 import { tick } from "@/lib/feedback";
 import { compressChatImage } from "@/lib/image-compression";
 
@@ -155,10 +158,28 @@ const MessageRow = memo(function MessageRow({
                 <div className="truncate text-muted-foreground">{previewOf(quoted)}</div>
               </div>
             )}
-            <Attachment m={m} />
-            {isLockText(m.message_text)
-              ? <LockedBody kind="dm" id={m.id} text={m.message_text} hi={hi} />
-              : m.message_text && <><span className="whitespace-pre-wrap break-words"><Linkify text={m.message_text} /></span><MessageExtras text={m.message_text} hi={hi} /></>}
+            {isSpoilerText(m.message_text) ? (
+              <SpoilerBlock id={m.id} hide={!fromMe} hi={hi}>
+                {(open) => (
+                  <>
+                    <Attachment m={m} />
+                    {stripSpoiler(m.message_text) && (
+                      <>
+                        <span className="whitespace-pre-wrap break-words"><Linkify text={stripSpoiler(m.message_text)} /></span>
+                        {open && <MessageExtras text={stripSpoiler(m.message_text)} hi={hi} />}
+                      </>
+                    )}
+                  </>
+                )}
+              </SpoilerBlock>
+            ) : (
+              <>
+                <Attachment m={m} />
+                {isLockText(m.message_text)
+                  ? <LockedBody kind="dm" id={m.id} text={m.message_text} hi={hi} />
+                  : m.message_text && <><span className="whitespace-pre-wrap break-words"><Linkify text={m.message_text} /></span><MessageExtras text={m.message_text} hi={hi} /></>}
+              </>
+            )}
           </>
         )}
         <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
@@ -213,6 +234,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [ready, setReady] = useState(false);
   const [actionMsg, setActionMsg] = useState<DbMessage | null>(null);
   const [cardMsg, setCardMsg] = useState<DbMessage | null>(null);
+  const [spoilerOn, setSpoilerOn] = useState(false);
   const [replyTo, setReplyTo] = useState<DbMessage | null>(null);
   const [peerTyping, setPeerTyping] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -486,7 +508,7 @@ export function RealChat({ peerId }: { peerId: string }) {
     if (data) {
       setMessages((prev) => prev.map((item) => item.id === message.id ? data as DbMessage : item));
       setSendError(null);
-      void afterSend(data, message.message_text);
+      void afterSend(data, isSpoilerText(message.message_text) ? "🫥 Spoiler message" : message.message_text);
     }
   };
 
@@ -502,7 +524,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       id: crypto.randomUUID(),
       sender_id: user.id,
       receiver_id: peerId,
-      message_text: text,
+      message_text: withSpoiler(text, spoilerOn),
       created_at: new Date().toISOString(),
       reply_to_id: reply?.id ?? null,
       attachment_path: null,
@@ -515,6 +537,7 @@ export function RealChat({ peerId }: { peerId: string }) {
     setMessages((prev) => [...prev, optimistic]);
     playSound("sent");
     setDraft("");
+    setSpoilerOn(false);
     setReplyTo(null);
     void transmitText(optimistic);
   };
@@ -557,8 +580,9 @@ export function RealChat({ peerId }: { peerId: string }) {
       const uploadFile = file.type.startsWith("image/") ? await compressChatImage(file) : file;
       if (uploadFile.size > 20 * 1024 * 1024) return flash(L.tooBig);
       const path = await uploadAttachment(user.id, uploadFile);
-      const caption = draft.trim();
+      const caption = withSpoiler(draft.trim(), spoilerOn && file.type.startsWith("image/"));
       setDraft("");
+      setSpoilerOn(false);
       const reply = replyTo;
       setReplyTo(null);
       const { data, error } = await sendDbMessage(user.id, peerId, caption, {
@@ -908,9 +932,18 @@ export function RealChat({ peerId }: { peerId: string }) {
                 value={draft}
                 onChange={(e) => onDraftChange(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void send(); requestAnimationFrame(() => scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight })); } }}
-                placeholder={L.placeholder}
+                placeholder={spoilerOn ? (hi ? "स्पॉइलर संदेश…" : "Spoiler message…") : L.placeholder}
                 className="flex-1 bg-transparent outline-none text-sm"
               />
+              <button
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => { setSpoilerOn((v) => !v); }}
+                className={`press ${spoilerOn ? "text-primary" : "text-muted-foreground"}`}
+                aria-label={hi ? "स्पॉइलर" : "Spoiler"}
+                aria-pressed={spoilerOn}
+              >
+                <EyeOff size={20} strokeWidth={spoilerOn ? 2.4 : 1.9} />
+              </button>
               <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="text-muted-foreground press" aria-label="location lock">📍</button>
               <button onClick={() => fileRef.current?.click()} disabled={uploading} className="text-muted-foreground press disabled:opacity-50" aria-label={L.attach}>
                 {uploading ? (
@@ -975,7 +1008,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       <MessageCardModal
         open={!!cardMsg}
         onClose={() => setCardMsg(null)}
-        text={cardMsg?.message_text ?? ""}
+        text={stripSpoiler(cardMsg?.message_text)}
         sender={cardMsg ? (cardMsg.sender_id === user?.id ? (hi ? "आप" : "You") : shownName) : ""}
         time={cardMsg ? new Date(cardMsg.created_at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}
         mine={cardMsg?.sender_id === user?.id}
