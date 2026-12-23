@@ -55,6 +55,8 @@ import { MessageCardModal } from "@/components/MessageCardModal";
 import { SpoilerBlock } from "@/components/chat-extras/Spoiler";
 import { isSpoilerOpen, isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/spoiler";
 import { EyeOff, Pencil, X as XIcon } from "lucide-react";
+import { EchoPill } from "@/components/chat-extras/EchoPill";
+import { useEchoPresence } from "@/lib/use-echo-presence";
 import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHistory";
 import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
 import { tick } from "@/lib/feedback";
@@ -248,6 +250,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [peerTyping, setPeerTyping] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const echo = useEchoPresence({ me: user?.id, peerId, enabled: ready && !blocked, activityKey: messages[messages.length - 1]?.id });
   const [menuOpen, setMenuOpen] = useState(false);
   const [lockOpen, setLockOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -889,6 +892,7 @@ export function RealChat({ peerId }: { peerId: string }) {
           )}
         </div>
       </header>
+      <EchoPill mounted={echo.mounted} visible={echo.visible} hi={hi} />
 
       {pinnedMsgs.length > 0 && (
         <button

@@ -94,6 +94,12 @@ function PrivacyPage() {
           subtitle="If turned off, you won't show or see 'typing…'"
           right={<Toggle checked={p.typingIndicator} onChange={(v) => patch({ typingIndicator: v })} />}
         />
+        <SettingsRow
+          icon="📡"
+          title="Echo / Sync check"
+          subtitle="Show 'Both of you are here right now' when you and a friend open the same chat within 30 seconds. If off, you won't take part. Also off while your last seen is hidden from everyone"
+          right={<Toggle checked={p.echo} onChange={(v) => patch({ echo: v })} />}
+        />
         {audienceRow("👥", "Groups", "groups", "Who can add me to groups")}
         <div className="px-4 py-3 border-b border-border/60">
           <div className="text-[15px] font-medium mb-0.5">⏳ Default message timer</div>

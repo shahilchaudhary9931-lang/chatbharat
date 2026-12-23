@@ -14,6 +14,8 @@ export interface PrivacySettings {
   status: Audience;
   readReceipts: boolean;
   typingIndicator: boolean;
+  /** "Echo / Sync check": show a pill when both of us open the same chat within 30 s. Off = I never join the echo channel. */
+  echo: boolean;
   groups: Audience;
   messageFrom: "everyone" | "contacts";
   privateAccount: boolean;
@@ -78,6 +80,7 @@ const defaultPrivacy: PrivacySettings = {
   status: "contacts",
   readReceipts: true,
   typingIndicator: true,
+  echo: true,
   groups: "everyone",
   messageFrom: "everyone",
   privateAccount: false,
