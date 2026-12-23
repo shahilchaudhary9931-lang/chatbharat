@@ -1,3 +1,6 @@
+import { NewMessagesChip, OfflineBar, RetryPill } from "@/components/chat-extras/Reliability";
+import { useOnline } from "@/lib/use-online";
+import { useStickyBottom } from "@/lib/use-sticky-bottom";
 import { MessageExtras, ReactBurst } from "@/components/chat-extras/MessageExtras";
 import { getDraftText, setDraftText } from "@/lib/drafts";
 import { getQuickEmoji, useTapGesture } from "@/lib/use-tap-gesture";
@@ -163,7 +166,7 @@ const MessageRow = memo(function MessageRow({
         {m.deliveryState === "failed" && (
           <span className="ml-1 inline-flex items-center gap-1 align-bottom">
             <span className="text-[10px] text-destructive">{L.failed}</span>
-            <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => onRetry(m)}>{L.retry}</Button>
+            <RetryPill hi={hi} onRetry={() => onRetry(m)} />
           </span>
         )}
         </span>
@@ -418,9 +421,24 @@ export function RealChat({ peerId }: { peerId: string }) {
     };
   }, [user, loading, peerId, navigate, fetchChatProfile]);
 
-  useEffect(() => {
-    scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight });
-  }, [messages.length, peerTyping]);
+  const lastMine = messages.length > 0 && messages[messages.length - 1].sender_id === user?.id;
+  const { newCount, jump: jumpToBottom } = useStickyBottom(scrollerRef, messages.length, lastMine, ready, peerTyping);
+
+  // offline queue: anything that failed while offline goes out again, in order, when the connection returns
+  const [flushing, setFlushing] = useState(false);
+  const msgsRef = useRef<ChatMessage[]>([]);
+  msgsRef.current = messages;
+  const retryRef = useRef<(m: ChatMessage) => void>(() => {});
+  const online = useOnline(() => {
+    const queued = msgsRef.current
+      .filter((m) => m.sender_id === user?.id && m.deliveryState === "failed" && !m.attachment_path)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    if (!queued.length) return;
+    setFlushing(true);
+    queued.forEach((m, i) => setTimeout(() => retryRef.current(m), i * 250));
+    setTimeout(() => setFlushing(false), queued.length * 250 + 1800);
+  });
+  const pendingCount = messages.filter((m) => m.sender_id === user?.id && (m.deliveryState === "failed" || m.deliveryState === "sending")).length;
 
   const onDraftChange = (v: string) => {
     setDraft(v);
@@ -450,6 +468,11 @@ export function RealChat({ peerId }: { peerId: string }) {
       reply_to_id: message.reply_to_id,
     });
     if (error) {
+      const dup = (error as { code?: string }).code === "23505" || /duplicate key/i.test(String((error as { message?: string }).message ?? ""));
+      if (dup) {
+        setMessages((prev) => prev.map((item) => (item.id === message.id ? { ...item, deliveryState: undefined } : item)));
+        return;
+      }
       setMessages((prev) => prev.map((item) => item.id === message.id && item.deliveryState === "sending"
         ? { ...item, deliveryState: "failed" }
         : item));
@@ -514,15 +537,13 @@ export function RealChat({ peerId }: { peerId: string }) {
   const retryText = (message: ChatMessage) => {
     if (isLockText(message.message_text)) return;
     if (!user || message.deliveryState !== "failed" || blocked) return;
-    const retry: ChatMessage = {
-      ...message,
-      id: crypto.randomUUID(),
-      created_at: new Date().toISOString(),
-      deliveryState: "sending",
-    };
-    setMessages((prev) => [...prev.filter((item) => item.id !== message.id), retry]);
+    // same id => if the first attempt actually reached the server, the retry can't create a duplicate
+    const retry: ChatMessage = { ...message, deliveryState: "sending" };
+    setMessages((prev) => prev.map((item) => (item.id === message.id ? retry : item)));
     void transmitText(retry);
   };
+
+  retryRef.current = retryText;
 
   const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -854,8 +875,10 @@ export function RealChat({ peerId }: { peerId: string }) {
             </div>
           </div>
         )}
+        <NewMessagesChip count={newCount} onTap={jumpToBottom} hi={hi} />
       </div>
 
+      <OfflineBar online={online} pending={pendingCount} flushing={flushing} hi={hi} />
       {sendError && <div className="text-center text-xs text-destructive pb-1">{sendError}</div>}
 
       <LockComposeSheet open={lockOpen} onClose={() => setLockOpen(false)} onSend={sendLock} hi={hi} />

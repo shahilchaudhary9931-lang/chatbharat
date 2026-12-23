@@ -1,6 +1,9 @@
 import { MentionJump, PinnedStrip, SeenBy } from "@/components/chat-extras/GroupContext";
 import { activeMentionQuery, applyMention, mentionsName } from "@/lib/mentions";
 import { readPrivacy } from "@/lib/privacy-store";
+import { NewMessagesChip, OfflineBar, RetryPill } from "@/components/chat-extras/Reliability";
+import { useOnline } from "@/lib/use-online";
+import { useStickyBottom } from "@/lib/use-sticky-bottom";
 import { MessageExtras, ReactBurst } from "@/components/chat-extras/MessageExtras";
 import { getDraftText, setDraftText } from "@/lib/drafts";
 import { getQuickEmoji, useTapGesture } from "@/lib/use-tap-gesture";
@@ -112,7 +115,6 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const toBottom = () => requestAnimationFrame(() => mainRef.current?.scrollTo({ top: mainRef.current.scrollHeight, behavior: "smooth" }));
   useOverscrollStretch(mainRef);
   const innerRef = useRef<HTMLDivElement>(null);
-  const firstScroll = useRef(true);
 
   // Soft elastic stretch at the top/bottom of the message list, springing back smoothly.
   useEffect(() => {
@@ -311,12 +313,25 @@ export function GroupChat({ groupId }: { groupId: string }) {
     };
   }, [user, loading, groupId, navigate, reloadGroup]);
 
-  useEffect(() => {
-    // Scroll only the message list (scrollIntoView would also shift the header off-screen)
-    const el = mainRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: firstScroll.current ? "auto" : "smooth" });
-    if (ready) firstScroll.current = false;
-  }, [messages.length, ready]);
+  // Stay at the bottom unless the user scrolled up to read; then show a "New messages" chip instead.
+  const lastMine = messages.length > 0 && messages[messages.length - 1].sender_id === user?.id;
+  const { newCount, jump: jumpToBottom } = useStickyBottom(mainRef, messages.length, lastMine, ready);
+
+  // offline queue: failed sends go out again, in order, when the connection returns
+  const [flushing, setFlushing] = useState(false);
+  const msgsRef = useRef<GroupMessage[]>([]);
+  msgsRef.current = messages;
+  const retryRef = useRef<(m: GroupMessage) => void>(() => {});
+  const online = useOnline(() => {
+    const queued = msgsRef.current
+      .filter((m) => m.sender_id === user?.id && m.deliveryState === "failed" && !m.attachment_path)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    if (!queued.length) return;
+    setFlushing(true);
+    queued.forEach((m, i) => setTimeout(() => retryRef.current(m), i * 250));
+    setTimeout(() => setFlushing(false), queued.length * 250 + 1800);
+  });
+  const pendingCount = messages.filter((m) => m.sender_id === user?.id && (m.deliveryState === "failed" || m.deliveryState === "sending")).length;
 
   const nameOf = useMemo(() => {
     const map = new Map<string, string>();
@@ -420,6 +435,10 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const transmit = async (msg: GroupMessage) => {
     const { data, error } = await sendGroupMessage(groupId, msg.id, msg.message_text, msg.reply_to_id, msg.attachment_path ? { path: msg.attachment_path, name: msg.attachment_name ?? "voice.webm", type: msg.attachment_type ?? "audio/webm" } : null);
     if (error) {
+      if (/duplicate key|23505/i.test(String(error))) {
+        setMessages((prev) => prev.map((x) => (x.id === msg.id ? { ...x, deliveryState: undefined } : x)));
+        return;
+      }
       setMessages((prev) => prev.map((x) => (x.id === msg.id ? { ...x, deliveryState: "failed" } : x)));
       flash((hi ? "भेज नहीं सके: " : "Couldn't send: ") + error);
       return;
@@ -493,10 +512,12 @@ export function GroupChat({ groupId }: { groupId: string }) {
   };
 
   const retry = (m: GroupMessage) => {
+    if (m.deliveryState !== "failed") return;
     if (isLockText(m.message_text)) return;
     setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, deliveryState: "sending" } : x)));
     void transmit(m);
   };
+  retryRef.current = retry;
 
   const toggleReaction = async (messageId: string, emoji: string) => {
     if (!user) return;
@@ -807,7 +828,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   {m.deliveryState === "sending"
                     ? "🕓"
                     : m.deliveryState === "failed"
-                      ? (hi ? "⚠ फिर भेजें" : "⚠ tap to retry")
+                      ? <RetryPill hi={hi} onRetry={() => retry(m)} />
                       : new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}
                 </span>
               </div>
@@ -833,9 +854,11 @@ export function GroupChat({ groupId }: { groupId: string }) {
         })}
         <div ref={bottomRef} />
         </div>
+        <NewMessagesChip count={newCount} onTap={jumpToBottom} hi={hi} />
         {unseenMentions.length > 0 && <MentionJump count={unseenMentions.length} dir={jumpDir} onTap={() => scrollToMsg(unseenMentions[0].id)} />}
       </main>
 
+      <OfflineBar online={online} pending={pendingCount} flushing={flushing} hi={hi} />
       {toast && (
         <div className="text-center text-xs text-destructive pb-1 px-3">{toast}</div>
       )}
