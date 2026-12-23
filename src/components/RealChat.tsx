@@ -463,7 +463,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const msgsRef = useRef<ChatMessage[]>([]);
   msgsRef.current = messages;
   const retryRef = useRef<(m: ChatMessage) => void>(() => {});
-  const online = useOnline(() => {
+  const netOnline = useOnline(() => {
     const queued = msgsRef.current
       .filter((m) => m.sender_id === user?.id && m.deliveryState === "failed" && !m.attachment_path)
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -950,7 +950,7 @@ export function RealChat({ peerId }: { peerId: string }) {
         <NewMessagesChip count={newCount} onTap={jumpToBottom} hi={hi} />
       </div>
 
-      <OfflineBar online={online} pending={pendingCount} flushing={flushing} hi={hi} />
+      <OfflineBar online={netOnline} pending={pendingCount} flushing={flushing} hi={hi} />
       {sendError && <div className="text-center text-xs text-destructive pb-1">{sendError}</div>}
 
       <LockComposeSheet open={lockOpen} onClose={() => setLockOpen(false)} onSend={sendLock} hi={hi} />
