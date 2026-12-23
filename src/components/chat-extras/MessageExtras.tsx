@@ -3,20 +3,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { Check, Copy, Heart } from "lucide-react";
 import { getLinkPreview, type LinkPreview } from "@/lib/link-preview.functions";
 import { findCodes, firstUrl } from "@/lib/smart-codes";
-import { playSound } from "@/lib/ui-sound";
+import { tick } from "@/lib/feedback";
+import { copyText } from "@/lib/copy";
 
 // ---------- Copy chip ----------
-async function copyText(text: string) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back below */ }
-  try {
-    const ta = document.createElement("textarea");
-    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.appendChild(ta); ta.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(ta);
-    return ok;
-  } catch { return false; }
-}
 
 export function CopyChip({ code, hi }: { code: string; hi: boolean }) {
   const [done, setDone] = useState(false);
@@ -26,7 +16,7 @@ export function CopyChip({ code, hi }: { code: string; hi: boolean }) {
       onPointerDown={(e) => e.stopPropagation()}
       onClick={async (e) => {
         e.stopPropagation();
-        if (await copyText(code)) { playSound("tap"); setDone(true); setTimeout(() => setDone(false), 1600); }
+        if (await copyText(code)) { tick(); setDone(true); setTimeout(() => setDone(false), 1600); }
       }}
       className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums press text-primary"
       style={{ background: "color-mix(in oklab, var(--color-primary) 14%, transparent)", border: "1px solid color-mix(in oklab, var(--color-primary) 30%, transparent)" }}

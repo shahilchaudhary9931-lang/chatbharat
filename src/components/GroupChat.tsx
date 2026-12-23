@@ -33,6 +33,8 @@ import { useI18n } from "@/lib/i18n";
 import { useChatWallpaper } from "@/lib/chat-wallpaper";
 import { hueFor } from "@/lib/call-log";
 import { GameLauncher } from "@/components/games/GameLauncher";
+import { MessageCardModal } from "@/components/MessageCardModal";
+import { tick } from "@/lib/feedback";
 import {
   addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
@@ -103,6 +105,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<Map<string, PickProfile>>(new Map());
   const [actionMsg, setActionMsg] = useState<GroupMessage | null>(null);
+  const [cardMsg, setCardMsg] = useState<GroupMessage | null>(null);
   const [reactions, setReactions] = useState<GroupReaction[]>([]);
   const [replyTo, setReplyTo] = useState<GroupMessage | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -787,7 +790,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
                   color: "var(--color-foreground)",
                 }}
-                onPointerDown={(e) => { gStart.current = { x: e.clientX, y: e.clientY }; gCancel(); if (!m.deliveryState && !isLockText(m.message_text)) gPress.current = setTimeout(() => { gLong.current = true; setActionMsg(m); }, 420); }}
+                onPointerDown={(e) => { gStart.current = { x: e.clientX, y: e.clientY }; gCancel(); if (!m.deliveryState && !isLockText(m.message_text)) gPress.current = setTimeout(() => { gLong.current = true; tick(); setActionMsg(m); }, 420); }}
                 onPointerUp={gCancel}
                 onPointerLeave={gCancel}
                 onPointerCancel={gCancel}
@@ -919,6 +922,16 @@ export function GroupChat({ groupId }: { groupId: string }) {
         </div>
       </div>
 
+      <MessageCardModal
+        open={!!cardMsg}
+        onClose={() => setCardMsg(null)}
+        text={cardMsg?.message_text ?? ""}
+        sender={cardMsg ? (cardMsg.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(cardMsg.sender_id)) : ""}
+        time={cardMsg ? new Date(cardMsg.created_at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}
+        mine={cardMsg?.sender_id === user?.id}
+        hi={hi}
+      />
+
       {actionMsg && createPortal(
         <div
           className="fixed inset-0 z-[70] flex flex-col items-center justify-end gap-2 px-4 pb-8 bg-black/35 anim-fade"
@@ -958,6 +971,14 @@ export function GroupChat({ groupId }: { groupId: string }) {
             >
               ↩ {hi ? "जवाब दें" : "Reply"}
             </button>
+            {!actionMsg.attachment_path && actionMsg.message_text.trim() && !isLockText(actionMsg.message_text) && (
+              <button
+                onClick={() => { setCardMsg(actionMsg); setActionMsg(null); }}
+                className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press border-t border-slate-900/10"
+              >
+                🖼️ {hi ? "कार्ड के रूप में शेयर करें" : "Share as card"}
+              </button>
+            )}
             <button onClick={() => void doDeleteForMe()} className="w-full px-4 py-2.5 text-[13px] text-red-600 hover:bg-white/40 press border-t border-slate-900/10">
               {hi ? "मेरे लिए हटाएँ" : "Delete for me"}
             </button>

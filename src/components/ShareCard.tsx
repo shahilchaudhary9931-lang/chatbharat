@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CARD_H, CARD_W, drawShareCard } from "@/lib/share-card";
+import { CopyButton } from "@/components/CopyButton";
+import { copyText } from "@/lib/copy";
+import { tick } from "@/lib/feedback";
 
 /** Turns a CSS colour (even oklch / var()) into rgb and darkens it until a QR drawn in it is easy to scan. */
-function scanSafeColor(cssColor: string): string {
+export function scanSafeColor(cssColor: string): string {
   const probe = document.createElement("span");
   probe.style.color = cssColor;
   document.body.appendChild(probe);
@@ -87,10 +90,10 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
   };
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
+    if (await copyText(url)) {
+      tick();
       flash(hi ? "लिंक कॉपी हो गया" : "Link copied");
-    } catch {
+    } else {
       flash(hi ? "कॉपी नहीं हो सका" : "Couldn't copy");
     }
   };
@@ -126,13 +129,16 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
         <button onClick={() => void download()} disabled={!rendered} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold text-primary-foreground press disabled:opacity-50" style={{ background: "var(--color-primary)" }}>
           <span className="text-lg">⬇️</span>{hi ? "कार्ड डाउनलोड" : "Download card"}
         </button>
-        <button onClick={() => void copy()} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold bg-muted press">
-          <span className="text-lg">🔗</span>{hi ? "लिंक कॉपी" : "Copy link"}
-        </button>
+        <CopyButton value={url} hi={hi} label={hi ? "लिंक कॉपी" : "Copy link"} className="flex-col justify-center rounded-2xl py-3 text-xs font-semibold bg-muted" />
         <button onClick={() => void share()} disabled={!rendered} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold bg-muted press disabled:opacity-50">
           <span className="text-lg">📤</span>{hi ? "शेयर" : "Share"}
         </button>
       </div>
+      {handle.startsWith("@") && (
+        <div className="mt-2 flex">
+          <CopyButton value={handle} hi={hi} label={hi ? `${handle} कॉपी` : `Copy ${handle}`} className="w-full justify-center rounded-2xl py-2.5 text-xs font-semibold bg-muted" />
+        </div>
+      )}
       <div className="h-5 mt-2 text-center text-xs text-muted-foreground" role="status">{notice}</div>
       {children}
     </div>

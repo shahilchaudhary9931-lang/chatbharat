@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 import { Avatar } from "@/components/Avatar";
+import { CopyButton } from "@/components/CopyButton";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -243,6 +244,20 @@ function Profile() {
           >
             ✨ {lang === "hi" ? "QR + DP शेयर कार्ड" : "QR + DP share card"}
           </button>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <CopyButton
+              value={`@${username}`}
+              hi={lang === "hi"}
+              label={`@${username}`}
+              className="justify-center rounded-xl py-2.5 text-sm font-semibold bg-muted min-w-0 truncate"
+            />
+            <CopyButton
+              value={`${window.location.origin}/u/@${username}`}
+              hi={lang === "hi"}
+              label={lang === "hi" ? "इन्वाइट लिंक" : "Invite link"}
+              className="justify-center rounded-xl py-2.5 text-sm font-semibold bg-muted"
+            />
+          </div>
         </section>
       )}
 

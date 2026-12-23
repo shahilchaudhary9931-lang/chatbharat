@@ -51,6 +51,8 @@ import { Linkify } from "@/components/Linkify";
 import { useCall } from "@/lib/call";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { Button } from "@/components/ui/button";
+import { MessageCardModal } from "@/components/MessageCardModal";
+import { tick } from "@/lib/feedback";
 import { compressChatImage } from "@/lib/image-compression";
 
 type ChatMessage = DbMessage & { deliveryState?: "sending" | "failed" };
@@ -210,6 +212,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [burstId, setBurstId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [actionMsg, setActionMsg] = useState<DbMessage | null>(null);
+  const [cardMsg, setCardMsg] = useState<DbMessage | null>(null);
   const [replyTo, setReplyTo] = useState<DbMessage | null>(null);
   const [peerTyping, setPeerTyping] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -596,7 +599,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   };
 
   const startPress = (m: DbMessage) => {
-    pressTimer.current = setTimeout(() => setActionMsg(m), 450);
+    pressTimer.current = setTimeout(() => { tick(); setActionMsg(m); }, 450);
   };
   const cancelPress = () => {
     if (pressTimer.current) clearTimeout(pressTimer.current);
@@ -969,6 +972,16 @@ export function RealChat({ peerId }: { peerId: string }) {
         </div>
       )}
 
+      <MessageCardModal
+        open={!!cardMsg}
+        onClose={() => setCardMsg(null)}
+        text={cardMsg?.message_text ?? ""}
+        sender={cardMsg ? (cardMsg.sender_id === user?.id ? (hi ? "आप" : "You") : shownName) : ""}
+        time={cardMsg ? new Date(cardMsg.created_at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}
+        mine={cardMsg?.sender_id === user?.id}
+        hi={hi}
+      />
+
       {actionMsg && (
         <div
           className="fixed inset-0 z-40 flex flex-col items-center justify-end gap-2 px-4 pb-8 bg-black/35 anim-fade"
@@ -1006,6 +1019,14 @@ export function RealChat({ peerId }: { peerId: string }) {
             >
               ↩ {L.reply}
             </button>
+            {!actionMsg.deleted_for_everyone && !actionMsg.attachment_path && !isLockText(actionMsg.message_text) && actionMsg.message_text.trim() && (
+              <button
+                onClick={() => { setCardMsg(actionMsg); setActionMsg(null); }}
+                className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press border-t border-slate-900/10"
+              >
+                🖼️ {hi ? "कार्ड के रूप में शेयर करें" : "Share as card"}
+              </button>
+            )}
             <button
               onClick={() => { void togglePin(actionMsg.id); setActionMsg(null); }}
               className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press border-t border-slate-900/10"
