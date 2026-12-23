@@ -1,3 +1,6 @@
+import { MessageExtras, ReactBurst } from "@/components/chat-extras/MessageExtras";
+import { getDraftText, setDraftText } from "@/lib/drafts";
+import { getQuickEmoji, useTapGesture } from "@/lib/use-tap-gesture";
 import { Ic } from "@/components/AppIcon";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -110,18 +113,20 @@ type RowProps = {
   onCancel: () => void;
   onActions: (m: DbMessage) => void;
   onRetry: (m: ChatMessage) => void;
+  onTap: (m: DbMessage) => void;
+  burst: string | null;
   hi: boolean;
 };
 
 // One chat bubble. Memoised so typing in the composer doesn't re-render every message.
 const MessageRow = memo(function MessageRow({
   m, fromMe, quoted, quotedMine, shownName, highlighted, pinned, rxEmoji, rxCount, receipts, animate, L,
-  onPress, onCancel, onActions, onRetry, hi,
+  onPress, onCancel, onActions, onRetry, onTap, burst, hi,
 }: RowProps) {
   return (
     <div id={`msg-${m.id}`} className={`flex rounded-xl transition-colors duration-500 ${highlighted ? "bg-primary/15" : ""} ${fromMe ? "justify-end" : "justify-start"}`}>
       <div
-        className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-sm ${animate ? "anim-bubble" : ""} select-none ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"}`}
+        className={`relative max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-sm ${animate ? "anim-bubble" : ""} select-none ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"}`}
         style={{
           background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
           color: "var(--color-foreground)",
@@ -129,6 +134,7 @@ const MessageRow = memo(function MessageRow({
         onPointerDown={() => !m.deleted_for_everyone && onPress(m)}
         onPointerUp={onCancel}
         onPointerLeave={onCancel}
+        onClick={(e) => { if (!(e.target as HTMLElement).closest("a,button,input,audio,video") && !m.deleted_for_everyone) onTap(m); }}
         onContextMenu={(e) => {
           e.preventDefault();
           if (!m.deleted_for_everyone) onActions(m);
@@ -147,7 +153,7 @@ const MessageRow = memo(function MessageRow({
             <Attachment m={m} />
             {isLockText(m.message_text)
               ? <LockedBody kind="dm" id={m.id} text={m.message_text} hi={hi} />
-              : m.message_text && <span className="whitespace-pre-wrap break-words"><Linkify text={m.message_text} /></span>}
+              : m.message_text && <><span className="whitespace-pre-wrap break-words"><Linkify text={m.message_text} /></span><MessageExtras text={m.message_text} hi={hi} /></>}
           </>
         )}
         <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
@@ -161,6 +167,7 @@ const MessageRow = memo(function MessageRow({
           </span>
         )}
         </span>
+        {burst === m.id && <ReactBurst emoji={getQuickEmoji()} />}
         {!m.deleted_for_everyone && rxCount > 0 && (
           <div className={`-mb-4 mt-1 flex ${fromMe ? "justify-end" : "justify-start"}`}>
             <button
@@ -195,7 +202,9 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [peerAvatar, setPeerAvatar] = useState<string | null>(null);
   const [peerAbout, setPeerAbout] = useState<string | null>(null);
   const [peerLastSeen, setPeerLastSeen] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(() => getDraftText(`dm:${peerId}`));
+  useEffect(() => { setDraftText(`dm:${peerId}`, draft); }, [draft, peerId]);
+  const [burstId, setBurstId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [actionMsg, setActionMsg] = useState<DbMessage | null>(null);
   const [replyTo, setReplyTo] = useState<DbMessage | null>(null);
@@ -621,6 +630,18 @@ export function RealChat({ peerId }: { peerId: string }) {
     }
   };
 
+  const quickReact = (id: string) => {
+    const msg = byId.get(id);
+    if (!user || !msg || msg.deleted_for_everyone || isLockText(msg.message_text)) return;
+    const e = getQuickEmoji();
+    cancelPress();
+    if (reactions.find((r) => r.message_id === id && r.user_id === user.id)?.emoji !== e) void toggleReaction(id, e);
+    playSound("tap");
+    setBurstId(id);
+    setTimeout(() => setBurstId((b) => (b === id ? null : b)), 800);
+  };
+  const tapMsg = useTapGesture(quickReact);
+
   const doDeleteForMe = async () => {
     if (!actionMsg) return;
     const id = actionMsg.id;
@@ -675,8 +696,9 @@ export function RealChat({ peerId }: { peerId: string }) {
   const call = useCall();
   const receiptsOn = readPrivacy().readReceipts;
   // Stable callbacks so memoised rows don't re-render on every keystroke
-  const fnRef = useRef({ startPress, cancelPress, retryText });
-  fnRef.current = { startPress, cancelPress, retryText };
+  const fnRef = useRef({ startPress, cancelPress, retryText, tapMsg });
+  fnRef.current = { startPress, cancelPress, retryText, tapMsg };
+  const onTap = useCallback((m: DbMessage) => fnRef.current.tapMsg(m.id), []);
   const onPress = useCallback((m: DbMessage) => fnRef.current.startPress(m), []);
   const onCancel = useCallback(() => fnRef.current.cancelPress(), []);
   const onRetry = useCallback((m: ChatMessage) => fnRef.current.retryText(m), []);
@@ -817,6 +839,8 @@ export function RealChat({ peerId }: { peerId: string }) {
               animate={!initialIds.current?.has(m.id)}
               L={L}
               onPress={onPress}
+              onTap={onTap}
+              burst={burstId === m.id ? burstId : null}
               onCancel={onCancel}
               onActions={setActionMsg}
               onRetry={onRetry}

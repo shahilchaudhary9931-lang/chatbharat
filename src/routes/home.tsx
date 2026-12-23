@@ -1,3 +1,4 @@
+import { useDrafts } from "@/lib/drafts";
 import { Ic } from "@/components/AppIcon";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -39,6 +40,7 @@ export const Route = createFileRoute("/home")({
 type Tab = "chats" | "status" | "calls";
 
 function Home() {
+  const drafts = useDrafts();
   const { t, lang } = useI18n();
   const { displayName } = useContactNames();
   const [tab, setTab] = useState<Tab>("chats");
@@ -355,7 +357,11 @@ function Home() {
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
-                      <div className="text-sm truncate text-muted-foreground">{g.lastMessage || (lang === "hi" ? "ग्रुप बन गया" : "Group created")}</div>
+                      {drafts[`grp:${g.groupId}`] ? (
+                        <div className="text-sm truncate text-muted-foreground/80 italic"><span className="not-italic font-medium text-primary/80">{lang === "hi" ? "ड्राफ़्ट: " : "Draft: "}</span>{drafts[`grp:${g.groupId}`]}</div>
+                      ) : (
+                        <div className="text-sm truncate text-muted-foreground">{g.lastMessage || (lang === "hi" ? "ग्रुप बन गया" : "Group created")}</div>
+                      )}
                       {g.unread > 0 && (
                         <span
                           className="min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold text-primary-foreground flex items-center justify-center anim-pop"
@@ -406,7 +412,11 @@ function Home() {
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-0.5">
-                      <div className="text-sm truncate text-muted-foreground">{c.lastMessage}</div>
+                      {drafts[`dm:${c.peerId}`] ? (
+                        <div className="text-sm truncate text-muted-foreground/80 italic"><span className="not-italic font-medium text-primary/80">{lang === "hi" ? "ड्राफ़्ट: " : "Draft: "}</span>{drafts[`dm:${c.peerId}`]}</div>
+                      ) : (
+                        <div className="text-sm truncate text-muted-foreground">{c.lastMessage}</div>
+                      )}
                       {c.unread > 0 && (
                         <span
                           className="min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold text-primary-foreground flex items-center justify-center anim-pop"

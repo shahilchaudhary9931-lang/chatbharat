@@ -1,3 +1,6 @@
+import { MessageExtras, ReactBurst } from "@/components/chat-extras/MessageExtras";
+import { getDraftText, setDraftText } from "@/lib/drafts";
+import { getQuickEmoji, useTapGesture } from "@/lib/use-tap-gesture";
 import { Ic } from "@/components/AppIcon";
 import { playSound } from "@/lib/ui-sound";
 import { LockedBody, LockComposeSheet, type LockDraft } from "@/components/LockedMessage";
@@ -66,7 +69,11 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [messages, setMessages] = useState<GroupMessage[]>([]);
   const [ready, setReady] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(() => getDraftText(`grp:${groupId}`));
+  useEffect(() => { setDraftText(`grp:${groupId}`, draft); }, [draft, groupId]);
+  const [burstId, setBurstId] = useState<string | null>(null);
+  const gPress = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gCancel = () => { if (gPress.current) clearTimeout(gPress.current); gPress.current = null; };
   const [toast, setToast] = useState("");
   const [lockOpen, setLockOpen] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
@@ -408,6 +415,18 @@ export function GroupChat({ groupId }: { groupId: string }) {
     }
   };
 
+  const quickReact = (id: string) => {
+    const msg = byId.get(id);
+    if (!user || !msg || msg.deliveryState || isLockText(msg.message_text)) return;
+    const e = getQuickEmoji();
+    gCancel();
+    if (reactions.find((r) => r.message_id === id && r.user_id === user.id)?.emoji !== e) void toggleReaction(id, e);
+    playSound("tap");
+    setBurstId(id);
+    setTimeout(() => setBurstId((b) => (b === id ? null : b)), 800);
+  };
+  const tapMsg = useTapGesture(quickReact, (id) => { const msg = byId.get(id); if (msg && !msg.deliveryState) setActionMsg(msg); });
+
   const doDeleteForMe = async () => {
     if (!actionMsg || !user) return;
     const id = actionMsg.id;
@@ -631,12 +650,20 @@ export function GroupChat({ groupId }: { groupId: string }) {
           return (
             <div key={m.id} className={`flex flex-col ${fromMe ? "items-end" : "items-start"}`}>
               <div
-                className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? "anim-bubble" : ""}`}
+                className={`relative select-none max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? "anim-bubble" : ""}`}
                 style={{
                   background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
                   color: "var(--color-foreground)",
                 }}
-                onClick={() => (m.deliveryState === "failed" ? retry(m) : !m.deliveryState ? setActionMsg(m) : undefined)}
+                onPointerDown={() => { if (!m.deliveryState && !isLockText(m.message_text)) gPress.current = setTimeout(() => setActionMsg(m), 450); }}
+                onPointerUp={gCancel}
+                onPointerLeave={gCancel}
+                onPointerMove={(e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) gCancel(); }}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("a,button,input,audio,video")) return;
+                  if (m.deliveryState === "failed") retry(m);
+                  else if (!m.deliveryState) tapMsg(m.id);
+                }}
               >
                 {showName && (
                   <div className="text-xs font-semibold mb-0.5" style={{ color: `hsl(${hueFor(m.sender_id)} 65% 55%)` }}>
@@ -660,6 +687,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
                     <Linkify text={m.message_text} />
                   </span>
                 )}
+                {!isLockText(m.message_text) && m.message_text && <MessageExtras text={m.message_text} hi={hi} />}
+                {burstId === m.id && <ReactBurst emoji={getQuickEmoji()} />}
                 <span className="ml-2 float-right text-[10px] text-muted-foreground mt-1.5">
                   {m.deliveryState === "sending"
                     ? "🕓"
