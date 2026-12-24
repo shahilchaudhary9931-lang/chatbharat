@@ -52,6 +52,7 @@ export function previewOf(m: Pick<DbMessage, "message_text" | "attachment_type" 
   if (isSpoilerText(m.message_text)) return m.attachment_type?.startsWith("image/") ? "🫥 Spoiler photo" : "🫥 Spoiler message";
   if (m.attachment_type?.startsWith("audio/")) return "🎤 Voice message";
   if (m.attachment_type?.startsWith("image/")) return "📷 " + (m.message_text || "Photo");
+  if (m.attachment_type?.startsWith("video/")) return "🎥 " + (m.message_text || "Video");
   if (m.attachment_type) return "📄 " + (m.attachment_name || "File");
   return m.message_text;
 }

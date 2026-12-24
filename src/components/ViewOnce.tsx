@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { openViewOnce, parseOnce, type OnceType, type OpenOnceResult } from "@/lib/view-once";
 import { tick } from "@/lib/feedback";
+import { ZoomableImage } from "@/components/media/ZoomableImage";
 
 /** WhatsApp-style "1" in a circle. */
 export function OnceIcon({ size = 20, active = false }: { size?: number; active?: boolean }) {
@@ -131,7 +132,7 @@ function OnceViewer({ content, hi, onClose }: { content: Extract<OpenOnceResult,
       <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-4 px-5 pb-8 overflow-auto select-none" style={{ WebkitTouchCallout: "none" } as React.CSSProperties}>
         {missing && <div className="text-sm text-white/80">{hi ? "फ़ाइल लोड नहीं हो सकी" : "Couldn't load the file"}</div>}
         {content.type === "image" && content.url && (
-          <img src={content.url} alt="" draggable={false} onContextMenu={noCtx} className="max-h-[75dvh] max-w-full rounded-2xl object-contain pointer-events-none" />
+          <div className="w-full h-[75dvh]"><ZoomableImage src={content.url} /></div>
         )}
         {content.type === "audio" && content.url && (
           // eslint-disable-next-line jsx-a11y/media-has-caption

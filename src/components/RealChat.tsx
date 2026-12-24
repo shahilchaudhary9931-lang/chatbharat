@@ -58,6 +58,8 @@ import { EyeOff, Pencil, X as XIcon } from "lucide-react";
 import { EchoPill } from "@/components/chat-extras/EchoPill";
 import { useEchoPresence } from "@/lib/use-echo-presence";
 import { OnceBody, OnceIcon } from "@/components/ViewOnce";
+import { MediaComposer } from "@/components/media/MediaComposer";
+import { MediaViewer } from "@/components/media/MediaViewer";
 import { isOnceText, ONCE_PREFIX, sendViewOnce, type OnceType } from "@/lib/view-once";
 import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHistory";
 import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
@@ -81,6 +83,8 @@ function lastSeenText(iso: string | null, hi: boolean) {
 
 function Attachment({ m }: { m: DbMessage }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [viewer, setViewer] = useState(false);
+  const { lang } = useI18n();
   useEffect(() => {
     if (m.attachment_path) void attachmentUrl(m.attachment_path).then(setUrl);
   }, [m.attachment_path]);
@@ -88,9 +92,27 @@ function Attachment({ m }: { m: DbMessage }) {
   if (m.attachment_type?.startsWith("audio/")) return <VoicePlayer src={url} />;
   if (m.attachment_type?.startsWith("image/")) {
     return url ? (
-      <a href={url} target="_blank" rel="noreferrer" className="block mb-1">
-        <img src={url} alt={m.attachment_name ?? "photo"} className="rounded-xl max-h-72 w-full object-cover" />
-      </a>
+      <>
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewer(true); }} className="block mb-1 w-full">
+          <img src={url} alt={m.attachment_name ?? "photo"} className="rounded-xl max-h-72 w-full object-cover" />
+        </button>
+        {viewer && <MediaViewer kind="image" src={url} name={m.attachment_name} hi={lang === "hi"} onClose={() => setViewer(false)} />}
+      </>
+    ) : (
+      <div className="w-56 h-40 rounded-xl bg-muted animate-pulse mb-1" />
+    );
+  }
+  if (m.attachment_type?.startsWith("video/")) {
+    return url ? (
+      <>
+        <button type="button" onClick={(e) => { e.stopPropagation(); setViewer(true); }} className="relative block mb-1 w-full">
+          <video src={url} preload="metadata" muted playsInline className="rounded-xl max-h-72 w-full object-cover bg-black" />
+          <span className="absolute inset-0 flex items-center justify-center">
+            <span className="w-14 h-14 rounded-full bg-black/55 flex items-center justify-center text-white text-2xl pl-1">▶</span>
+          </span>
+        </button>
+        {viewer && <MediaViewer kind="video" src={url} name={m.attachment_name} hi={lang === "hi"} onClose={() => setViewer(false)} />}
+      </>
     ) : (
       <div className="w-56 h-40 rounded-xl bg-muted animate-pulse mb-1" />
     );
@@ -246,6 +268,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [actionMsg, setActionMsg] = useState<DbMessage | null>(null);
   const [cardMsg, setCardMsg] = useState<DbMessage | null>(null);
   const [onceOn, setOnceOn] = useState(false);
+  const [pendingMedia, setPendingMedia] = useState<File | null>(null);
   const [editing, setEditing] = useState<DbMessage | null>(null);
   const [editHist, setEditHist] = useState<MsgEdit[] | null>(null);
   const savedDraft = useRef("");
@@ -653,35 +676,43 @@ export function RealChat({ peerId }: { peerId: string }) {
 
   retryRef.current = retryText;
 
+  /** Photos/videos open the full-screen composer first (caption + edit); documents go straight out. */
   const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !user || blocked) return;
-    if (onceOn && !file.type.startsWith("image/")) return flash(hi ? "व्यू-वन्स सिर्फ़ फ़ोटो, वॉइस और टेक्स्ट के लिए है" : "View once works for photos, voice and text only");
+    const isImg = file.type.startsWith("image/");
+    const isVid = file.type.startsWith("video/");
+    if (onceOn && !isImg) return flash(hi ? "व्यू-वन्स सिर्फ़ फ़ोटो, वॉइस और टेक्स्ट के लिए है" : "View once works for photos, voice and text only");
+    if (isImg || isVid) { setPendingMedia(file); return; }
+    await sendMedia(file, "");
+  };
+
+  const sendMedia = async (file: File, captionText: string): Promise<void> => {
+    if (!user || blocked) return;
     setUploading(true);
     try {
-      const uploadFile = file.type.startsWith("image/") ? await compressChatImage(file) : file;
-      if (uploadFile.size > 20 * 1024 * 1024) return flash(L.tooBig);
+      const isImg = file.type.startsWith("image/");
+      const uploadFile = isImg ? await compressChatImage(file) : file;
+      if (uploadFile.size > (file.type.startsWith("video/") ? 40 : 20) * 1024 * 1024) { flash(L.tooBig); return; }
       const path = await uploadAttachment(user.id, uploadFile);
-      if (onceOn) {
-        const cap = draft.trim();
-        setDraft("");
+      if (onceOn && isImg) {
         setOnceOn(false);
-        await dispatchOnce("image", { path, mime: uploadFile.type || file.type, body: cap });
+        await dispatchOnce("image", { path, mime: uploadFile.type || file.type, body: captionText });
+        setPendingMedia(null);
         return;
       }
-      const caption = draft.trim();
-      setDraft("");
       const reply = replyTo;
       setReplyTo(null);
-      const { data, error } = await sendDbMessage(user.id, peerId, caption, {
+      const { data, error } = await sendDbMessage(user.id, peerId, captionText, {
         reply_to_id: reply?.id ?? null,
         attachment_path: path,
         attachment_name: file.name,
-        attachment_type: file.type || "application/octet-stream",
+        attachment_type: uploadFile.type || file.type || "application/octet-stream",
       });
       if (error) throw error;
-      await afterSend(data, file.type.startsWith("image/") ? "📷 Photo" : `📄 ${file.name}`);
+      setPendingMedia(null);
+      await afterSend(data, isImg ? "📷 Photo" : file.type.startsWith("video/") ? "🎥 Video" : `📄 ${file.name}`);
     } catch (err) {
       console.error("Upload failed", err);
       flash(L.cantSend);
@@ -1064,7 +1095,7 @@ export function RealChat({ peerId }: { peerId: string }) {
                 ref={fileRef}
                 type="file"
                 className="hidden"
-                accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
+                accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
                 onChange={(e) => void onPickFile(e)}
               />
             </div>
@@ -1111,6 +1142,16 @@ export function RealChat({ peerId }: { peerId: string }) {
             </div>
           </div>
         </div>
+      )}
+
+      {pendingMedia && (
+        <MediaComposer
+          file={pendingMedia}
+          initialCaption={draft.trim()}
+          hi={hi}
+          onCancel={() => setPendingMedia(null)}
+          onSend={async (f, c) => { setDraft(""); await sendMedia(f, c); }}
+        />
       )}
 
       <EditHistoryModal edits={editHist} hi={hi} onClose={() => setEditHist(null)} />
