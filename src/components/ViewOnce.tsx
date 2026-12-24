@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { openViewOnce, parseOnce, type OnceType, type OpenOnceResult } from "@/lib/view-once";
 import { tick } from "@/lib/feedback";
-import { useAuth } from "@/lib/auth";
 
 /** WhatsApp-style "1" in a circle. */
 export function OnceIcon({ size = 20, active = false }: { size?: number; active?: boolean }) {
@@ -88,7 +87,6 @@ export function OnceBody({ id, text, fromMe, hi }: { id: string; text: string; f
 function OnceViewer({ content, hi, onClose }: { content: Extract<OpenOnceResult, { status: "ok" }>; hi: boolean; onClose: () => void }) {
   const [mounted, setMounted] = useState(false);
   const [covered, setCovered] = useState(false);
-  const { user, profile } = useAuth();
   useEffect(() => setMounted(true), []);
 
   // Best effort only (a web app cannot truly block screenshots / screen recording): hide the content whenever the
@@ -121,7 +119,6 @@ function OnceViewer({ content, hi, onClose }: { content: Extract<OpenOnceResult,
   }, []);
 
   if (!mounted) return null;
-  const who = `${profile?.username ? "@" + profile.username : (user?.email ?? "viewer")} · ${new Date().toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
   const noCtx = (e: React.SyntheticEvent) => e.preventDefault();
   const missing = content.type !== "text" && !content.url;
 
@@ -144,16 +141,6 @@ function OnceViewer({ content, hi, onClose }: { content: Extract<OpenOnceResult,
           <div className="max-w-md w-full rounded-2xl bg-white/10 px-5 py-4 text-lg leading-relaxed whitespace-pre-wrap break-words">{content.body}</div>
         )}
         <div className="text-xs text-white/60 text-center">{hi ? "बंद करने के बाद यह दोबारा नहीं खुलेगा" : "Once you close this, it can't be opened again"}</div>
-      </div>
-      {/* faint tiled watermark with the viewer's name + time: a leaked screenshot can be traced back */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{ opacity: 0.14, transform: "rotate(-24deg) scale(1.6)" }}
-      >
-        <div className="grid grid-cols-2 gap-x-10 gap-y-12 p-6 text-sm font-bold whitespace-nowrap">
-          {Array.from({ length: 36 }, (_, i) => <span key={i}>{who}</span>)}
-        </div>
       </div>
       {covered && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-black text-center text-sm text-white/70 px-8">
