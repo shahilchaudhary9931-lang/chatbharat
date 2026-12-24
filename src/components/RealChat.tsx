@@ -57,6 +57,8 @@ import { isSpoilerOpen, isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/s
 import { EyeOff, Pencil, X as XIcon } from "lucide-react";
 import { EchoPill } from "@/components/chat-extras/EchoPill";
 import { useEchoPresence } from "@/lib/use-echo-presence";
+import { OnceBody, OnceIcon } from "@/components/ViewOnce";
+import { isOnceText, ONCE_PREFIX, sendViewOnce, type OnceType } from "@/lib/view-once";
 import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHistory";
 import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
 import { tick } from "@/lib/feedback";
@@ -164,7 +166,9 @@ const MessageRow = memo(function MessageRow({
                 <div className="truncate text-muted-foreground">{previewOf(quoted)}</div>
               </div>
             )}
-            {isSpoilerText(m.message_text) ? (
+            {isOnceText(m.message_text) ? (
+              <OnceBody id={m.id} text={m.message_text} fromMe={fromMe} hi={hi} />
+            ) : isSpoilerText(m.message_text) ? (
               <SpoilerBlock id={m.id} hide={!fromMe} hi={hi}>
                 {(open) => (
                   <>
@@ -241,7 +245,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [ready, setReady] = useState(false);
   const [actionMsg, setActionMsg] = useState<DbMessage | null>(null);
   const [cardMsg, setCardMsg] = useState<DbMessage | null>(null);
-  const [spoilerOn, setSpoilerOn] = useState(false);
+  const [onceOn, setOnceOn] = useState(false);
   const [editing, setEditing] = useState<DbMessage | null>(null);
   const [editHist, setEditHist] = useState<MsgEdit[] | null>(null);
   const savedDraft = useRef("");
@@ -527,7 +531,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const startEdit = (m: DbMessage) => {
     savedDraft.current = draft;
     setEditing(m);
-    setSpoilerOn(false);
+    setOnceOn(false);
     setReplyTo(null);
     setDraft(stripSpoiler(m.message_text));
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
@@ -557,6 +561,32 @@ export function RealChat({ peerId }: { peerId: string }) {
     }
   };
 
+  /** View-once send: the chat row is only a placeholder; the real text / file stays on the server until opened once. */
+  const dispatchOnce = async (type: OnceType, a: { body?: string; path?: string; mime?: string }): Promise<boolean> => {
+    if (!user || blocked) return false;
+    const id = crypto.randomUUID();
+    const reply = replyTo;
+    const placeholder: ChatMessage = {
+      id, sender_id: user.id, receiver_id: peerId,
+      message_text: ONCE_PREFIX + JSON.stringify({ t: type }),
+      created_at: new Date().toISOString(), reply_to_id: reply?.id ?? null,
+      attachment_path: null, attachment_name: null, attachment_type: null,
+      read_at: null, deleted_for_everyone: false, deliveryState: "sending",
+    };
+    setMessages((prev) => [...prev, placeholder]);
+    setReplyTo(null);
+    const err = await sendViewOnce({ id, to: peerId, type, ...a, replyTo: reply?.id ?? null });
+    if (err) {
+      setMessages((prev) => prev.filter((x) => x.id !== id));
+      flash(`${L.cantSend}: ${/function|schema cache/i.test(err) ? "SQL 28 not run" : err.slice(0, 80)}`);
+      return false;
+    }
+    setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, deliveryState: undefined } : x)));
+    playSound("sent");
+    try { await pushNewMessage({ data: { receiverId: peerId, text: "🔒 View once message" } }); } catch { /* push is best-effort */ }
+    return true;
+  };
+
   const send = () => {
     if (editing) { void submitEdit(); return; }
     const text = draft.trim();
@@ -565,12 +595,18 @@ export function RealChat({ peerId }: { peerId: string }) {
       return;
     }
     if (!text || !user || blocked) return;
+    if (onceOn) {
+      setDraft("");
+      setOnceOn(false);
+      void dispatchOnce("text", { body: text });
+      return;
+    }
     const reply = replyTo;
     const optimistic: ChatMessage = {
       id: crypto.randomUUID(),
       sender_id: user.id,
       receiver_id: peerId,
-      message_text: withSpoiler(text, spoilerOn),
+      message_text: text,
       created_at: new Date().toISOString(),
       reply_to_id: reply?.id ?? null,
       attachment_path: null,
@@ -583,7 +619,7 @@ export function RealChat({ peerId }: { peerId: string }) {
     setMessages((prev) => [...prev, optimistic]);
     playSound("sent");
     setDraft("");
-    setSpoilerOn(false);
+    setOnceOn(false);
     setReplyTo(null);
     void transmitText(optimistic);
   };
@@ -621,14 +657,21 @@ export function RealChat({ peerId }: { peerId: string }) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !user || blocked) return;
+    if (onceOn && !file.type.startsWith("image/")) return flash(hi ? "व्यू-वन्स सिर्फ़ फ़ोटो, वॉइस और टेक्स्ट के लिए है" : "View once works for photos, voice and text only");
     setUploading(true);
     try {
       const uploadFile = file.type.startsWith("image/") ? await compressChatImage(file) : file;
       if (uploadFile.size > 20 * 1024 * 1024) return flash(L.tooBig);
       const path = await uploadAttachment(user.id, uploadFile);
-      const caption = withSpoiler(draft.trim(), spoilerOn && file.type.startsWith("image/"));
+      if (onceOn) {
+        const cap = draft.trim();
+        setDraft("");
+        setOnceOn(false);
+        await dispatchOnce("image", { path, mime: uploadFile.type || file.type, body: cap });
+        return;
+      }
+      const caption = draft.trim();
       setDraft("");
-      setSpoilerOn(false);
       const reply = replyTo;
       setReplyTo(null);
       const { data, error } = await sendDbMessage(user.id, peerId, caption, {
@@ -651,6 +694,12 @@ export function RealChat({ peerId }: { peerId: string }) {
     if (!user || blocked) return;
     try {
       const path = await uploadAttachment(user.id, file);
+      if (onceOn) {
+        setOnceOn(false);
+        const ok = await dispatchOnce("audio", { path, mime: file.type || "audio/webm" });
+        if (!ok) throw new Error("view once send failed");
+        return;
+      }
       const reply = replyTo;
       setReplyTo(null);
       const { data, error } = await sendDbMessage(user.id, peerId, "", {
@@ -991,17 +1040,17 @@ export function RealChat({ peerId }: { peerId: string }) {
                 value={draft}
                 onChange={(e) => onDraftChange(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void send(); requestAnimationFrame(() => scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight })); } }}
-                placeholder={spoilerOn ? (hi ? "स्पॉइलर संदेश…" : "Spoiler message…") : L.placeholder}
+                placeholder={onceOn ? (hi ? "एक बार देखने वाला संदेश…" : "View once message…") : L.placeholder}
                 className="flex-1 bg-transparent outline-none text-sm"
               />
               <button
                 onPointerDown={(e) => e.preventDefault()}
-                onClick={() => { setSpoilerOn((v) => !v); }}
-                className={`press ${spoilerOn ? "text-primary" : "text-muted-foreground"}`}
-                aria-label={hi ? "स्पॉइलर" : "Spoiler"}
-                aria-pressed={spoilerOn}
+                onClick={() => { setOnceOn((v) => !v); }}
+                className={`press ${onceOn ? "text-primary" : "text-muted-foreground"}`}
+                aria-label={hi ? "एक बार देखें" : "View once"}
+                aria-pressed={onceOn}
               >
-                <EyeOff size={20} strokeWidth={spoilerOn ? 2.4 : 1.9} />
+                <OnceIcon size={20} active={onceOn} />
               </button>
               <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="text-muted-foreground press" aria-label="location lock">📍</button>
               <button onClick={() => fileRef.current?.click()} disabled={uploading} className="text-muted-foreground press disabled:opacity-50" aria-label={L.attach}>
@@ -1121,7 +1170,7 @@ export function RealChat({ peerId }: { peerId: string }) {
                 ✏️ {hi ? "एडिट करें" : "Edit"}
               </button>
             )}
-            {!actionMsg.deleted_for_everyone && !actionMsg.attachment_path && !isLockText(actionMsg.message_text) && actionMsg.message_text.trim() && (
+            {!actionMsg.deleted_for_everyone && !actionMsg.attachment_path && !isLockText(actionMsg.message_text) && !isOnceText(actionMsg.message_text) && actionMsg.message_text.trim() && (
               <button
                 onClick={() => { setCardMsg(actionMsg); setActionMsg(null); }}
                 className="w-full px-4 py-2.5 text-[13px] font-semibold hover:bg-white/40 press border-t border-slate-900/10"
