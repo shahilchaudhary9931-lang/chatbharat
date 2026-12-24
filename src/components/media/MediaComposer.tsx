@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Pencil, Send, X } from "lucide-react";
+import { Pencil, Scissors, Send, X } from "lucide-react";
+import { cropToBox, detectBlackBorder, type TrimBox } from "@/lib/trim-border";
 import { ImageEditor } from "@/components/media/ImageEditor";
 
 /** Shown after picking a photo/video: full-screen preview, "Add a caption…", and (photos only) Edit. */
@@ -12,10 +13,18 @@ export function MediaComposer({
   const [caption, setCaption] = useState(initialCaption);
   const [editing, setEditing] = useState(false);
   const [sending, setSending] = useState(false);
+  const [border, setBorder] = useState<TrimBox | null>(null);
   const isImage = file.type.startsWith("image/");
   const url = useMemo(() => URL.createObjectURL(file), [file]);
   useEffect(() => setMounted(true), []);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  // offer to cut off a solid black frame (only shown when one is really there)
+  useEffect(() => {
+    let alive = true;
+    setBorder(null);
+    if (file.type.startsWith("image/")) void detectBlackBorder(file).then((b) => { if (alive) setBorder(b); });
+    return () => { alive = false; };
+  }, [file]);
 
   if (!mounted) return null;
   if (editing && isImage) {
@@ -44,6 +53,16 @@ export function MediaComposer({
           // eslint-disable-next-line jsx-a11y/media-has-caption
           : <video src={url} controls playsInline className="max-w-full max-h-full rounded-lg bg-black" />}
       </div>
+      {border && !sending && (
+        <div className="flex justify-center pt-2">
+          <button
+            onClick={() => { const b = border; setBorder(null); void cropToBox(file, b).then(setFile); }}
+            className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold press"
+          >
+            <Scissors size={16} strokeWidth={2} />{hi ? "काला बॉर्डर हटाएँ" : "Remove black border"}
+          </button>
+        </div>
+      )}
       <div className="flex items-center gap-2 px-3 pt-2" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
         <input
           value={caption}
