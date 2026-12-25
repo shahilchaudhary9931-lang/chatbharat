@@ -1084,7 +1084,6 @@ export function RealChat({ peerId }: { peerId: string }) {
               >
                 <OnceIcon size={20} active={onceOn} />
               </button>
-              <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="text-muted-foreground press" aria-label="location lock"><Ic e="📍" size={20} /></button>
               <button onClick={() => fileRef.current?.click()} disabled={uploading} className="text-muted-foreground press disabled:opacity-50" aria-label={L.attach}>
                 {uploading ? (
                   <span className="block w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />

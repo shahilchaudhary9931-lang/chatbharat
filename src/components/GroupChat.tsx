@@ -1056,7 +1056,6 @@ export function GroupChat({ groupId }: { groupId: string }) {
             >
               <EyeOff size={20} strokeWidth={spoilerOn ? 2.4 : 1.9} />
             </button>
-            <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="ml-2 text-muted-foreground press" aria-label="location lock"><Ic e="📍" size={20} /></button>
           </div>
           {draft.trim() ? (
             <button
