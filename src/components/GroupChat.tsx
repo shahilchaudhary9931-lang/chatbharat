@@ -114,6 +114,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [actionMsg, setActionMsg] = useState<GroupMessage | null>(null);
   const [cardMsg, setCardMsg] = useState<GroupMessage | null>(null);
   const [spoilerOn, setSpoilerOn] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState<GroupMessage | null>(null);
   const [editHist, setEditHist] = useState<MsgEdit[] | null>(null);
   const savedDraft = useRef("");
@@ -830,9 +831,22 @@ export function GroupChat({ groupId }: { groupId: string }) {
           </div>
         </button>
         <button onClick={() => setGamesOpen(true)} className="p-2 rounded-full hover:bg-white/10 press text-lg leading-none" aria-label="games"><Ic e="🎮" size={22} /></button>
-        <button onClick={() => setShowInfo(true)} className="p-2 rounded-full hover:bg-white/10 press" aria-label="info">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
-        </button>
+        <div className="relative">
+          <button onClick={() => setMenuOpen((v) => !v)} className="p-2 rounded-full hover:bg-white/10 press" aria-label="menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+          </button>
+          {menuOpen && (
+            <>
+              <div className="fixed inset-0 z-20" onClick={() => setMenuOpen(false)} />
+              <div className="absolute right-0 top-11 w-56 rounded-xl bg-card text-foreground border border-border shadow-xl overflow-hidden anim-pop z-30">
+                <button onClick={() => { setMenuOpen(false); setLockOpen(true); }} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60 flex items-center gap-2.5">
+                  <Ic e="📍" size={18} className="text-primary shrink-0" />{hi ? "लोकेशन-लॉक संदेश" : "Location-locked message"}
+                </button>
+                <button onClick={() => { setMenuOpen(false); setShowInfo(true); }} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60">{hi ? "ग्रुप की जानकारी" : "Group info"}</button>
+              </div>
+            </>
+          )}
+        </div>
       </header>
 
       {pinnedMsgs.length > 0 && (() => {
@@ -1042,7 +1056,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
             >
               <EyeOff size={20} strokeWidth={spoilerOn ? 2.4 : 1.9} />
             </button>
-            <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="ml-2 text-muted-foreground press" aria-label="location lock">📍</button>
+            <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="ml-2 text-muted-foreground press" aria-label="location lock"><Ic e="📍" size={20} /></button>
           </div>
           {draft.trim() ? (
             <button

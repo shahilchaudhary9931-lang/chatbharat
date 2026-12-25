@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Ic } from "@/components/AppIcon";
 import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
 import { directionsUrl, fmtDist, getPosition, openLocked, parseLock, radarView, viewUrl, type LockKind } from "@/lib/location-lock";
@@ -79,7 +80,7 @@ export function LockedBody({ kind, id, text, hi }: { kind: LockKind; id: string;
   if (body !== null) {
     return (
       <div>
-        <div className="text-[11px] font-semibold opacity-70 mb-0.5">📍 {meta.label ? meta.label : hi ? "लोकेशन संदेश" : "Location message"}</div>
+        <div className="text-[11px] font-semibold opacity-70 mb-0.5"><Ic e="📍" size={12} className="inline -mt-0.5 mr-1" />{meta.label ? meta.label : hi ? "लोकेशन संदेश" : "Location message"}</div>
         <span className="whitespace-pre-wrap break-words">{body}</span>
         {dest && <div className="mt-2"><RadarMap lat={dest.lat} lng={dest.lng} radius={meta.radius} height={130} /></div>}
       </div>
@@ -168,11 +169,11 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
   return createPortal(
     <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/40 anim-fade" onClick={onClose}>
       <div className="w-full max-w-md rounded-t-2xl bg-card text-foreground p-5 shadow-2xl anim-slide-up space-y-3" onClick={(e) => e.stopPropagation()}>
-        <div className="font-semibold">📍 {hi ? "लोकेशन-लॉक संदेश" : "Location-locked message"}</div>
+        <div className="font-semibold"><Ic e="📍" size={18} className="inline -mt-0.5 mr-1.5 text-primary" />{hi ? "लोकेशन-लॉक संदेश" : "Location-locked message"}</div>
         <div className="text-xs text-muted-foreground">{hi ? "संदेश तभी खुलेगा जब सामने वाला इस जगह के पास पहुँचेगा।" : "The message opens only when the other person reaches this spot."}</div>
         <div className="rounded-xl border border-border p-2 space-y-2">
           <button onClick={() => window.open("https://www.google.com/maps", "_blank", "noopener")} className="w-full rounded-xl bg-primary text-primary-foreground py-3.5 text-base font-semibold press">
-            🗺️ {hi ? "Google Maps में जगह चुनें" : "Choose a spot in Google Maps"}
+            <Ic e="🗺️" size={20} className="inline -mt-0.5 mr-2" />{hi ? "Google Maps में जगह चुनें" : "Choose a spot in Google Maps"}
           </button>
           <div className="text-[11px] text-muted-foreground">{hi ? "Maps में जगह पर देर तक दबाएँ → निर्देशांक या शेयर लिंक कॉपी करके यहाँ पेस्ट करें।" : "In Maps, long-press the spot, copy the coordinates or share link, and paste it here."}</div>
           <div className="flex gap-2">
@@ -183,7 +184,7 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
             <>
               <RadarMap lat={pin.lat} lng={pin.lng} radius={radius} height={150} />
               <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-muted-foreground tabular-nums">📍 {pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</span>
+                <span className="text-muted-foreground tabular-nums"><Ic e="📍" size={13} className="inline -mt-0.5 mr-1" />{pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</span>
                 <a href={viewUrl(pin)} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary">{hi ? "Google Maps में देखें" : "View in Google Maps"}</a>
               </div>
             </>
@@ -203,7 +204,7 @@ export function LockComposeSheet({ open, onClose, onSend, hi }: {
         <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={3} placeholder={hi ? "गुप्त संदेश लिखें…" : "Write the secret message…"} className="w-full bg-muted rounded-xl px-3 py-2 text-sm outline-none resize-none" />
         {note && <div className="text-xs text-muted-foreground">{note}</div>}
         <button onClick={() => void doPin()} disabled={busy} className="block mx-auto text-xs text-muted-foreground underline underline-offset-2 press">
-          📍 {hi ? "मेरी मौजूदा लोकेशन पिन करें" : "Pin my current location"}
+          <Ic e="📍" size={13} className="inline -mt-0.5 mr-1" />{hi ? "मेरी मौजूदा लोकेशन पिन करें" : "Pin my current location"}
         </button>
         <div className="flex gap-2">
           <button onClick={onClose} className="flex-1 py-2.5 rounded-full bg-muted text-sm font-semibold press">{hi ? "रद्द करें" : "Cancel"}</button>

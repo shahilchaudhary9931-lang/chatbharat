@@ -934,6 +934,7 @@ export function RealChat({ peerId }: { peerId: string }) {
           </button>
           {menuOpen && (
             <div className="absolute right-0 top-11 w-48 rounded-xl bg-card text-foreground border border-border shadow-xl overflow-hidden anim-pop z-30">
+              <button onClick={() => { setMenuOpen(false); setLockOpen(true); }} disabled={blocked} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60 flex items-center gap-2.5 disabled:opacity-50"><Ic e="📍" size={18} className="text-primary shrink-0" />{hi ? "लोकेशन-लॉक संदेश" : "Location-locked message"}</button>
               <button onClick={() => { setMenuOpen(false); setShowInfo(true); }} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60">{L.info}</button>
               <button onClick={() => { setMenuOpen(false); setThemeOpen(true); }} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60">{hi ? "चैट थीम" : "Chat theme"}</button>
               <button onClick={() => { setMenuOpen(false); setConfirmClear(true); }} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60">{hi ? "चैट साफ़ करें" : "Clear chat"}</button>
@@ -1083,7 +1084,7 @@ export function RealChat({ peerId }: { peerId: string }) {
               >
                 <OnceIcon size={20} active={onceOn} />
               </button>
-              <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="text-muted-foreground press" aria-label="location lock">📍</button>
+              <button onPointerDown={(e) => e.preventDefault()} onClick={() => setLockOpen(true)} className="text-muted-foreground press" aria-label="location lock"><Ic e="📍" size={20} /></button>
               <button onClick={() => fileRef.current?.click()} disabled={uploading} className="text-muted-foreground press disabled:opacity-50" aria-label={L.attach}>
                 {uploading ? (
                   <span className="block w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import {
   Bell, BellOff, BookOpen, Ban, CheckCheck, CircleHelp, FilePenLine, Gamepad2, Globe, ImageIcon, Info, Keyboard,
-  KeyRound, LifeBuoy, Link2, Lock, LockKeyhole, LogOut, Mail, Megaphone, Moon, Palette, Pin, Plus, ShieldCheck,
+  KeyRound, LifeBuoy, Link2, Lock, LockKeyhole, LogOut, Mail, Map as MapIcon, MapPin, Megaphone, Moon, Palette, Pin, Plus, ShieldCheck,
   Radio, SlidersHorizontal, Undo2, User, UserX, Users, Volume1, Volume2, type LucideIcon,
 } from "lucide-react";
 
@@ -13,7 +13,7 @@ export const EMOJI_ICONS: Record<string, LucideIcon> = {
   "🔑": KeyRound, "🚪": LogOut, "↩️": Undo2, "✓✓": CheckCheck, "⌨️": Keyboard, "🔐": LockKeyhole, "📝": FilePenLine,
   "📚": BookOpen, "ℹ️": Info, "✉️": Mail, "🌙": Moon, "🌐": Globe, "🔔": Bell, "🔕": BellOff, "❓": CircleHelp,
   "🎮": Gamepad2, "📌": Pin, "🖼️": ImageIcon, "🔗": Link2, "📢": Megaphone, "👥": Users, "➕": Plus, "🔈": Volume1, "🔊": Volume2,
-  "📡": Radio, "ban": Ban,
+  "📡": Radio, "📍": MapPin, "🗺️": MapIcon, "ban": Ban,
 };
 
 /** Soft, theme-tinted 36px circular badge holding a monochrome icon. `icon` may be an emoji key (mapped) or any node. */
