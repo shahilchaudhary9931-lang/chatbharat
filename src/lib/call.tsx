@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { isBlockedByMe } from "@/lib/chat-db";
 import { addCallLog } from "@/lib/call-log";
+import { useNavigate } from "@tanstack/react-router";
 
 /**
  * 1-to-1 voice and video calls over WebRTC (video is just one more track; same signalling).
@@ -75,6 +76,9 @@ function fmt(sec: number) {
 
 export function CallProvider({ children }: { children: ReactNode }) {
   const { user, profile } = useAuth();
+  const navigate = useNavigate();
+  const navRef = useRef(navigate);
+  navRef.current = navigate;
   const [phase, setPhaseState] = useState<Phase>("idle");
   const [info, setInfo] = useState<CallInfo | null>(null);
   const [muted, setMuted] = useState(false);
@@ -202,6 +206,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const duration = connectedAt.current ? Math.round((Date.now() - connectedAt.current) / 1000) : 0;
       const kind = dirRef.current === "out" ? "out" : connectedAt.current ? "in" : "missed";
       addCallLog({ id: ci.callId, peerId: ci.peerId, name: ci.peerName, kind, ts: Date.now(), duration, video: ci.video });
+      // after the call ends / is missed, land in that person's chat
+      setTimeout(() => { try { void navRef.current({ to: "/chat/$id", params: { id: ci.peerId } }); } catch { /* ignore */ } }, 0);
     }
     connectedAt.current = 0;
     if (ringTimer.current) clearTimeout(ringTimer.current);
@@ -590,12 +596,6 @@ export function CallProvider({ children }: { children: ReactNode }) {
               className={`w-full h-full object-cover ${(swapped ? remoteVeil : veil) ? "blur-xl" : ""} ${!swapped && camOff ? "opacity-0" : ""}`} />
             {!swapped && camOff && <span className="absolute inset-0 flex items-center justify-center text-[11px] opacity-80">Camera off</span>}
           </button>
-          {stats && (
-            <p className="absolute bottom-32 inset-x-0 text-center text-[11px] opacity-70 leading-relaxed">
-              {phase} · sent {stats.sent} KB · got {stats.recv} KB · {stats.route} · remote {stats.remote ? "yes" : "no"}<br />
-              my mic {stats.micLvl > 0.01 ? "OK" : "silent"} · their voice {stats.hearLvl > 0.01 ? "OK" : "silent"} · video in {remoteStream ? "yes" : "no"}
-            </p>
-          )}
           {phase === "active" && gotRemote.current && !needsTap && (
             <button onClick={toggleAlt} className="absolute top-24 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-white/15 backdrop-blur text-xs font-medium press">
               {altAudio ? "Sound mode B (tap to switch back)" : "No sound? Tap here"}
