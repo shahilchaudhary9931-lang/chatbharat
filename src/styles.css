@@ -564,11 +564,11 @@ html[data-theme="classic-maroon"].dark {
 /* Classic Doodle chat wallpaper (faded so chats stay easy to read) */
 :root {
   --cw-doodle-bg: #f6f0e1;
-  --cw-doodle-img: url("/chat-doodle2-light.jpg");
+  --cw-doodle-img: url("/chat-doodle3-light.jpg");
 }
 .dark {
   --cw-doodle-bg: #16130f;
-  --cw-doodle-img: url("/chat-doodle2-dark.jpg");
+  --cw-doodle-img: url("/chat-doodle3-dark.jpg");
 }
 
 /* Status viewer progress bar */
