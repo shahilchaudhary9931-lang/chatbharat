@@ -527,6 +527,38 @@ html[data-theme="classic-slate"].dark {
   --unread: oklch(0.7 0.027 250);
 }
 
+/* Theme: classic-maroon */
+html[data-theme="classic-maroon"] {
+  --primary: oklch(0.42 0.13 20);
+  --primary-foreground: oklch(0.99 0 0);
+  --ring: oklch(0.42 0.13 20);
+  --accent: oklch(0.72 0.08 20);
+  --accent-foreground: oklch(0.15 0.04 20);
+  --secondary: oklch(0.96 0.015 20);
+  --secondary-foreground: oklch(0.22 0.05 20);
+  --muted: oklch(0.96 0.008 20);
+  --header: oklch(0.34 0.11 20);
+  --header-foreground: oklch(0.99 0 0);
+  --chat-bg: oklch(0.97 0.012 20);
+  --bubble-out: oklch(0.91 0.05 20);
+  --bubble-out-foreground: oklch(0.2 0.03 20);
+  --unread: oklch(0.45 0.14 20);
+}
+html[data-theme="classic-maroon"].dark {
+  --primary: oklch(0.7 0.12 20);
+  --primary-foreground: oklch(0.14 0.03 20);
+  --ring: oklch(0.7 0.12 20);
+  --accent: oklch(0.6 0.1 20);
+  --secondary: oklch(0.26 0.02 20);
+  --muted: oklch(0.24 0.018 20);
+  --header: oklch(0.26 0.07 20);
+  --header-foreground: oklch(0.97 0.01 20);
+  --chat-bg: oklch(0.13 0.02 20);
+  --bubble-out: oklch(0.34 0.09 20);
+  --bubble-out-foreground: oklch(0.97 0.005 20);
+  --unread: oklch(0.7 0.14 20);
+}
+
 /* Theme: classic-green uses the base :root / .dark values above. */
 
 /* Classic Doodle chat wallpaper (faded so chats stay easy to read) */

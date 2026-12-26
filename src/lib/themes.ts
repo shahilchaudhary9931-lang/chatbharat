@@ -1,6 +1,6 @@
 export type ThemeId =
   | "yellow" | "purple" | "ocean" | "rose" | "sunset"
-  | "custom" | "classic-green" | "classic-blue" | "classic-slate";
+  | "custom" | "classic-green" | "classic-blue" | "classic-slate" | "classic-maroon";
 
 export type ThemeDef = {
   id: ThemeId;
@@ -24,6 +24,7 @@ export const THEMES: ThemeDef[] = [
   { id: "classic-green", name: "Classic Green", group: "classic", primary: "oklch(0.55 0.13 165)", header: "oklch(0.48 0.12 170)", bubble: "oklch(0.9 0.13 145)", bar: "#075E54" },
   { id: "classic-blue", name: "Classic Blue", group: "classic", primary: "oklch(0.55 0.15 245)", header: "oklch(0.45 0.13 250)", bubble: "oklch(0.91 0.06 240)", bar: "#2B5278" },
   { id: "classic-slate", name: "Classic Slate", group: "classic", primary: "oklch(0.45 0.03 250)", header: "oklch(0.32 0.02 250)", bubble: "oklch(0.92 0.015 250)", bar: "#334155" },
+  { id: "classic-maroon", name: "Classic Maroon", group: "classic", primary: "oklch(0.42 0.13 20)", header: "oklch(0.34 0.11 20)", bubble: "oklch(0.91 0.05 20)", bar: "#6D1A24" },
 ];
 
 export const DEFAULT_THEME: ThemeId = "yellow";

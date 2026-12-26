@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Ic } from "@/components/AppIcon";
 import { WALLPAPERS, setPhotoDim, setPhotoWallpaper, setPresetWallpaper, useChatWallpaper } from "@/lib/chat-wallpaper";
 
 /** Chat theme (wallpaper) chooser: 6 classic presets or a photo from the gallery. */
@@ -33,7 +34,7 @@ export function WallpaperPicker() {
             className={`rounded-xl border-2 overflow-hidden press ${photoActive ? "border-primary" : "border-border border-dashed"}`}>
             <div className="h-24 flex items-center justify-center text-3xl bg-muted"
               style={photoActive && wp.photo ? { backgroundImage: `url(${wp.photo})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
-              {!(photoActive && wp.photo) && "🖼️"}
+              {!(photoActive && wp.photo) && <Ic e="🖼️" size={34} />}
             </div>
             <div className="px-1.5 py-1.5 text-[11px] font-semibold bg-card text-center">{photoActive ? "✓ My photo" : "From gallery"}</div>
           </button>
