@@ -76,24 +76,27 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
     };
 
     // Fast fling that runs into the top/bottom: the stretch kicks in by itself, no finger needed
-    let touching = false, lastTop = -1, lastT = 0, lastKick = 0;
+    let touching = false, lastKick = 0;
+    let samples: { t: number; y: number }[] = [];
     const onTouchOn = (e: TouchEvent) => { if (mine(e)) touching = true; };
     const onTouchOff = () => { touching = false; };
     const onScroll = (e: Event) => {
       const el = ref.current;
       if (!el || e.target !== (page ? document : el)) return;
       const now = performance.now(), top = sc(el).scrollTop;
-      const dt = now - lastT, dy = top - lastTop;
-      const prevTop = lastTop;
-      lastTop = top; lastT = now;
-      if (touching || holding || prevTop < 0 || dt <= 0 || dt > 120) return;
+      samples.push({ t: now, y: top });
+      samples = samples.filter((p) => now - p.t <= 110); // speed over the last ~0.1 s (a fling slows down before it reaches the end)
+      if (touching || holding || samples.length < 2 || now - lastKick < 400) return;
+      const first = samples[0];
+      const dt = now - first.t, dy = top - first.y;
+      if (dt <= 0) return;
       const speed = Math.abs(dy) / dt; // px per ms
-      if (speed < 1.1 || now - lastKick < 400) return;
+      if (speed < 0.3) return;
       const hitTop = dy < 0 && atTop(el), hitBottom = dy > 0 && atBottom(el);
       if (!hitTop && !hitBottom) return;
-      lastKick = now;
+      lastKick = now; samples = [];
       active = el; raw = 0; holding = false;
-      v = (hitTop ? 1 : -1) * Math.min(2.4, Math.max(0.7, speed * 0.55));
+      v = (hitTop ? 1 : -1) * Math.min(40, Math.max(12, speed * 40));
       kick();
     };
 
