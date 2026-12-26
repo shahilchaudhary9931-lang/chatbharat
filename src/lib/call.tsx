@@ -86,7 +86,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [camOff, setCamOff] = useState(false);
-  const [veil, setVeil] = useState(false); // blur the other person's video
+  const [veil, setVeil] = useState(false); // I hide my face from them
+  const [remoteVeil, setRemoteVeil] = useState(false); // they hid their face from me
   const [swapped, setSwapped] = useState(false); // tap the small picture to swap big/small
   const facingRef = useRef<"user" | "environment">("user");
   const altRef = useRef<{ ctx: AudioContext; src: MediaStreamAudioSourceNode } | null>(null);
@@ -219,7 +220,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     gotRemote.current = false;
     setNeedsTap(false); setStats(null);
     setInfo(null); setMuted(false); setSeconds(0);
-    setLocalStream(null); setRemoteStream(null); setCamOff(false); setVeil(false); setSwapped(false);
+    setLocalStream(null); setRemoteStream(null); setCamOff(false); setVeil(false); setRemoteVeil(false); setSwapped(false);
     facingRef.current = "user";
     setPhase("idle");
   }, []);
@@ -301,6 +302,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (phaseRef.current === "calling") setPhase("connecting");
       } catch { end("Call failed"); }
     });
+    ch.on("broadcast", { event: "veil" }, ({ payload }) => setRemoteVeil(payload?.on === true));
     ch.on("broadcast", { event: "decline" }, () => end(infoRef.current ? "Call declined" : undefined));
     ch.on("broadcast", { event: "hangup" }, () => end("Call ended"));
     const ok = await subscribe(ch);
@@ -403,6 +405,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const next = !muted;
     streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = !next; });
     setMuted(next);
+  };
+
+  const toggleVeil = () => {
+    const next = !veil;
+    setVeil(next);
+    void lineRef.current?.send({ type: "broadcast", event: "veil", payload: { on: next } });
   };
 
   const toggleCam = () => {
@@ -543,7 +551,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         <div className="fixed inset-0 z-[90] bg-black text-white anim-page overflow-hidden">
           {/* big picture: the other person (or me, if swapped) */}
           <VideoEl stream={swapped ? localStream : remoteStream} mirror={swapped && facingRef.current === "user"} muted={swapped}
-            className={`absolute inset-0 w-full h-full object-cover transition-[filter] duration-300 ${!swapped && veil ? "blur-2xl" : ""}`} />
+            className={`absolute inset-0 w-full h-full object-cover transition-[filter] duration-300 ${(swapped ? veil : remoteVeil) ? "blur-2xl" : ""}`} />
           {!(swapped ? localStream : remoteStream) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3" style={{ background: "linear-gradient(180deg, #1f2937 0%, #0b1220 100%)" }}>
               <div className="w-24 h-24 rounded-full flex items-center justify-center text-4xl font-bold text-primary-foreground" style={{ background: "var(--color-primary)" }}>
@@ -557,14 +565,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
               <h2 className="text-lg font-semibold">{name}</h2>
               <p className="text-xs opacity-80">{status}</p>
             </div>
-            <button onClick={() => setVeil((v) => !v)} className="px-3 py-1.5 rounded-full bg-white/15 backdrop-blur text-xs font-medium press">
-              {veil ? "Focus video" : "Blur veil"}
+            <button onClick={toggleVeil} className="px-3 py-1.5 rounded-full bg-white/15 backdrop-blur text-xs font-medium press">
+              {veil ? "Show my face" : "Hide my face"}
             </button>
           </div>
           {/* small picture: tap to swap */}
           <button onClick={() => setSwapped((v) => !v)} className="absolute right-3 top-24 w-24 h-36 rounded-2xl overflow-hidden border border-white/30 shadow-xl bg-black press" aria-label="Swap video">
             <VideoEl stream={swapped ? remoteStream : localStream} mirror={!swapped && facingRef.current === "user"} muted
-              className={`w-full h-full object-cover ${swapped && veil ? "blur-xl" : ""} ${!swapped && camOff ? "opacity-0" : ""}`} />
+              className={`w-full h-full object-cover ${(swapped ? remoteVeil : veil) ? "blur-xl" : ""} ${!swapped && camOff ? "opacity-0" : ""}`} />
             {!swapped && camOff && <span className="absolute inset-0 flex items-center justify-center text-[11px] opacity-80">Camera off</span>}
           </button>
           {stats && (
