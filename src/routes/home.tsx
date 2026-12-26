@@ -631,7 +631,7 @@ function Home() {
                       <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                         <ArrowIcon direction={c.kind === "out" ? "outgoing" : c.kind === "in" ? "incoming" : "missed"} />
                         <span>
-                          {c.video ? (lang === "hi" ? "वीडियो · " : "Video · ") : ""}{formatCallTime(c.ts)}
+                          {c.video && <span className="inline-flex align-middle mr-1 opacity-80"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M17 10.5V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5l5 4v-11l-5 4Z"/></svg></span>}{formatCallTime(c.ts)}
                           {c.duration > 0 ? ` · ${formatDuration(c.duration)}` : c.kind === "out" ? ` · ${lang === "hi" ? "जवाब नहीं मिला" : "No answer"}` : c.kind === "missed" ? ` · ${lang === "hi" ? "मिस्ड" : "Missed"}` : ""}
                         </span>
                       </div>
@@ -640,9 +640,9 @@ function Home() {
                       onClick={() => call.startCall(c.peerId, c.name, { video: c.video })}
                       disabled={call.phase !== "idle"}
                       className="p-2 rounded-full text-primary press disabled:opacity-40"
-                      aria-label="Voice call"
+                      aria-label={c.video ? "Video call" : "Voice call"}
                     >
-                      <PhoneIcon />
+                      {c.video ? <VideoIcon /> : <PhoneIcon />}
                     </button>
                   </li>
                 ))}

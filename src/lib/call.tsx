@@ -96,6 +96,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const connectedAt = useRef(0);
   const peak = useRef({ mic: 0, hear: 0, t: 0 });
   const weak = useRef(0);
+  const cancelled = useRef<Set<string>>(new Set()); // calls the caller hung up before I even started ringing
 
   const phaseRef = useRef<Phase>("idle");
   const infoRef = useRef<CallInfo | null>(null);
@@ -336,8 +337,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         await waitIce(pc);
+        if (infoRef.current?.callId !== callId) return; // I hung up before the call was even sent
         const bell = supabase.channel(`call-in:${peerId}`);
         if (!(await subscribe(bell))) { void supabase.removeChannel(bell); return end("Couldn't reach the other person."); }
+        if (infoRef.current?.callId !== callId) { void supabase.removeChannel(bell); return; }
         doorbellRef.current = bell;
         await bell.send({
           type: "broadcast",
@@ -457,6 +460,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           }
           setTimeout(() => void supabase.removeChannel(l), 500);
         };
+        if (cancelled.current.has(callId)) return;
         if (phaseRef.current !== "idle") return void tell("decline"); // busy
         // Only ring for people I've chatted with and haven't blocked
         const [blocked, chat] = await Promise.all([
@@ -465,6 +469,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
         ]);
         if (blocked || !chat.data || chat.data.length === 0) return;
         if (phaseRef.current !== "idle") return void tell("decline");
+        if (cancelled.current.has(callId)) {
+          // caller already hung up while I was checking: just a missed call, no ringing
+          const nm = String(payload?.name ?? "Someone");
+          addCallLog({ id: callId, peerId: from, name: nm, kind: "missed", ts: Date.now(), duration: 0, video: payload?.video === true });
+          flash(`Missed call from ${nm}`);
+          return;
+        }
         const ci: CallInfo = { callId, peerId: from, peerName: String(payload?.name ?? "Someone"), video: payload?.video === true };
         infoRef.current = ci; setInfo(ci);
         pendingOffer.current = sdp;
@@ -475,6 +486,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
       })();
     });
     bell.on("broadcast", { event: "cancel" }, ({ payload }) => {
+      if (payload?.callId) {
+        cancelled.current.add(String(payload.callId));
+        if (cancelled.current.size > 20) cancelled.current = new Set([...cancelled.current].slice(-10));
+      }
       if (phaseRef.current === "incoming" && infoRef.current?.callId === payload?.callId) {
         end(`Missed call from ${infoRef.current?.peerName ?? "someone"}`);
       }
