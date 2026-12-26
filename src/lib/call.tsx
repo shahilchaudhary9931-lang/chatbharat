@@ -94,6 +94,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const dirRef = useRef<"out" | "in">("out");
   const connectedAt = useRef(0);
   const peak = useRef({ mic: 0, hear: 0, t: 0 });
+  const weak = useRef(0);
 
   const phaseRef = useRef<Phase>("idle");
   const infoRef = useRef<CallInfo | null>(null);
@@ -249,9 +250,28 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (!connectedAt.current) connectedAt.current = Date.now();
         if (ringTimer.current) { clearTimeout(ringTimer.current); ringTimer.current = null; }
         setPhase("active");
+        // Keep video light so it survives mobile data: cap bitrate/framerate, protect the voice
+        pc.getSenders().forEach((sd) => {
+          const k = sd.track?.kind;
+          if (!k) return;
+          try {
+            const prm = sd.getParameters();
+            if (!prm.encodings || prm.encodings.length === 0) prm.encodings = [{}];
+            if (k === "video") {
+              prm.encodings[0].maxBitrate = 450_000;
+              prm.encodings[0].maxFramerate = 20;
+              (prm as any).degradationPreference = "maintain-framerate";
+            } else {
+              prm.encodings[0].maxBitrate = 32_000;
+              (prm.encodings[0] as any).priority = "high";
+              (prm.encodings[0] as any).networkPriority = "high";
+            }
+            void sd.setParameters(prm).catch(() => {});
+          } catch { /* not supported */ }
+        });
         if (!tickTimer.current) tickTimer.current = setInterval(() => setSeconds((s) => s + 1), 1000);
       } else if (pc.connectionState === "failed") {
-        end("Couldn't connect. Try on Wi-Fi.");
+        end(connectedAt.current ? "Connection lost (weak network)" : "Couldn't connect. Try on Wi-Fi.");
       }
     };
     return pc;
@@ -464,12 +484,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (!pc) return;
       try {
         let sent = 0, recv = 0, micLvl = 0, hearLvl = 0, route = "?";
+        let vLoss = 0, vRtt = 0;
         const rep = await pc.getStats();
         const byId = new Map<string, any>();
         rep.forEach((r) => byId.set(r.id, r));
         rep.forEach((r: any) => {
           if (r.type === "outbound-rtp" && r.kind === "audio") sent += r.bytesSent ?? 0;
           if (r.type === "inbound-rtp" && r.kind === "audio") { recv += r.bytesReceived ?? 0; hearLvl = Math.max(hearLvl, r.audioLevel ?? 0); }
+          if (r.type === "remote-inbound-rtp" && r.kind === "video") { vLoss = Math.max(vLoss, r.fractionLost ?? 0); vRtt = Math.max(vRtt, r.roundTripTime ?? 0); }
           if (r.type === "media-source" && r.kind === "audio") micLvl = Math.max(micLvl, r.audioLevel ?? 0);
           if (r.type === "candidate-pair" && (r.selected || (r.nominated && r.state === "succeeded"))) {
             const l = byId.get(r.localCandidateId)?.candidateType;
@@ -477,6 +499,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
             if (l || rm) route = l === "relay" || rm === "relay" ? "relay" : "direct";
           }
         });
+        // Weak network: pause my camera (voice keeps going) instead of letting the whole call drop
+        if (infoRef.current?.video && phaseRef.current === "active") {
+          weak.current = vLoss > 0.12 || vRtt > 1.0 ? weak.current + 1 : 0;
+          if (weak.current >= 4) {
+            weak.current = 0;
+            const vt = streamRef.current?.getVideoTracks()[0];
+            if (vt?.enabled) { vt.enabled = false; setCamOff(true); flash("Weak network: your video is paused. Tap Camera to retry."); }
+          }
+        }
         // keep the loudest level of the last ~4 seconds so a pause in speech doesn't read as "silent"
         const now = Date.now();
         if (now - peak.current.t > 4000) peak.current = { mic: 0, hear: 0, t: now };
@@ -503,7 +534,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     <CallContext.Provider value={{ phase, startCall }}>
       {children}
       <audio ref={audioRef} autoPlay playsInline />
-      {notice && phase === "idle" && (
+      {notice && (
         <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[95] px-4 py-2 rounded-full text-sm font-medium bg-foreground text-background shadow-lg anim-pop">
           {notice}
         </div>
