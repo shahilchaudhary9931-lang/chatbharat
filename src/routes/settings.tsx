@@ -1,6 +1,7 @@
 import { createFileRoute, Link, Outlet, useLocation } from "@tanstack/react-router";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useI18n } from "@/lib/i18n";
 import { ThemePicker } from "@/components/ThemePicker";
 
@@ -19,13 +20,15 @@ export const Route = createFileRoute("/settings")({
 });
 
 function SettingsHub() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // bounce at the top/bottom of the page
   const { lang } = useI18n();
   const [showThemes, setShowThemes] = useState(false);
   const pathname = useLocation({ select: (l) => l.pathname });
   // /settings is a layout route: show the child page (privacy, security, ...) when one is open.
   if (pathname.replace(/\/+$/, "") !== "/settings") return <Outlet />;
   return (
-    <div className="min-h-screen bg-background pb-10">
+    <div ref={pageRef} className="min-h-screen bg-background pb-10">
       <SettingsHeader title="Settings" back="/home" />
       <Section>
         <Link to="/profile"><SettingsRow icon="👤" title="Profile" subtitle="Name, photo, about" right={<Chev/>} /></Link>

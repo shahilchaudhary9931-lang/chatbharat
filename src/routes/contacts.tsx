@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
@@ -29,6 +30,8 @@ interface SearchProfile {
 }
 
 function ContactsPage() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // bounce at the top/bottom of the page
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
@@ -101,7 +104,7 @@ function ContactsPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-background pb-24">
+    <div ref={pageRef} className="min-h-screen flex flex-col bg-background pb-24">
       <header
         className="px-3 py-3 flex items-center gap-3 sticky top-0 z-20"
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}

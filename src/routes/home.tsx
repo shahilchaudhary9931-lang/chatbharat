@@ -1,4 +1,5 @@
 import { useDrafts } from "@/lib/drafts";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { Ic } from "@/components/AppIcon";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -40,6 +41,8 @@ export const Route = createFileRoute("/home")({
 type Tab = "chats" | "status" | "calls";
 
 function Home() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // bounce at the top/bottom of the page
   const drafts = useDrafts();
   const { t, lang } = useI18n();
   const { displayName } = useContactNames();
@@ -216,7 +219,7 @@ function Home() {
   }, [q]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-background pb-24">
+    <div ref={pageRef} className="min-h-screen flex flex-col bg-background pb-24">
       {/* Header */}
       <header
         className="px-4 pt-3 pb-2 sticky top-0 z-20"

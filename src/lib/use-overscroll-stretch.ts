@@ -6,8 +6,8 @@ import { useEffect, type RefObject } from "react";
  * rubber-band resistance, then springs back crisply on release.
  * Listeners are delegated on window, so the container may mount later than the hook.
  */
-export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: { flingOnly?: boolean } = {}) {
-  const flingOnly = !!opts.flingOnly;
+export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: { flingOnly?: boolean; page?: boolean; bounce?: boolean } = {}) {
+  const flingOnly = !!opts.flingOnly, page = !!opts.page, bounce = opts.bounce !== false; // bounce: whole list moves like iPhone (+ slight stretch)
   useEffect(() => {
     const MAX = 0.1, RANGE = 420, K = 260, C = 30;
     let raw = 0, x = 0, v = 0, holding = false, raf = 0, last = 0, lastY = 0, releaseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -19,7 +19,9 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       if (x === 0) { el.style.transform = ""; el.style.willChange = ""; return; }
       el.style.willChange = "transform";
       el.style.transformOrigin = x >= 0 ? "50% 0%" : "50% 100%";
-      el.style.transform = `scaleY(${1 + Math.abs(x)})`;
+      el.style.transform = bounce
+        ? `translate3d(0, ${(x * 420).toFixed(1)}px, 0) scaleY(${1 + Math.abs(x) * 0.35})`
+        : `scaleY(${1 + Math.abs(x)})`;
     };
     const loop = (t: number) => {
       const dt = Math.min(0.032, (t - last) / 1000 || 0.016); last = t;
@@ -35,8 +37,9 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
     };
     const kick = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); } };
     const mine = (e: Event) => { const el = ref.current; return !!el && e.target instanceof Node && el.contains(e.target); };
-    const atTop = (el: HTMLElement) => el.scrollTop <= 0;
-    const atBottom = (el: HTMLElement) => el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    const sc = (el: HTMLElement) => (page ? ((document.scrollingElement as HTMLElement) ?? el) : el);
+    const atTop = (el: HTMLElement) => sc(el).scrollTop <= 0;
+    const atBottom = (el: HTMLElement) => { const m = sc(el); return m.scrollTop + m.clientHeight >= m.scrollHeight - 1; };
 
     const pull = (el: HTMLElement, d: number) => {
       if (raw === 0) {
@@ -78,8 +81,8 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
     const onTouchOff = () => { touching = false; };
     const onScroll = (e: Event) => {
       const el = ref.current;
-      if (!el || e.target !== el) return;
-      const now = performance.now(), top = el.scrollTop;
+      if (!el || e.target !== (page ? document : el)) return;
+      const now = performance.now(), top = sc(el).scrollTop;
       const dt = now - lastT, dy = top - lastTop;
       const prevTop = lastTop;
       lastTop = top; lastT = now;

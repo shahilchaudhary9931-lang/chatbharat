@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
@@ -24,6 +25,8 @@ export const Route = createFileRoute("/status")({
 });
 
 function StatusPage() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // bounce at the top/bottom of the page
   const { lang } = useI18n();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -130,7 +133,7 @@ function StatusPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-20">
+    <div ref={pageRef} className="min-h-screen bg-background pb-20">
       <header
         className="px-3 py-3 flex items-center gap-3 sticky top-0 z-20"
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}
