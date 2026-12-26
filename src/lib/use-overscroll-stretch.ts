@@ -16,11 +16,26 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
     const damp = (r: number) => Math.sign(r) * MAX * (1 - Math.exp(-Math.abs(r) / RANGE));
     const apply = () => {
       const el = active ?? ref.current; if (!el) return;
+      if (page) {
+        // Pages: stretch only the content, the header and bottom bar stay put
+        const kids = Array.from(el.children).filter((c): c is HTMLElement => c instanceof HTMLElement && !c.matches("header, nav, [data-fixed]"));
+        if (kids.length === 0) return;
+        const first = kids[0], last = kids[kids.length - 1];
+        for (const c of kids) {
+          if (x === 0) { c.style.transform = ""; c.style.willChange = ""; continue; }
+          const top = x >= 0;
+          const oy = top ? first.offsetTop - c.offsetTop : last.offsetTop + last.offsetHeight - c.offsetTop;
+          c.style.willChange = "transform";
+          c.style.transformOrigin = `50% ${oy}px`;
+          c.style.transform = `scaleY(${1 + Math.min(Math.abs(x), 0.06)})`;
+        }
+        return;
+      }
       if (x === 0) { el.style.transform = ""; el.style.willChange = ""; return; }
       el.style.willChange = "transform";
       el.style.transformOrigin = x >= 0 ? "50% 0%" : "50% 100%";
       el.style.transform = bounce
-        ? `translate3d(0, ${(Math.sign(x) * Math.min(page ? 22 : 56, Math.abs(x) * 1100)).toFixed(1)}px, 0) scaleY(${1 + Math.min(Math.abs(x), 0.06) * 0.4})`
+        ? `translate3d(0, ${(Math.sign(x) * Math.min(56, Math.abs(x) * 1100)).toFixed(1)}px, 0) scaleY(${1 + Math.min(Math.abs(x), 0.06) * 0.4})`
         : `scaleY(${1 + Math.abs(x)})`;
     };
     const loop = (t: number) => {
@@ -123,7 +138,7 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       window.removeEventListener("touchcancel", onEnd, true);
       window.removeEventListener("wheel", onWheel, true);
       cancelAnimationFrame(raf); clearTimeout(releaseTimer);
-      const el = active ?? ref.current; if (el) { el.style.transform = ""; el.style.willChange = ""; }
+      const el = active ?? ref.current; if (el) { el.style.transform = ""; el.style.willChange = ""; Array.from(el.children).forEach((c) => { (c as HTMLElement).style.transform = ""; }); }
     };
   }, [ref, flingOnly]);
 }
