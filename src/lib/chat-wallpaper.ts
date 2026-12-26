@@ -18,7 +18,7 @@ export const WALLPAPERS: { id: WallpaperId; name: string; style: CSSProperties }
   { id: "midnight", name: "Midnight", style: { backgroundColor: "#0b1020", backgroundImage: "radial-gradient(circle at 20% 10%, #243a73 0%, transparent 55%), linear-gradient(180deg, #0f1730, #060913)" } },
   { id: "dusk", name: "Dusk", style: { backgroundColor: "#3b1d5a", backgroundImage: "linear-gradient(170deg, #6d3ba3 0%, #c2557f 60%, #f0a06b 100%)" } },
   { id: "sky", name: "Clear Sky", style: { backgroundColor: "#cfe8fb", backgroundImage: "linear-gradient(180deg, #8ec9f5 0%, #e9f5ff 100%)" } },
-  { id: "waves", name: "Crimson Waves", style: { backgroundColor: "#1a0008", backgroundImage: "url(/wallpapers/crimson-waves.jpg)", backgroundSize: "cover", backgroundPosition: "center", backgroundRepeat: "no-repeat" } },
+  { id: "waves", name: "Crimson Waves", style: { backgroundColor: "#1a0008", backgroundImage: "url(/wallpapers/crimson-waves-v2.jpg)", backgroundSize: "cover", backgroundPosition: "center", backgroundRepeat: "no-repeat" } },
 ];
 
 type Saved = { kind: "preset"; id: WallpaperId } | { kind: "photo"; dim: 0 | 0.25 | 0.5 };
