@@ -27,7 +27,7 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
           const oy = top ? first.offsetTop - c.offsetTop : last.offsetTop + last.offsetHeight - c.offsetTop;
           c.style.willChange = "transform";
           c.style.transformOrigin = `50% ${oy}px`;
-          c.style.transform = `scaleY(${1 + Math.min(Math.abs(x), 0.06)})`;
+          c.style.transform = `scaleY(${1 + Math.min(Math.abs(x), 0.04)})`;
         }
         return;
       }
