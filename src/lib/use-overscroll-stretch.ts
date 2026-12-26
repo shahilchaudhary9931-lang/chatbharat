@@ -18,7 +18,7 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       const el = active ?? ref.current; if (!el) return;
       if (page) {
         // Pages: stretch only the content, the header and bottom bar stay put
-        const kids = Array.from(el.children).filter((c): c is HTMLElement => c instanceof HTMLElement && !c.matches("header, nav, [data-fixed]"));
+        const kids = Array.from(el.children).filter((c): c is HTMLElement => c instanceof HTMLElement && !c.matches("header, nav, [data-fixed]") && getComputedStyle(c).position !== "fixed");
         if (kids.length === 0) return;
         const first = kids[0], last = kids[kids.length - 1];
         for (const c of kids) {
@@ -51,7 +51,20 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       raf = requestAnimationFrame(loop);
     };
     const kick = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); } };
-    const mine = (e: Event) => { const el = ref.current; return !!el && e.target instanceof Node && el.contains(e.target); };
+    // Page mode only: touches inside a fixed overlay (theme picker, sheets) or any inner scroller belong to that element, not to the page
+    const insideOwnScroller = (t: Node, root: HTMLElement) => {
+      for (let n: Node | null = t; n && n !== root && n instanceof HTMLElement; n = n.parentNode) {
+        const cs = getComputedStyle(n);
+        if (cs.position === "fixed") return true;
+        if ((cs.overflowY === "auto" || cs.overflowY === "scroll") && n.scrollHeight > n.clientHeight + 1) return true;
+      }
+      return false;
+    };
+    const mine = (e: Event) => {
+      const el = ref.current;
+      if (!el || !(e.target instanceof Node) || !el.contains(e.target)) return false;
+      return !(page && insideOwnScroller(e.target, el));
+    };
     const sc = (el: HTMLElement) => (page ? ((document.scrollingElement as HTMLElement) ?? el) : el);
     const atTop = (el: HTMLElement) => sc(el).scrollTop <= 0;
     const atBottom = (el: HTMLElement) => { const m = sc(el); return m.scrollTop + m.clientHeight >= m.scrollHeight - 1; };
