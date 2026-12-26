@@ -165,7 +165,7 @@ const MessageRow = memo(function MessageRow({
   return (
     <div id={`msg-${m.id}`} className={`flex rounded-xl transition-colors duration-500 ${highlighted ? "bg-primary/15" : ""} ${fromMe ? "justify-end" : "justify-start"}`}>
       <div
-        className={`relative max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-sm ${animate ? "anim-bubble" : ""} select-none ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"}`}
+        className={`relative max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-sm ${animate ? (fromMe ? "anim-bubble-out" : "anim-bubble-in") : ""} select-none ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"}`}
         style={{
           background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
           color: "var(--color-foreground)",
@@ -313,7 +313,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [nameDraft, setNameDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useOverscrollStretch(scrollerRef, { flingOnly: true }); // stretch only when a fast fling hits the top/bottom
+  useOverscrollStretch(scrollerRef); // Android-style stretch: finger pull and fast fling at top/bottom
 
   // Lock the document so only the message list scrolls; the header can never be dragged away.
   useEffect(() => {

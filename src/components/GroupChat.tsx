@@ -140,7 +140,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
     el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
   }, [draft]);
   const toBottom = () => requestAnimationFrame(() => mainRef.current?.scrollTo({ top: mainRef.current.scrollHeight, behavior: "smooth" }));
-  useOverscrollStretch(mainRef, { flingOnly: true }); // stretch only when a fast fling hits the top/bottom
+  useOverscrollStretch(mainRef); // Android-style stretch: finger pull and fast fling at top/bottom
   const innerRef = useRef<HTMLDivElement>(null);
 
   // Soft elastic stretch at the top/bottom of the message list, springing back smoothly.
@@ -888,7 +888,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           return (
             <div key={m.id} id={`gmsg-${m.id}`} className={`flex flex-col rounded-xl transition-colors duration-500 ${hlId === m.id ? "bg-primary/15" : ""} ${fromMe ? "items-end" : "items-start"}`}>
               <div
-                className={`relative select-none [-webkit-touch-callout:none] ${!fromMe && mentionsName(m.message_text, myName) ? "ring-2 ring-primary/50" : ""} max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? "anim-bubble" : ""}`}
+                className={`relative select-none [-webkit-touch-callout:none] ${!fromMe && mentionsName(m.message_text, myName) ? "ring-2 ring-primary/50" : ""} max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? (fromMe ? "anim-bubble-out" : "anim-bubble-in") : ""}`}
                 style={{
                   background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
                   color: "var(--color-foreground)",
