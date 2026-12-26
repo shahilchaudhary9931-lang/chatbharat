@@ -991,7 +991,7 @@ export function RealChat({ peerId }: { peerId: string }) {
         </button>
       )}
 
-      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto overscroll-none px-3 py-4 space-y-1.5" style={{ WebkitOverflowScrolling: "touch", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 10px), transparent 100%)", maskImage: "linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 10px), transparent 100%)" }} onClick={() => setMenuOpen(false)}>
+      <div ref={scrollerRef} className="reveal-list flex-1 min-h-0 overflow-y-auto overscroll-none px-3 py-4 space-y-1.5" style={{ WebkitOverflowScrolling: "touch" }} onClick={() => setMenuOpen(false)}>
         {ready && messages.length === 0 && (
           <p className="text-center text-sm text-muted-foreground py-10">{L.empty}</p>
         )}
