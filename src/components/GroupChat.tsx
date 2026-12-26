@@ -11,7 +11,6 @@ import { Ic } from "@/components/AppIcon";
 import { playSound } from "@/lib/ui-sound";
 import { LockedBody, LockComposeSheet, type LockDraft } from "@/components/LockedMessage";
 import { LOCK_PREFIX, isLockText, sendLockedMessage } from "@/lib/location-lock";
-import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { stampOf } from "@/lib/stamp";
 import { createPortal } from "react-dom";
@@ -140,7 +139,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
     el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
   }, [draft]);
   const toBottom = () => requestAnimationFrame(() => mainRef.current?.scrollTo({ top: mainRef.current.scrollHeight, behavior: "smooth" }));
-  useOverscrollStretch(mainRef);
+  // overscroll stretch removed from chats: it fought with fast scrolling
   const innerRef = useRef<HTMLDivElement>(null);
 
   // Soft elastic stretch at the top/bottom of the message list, springing back smoothly.

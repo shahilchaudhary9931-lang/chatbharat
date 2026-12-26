@@ -13,7 +13,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { playSound } from "@/lib/ui-sound";
 import { LockedBody, LockComposeSheet, type LockDraft } from "@/components/LockedMessage";
 import { LOCK_PREFIX, isLockText, sendLockedMessage } from "@/lib/location-lock";
-import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { useAuth } from "@/lib/auth";
 import { Avatar } from "@/components/Avatar";
 import { Ticks } from "@/components/Ticks";
@@ -313,7 +312,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [nameDraft, setNameDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useOverscrollStretch(scrollerRef);
+  // overscroll stretch removed from chats: it fought with fast scrolling
 
   // Lock the document so only the message list scrolls; the header can never be dragged away.
   useEffect(() => {
