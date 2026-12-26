@@ -8,8 +8,10 @@ export const WALLPAPERS: { id: WallpaperId; name: string; style: CSSProperties }
     name: "Classic Doodle",
     style: {
       backgroundColor: "var(--cw-doodle-bg)",
-      backgroundImage: "var(--cw-doodle-img)",
-      backgroundSize: "380px auto",
+      // the doodle takes the colour of the current app theme: a "color" blend of the theme primary over the grey doodle
+      backgroundImage: "linear-gradient(var(--color-primary), var(--color-primary)), var(--cw-doodle-img)",
+      backgroundBlendMode: "color, normal",
+      backgroundSize: "auto, 520px auto",
       backgroundRepeat: "repeat",
     },
   },
