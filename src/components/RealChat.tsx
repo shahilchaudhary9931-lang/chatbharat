@@ -49,6 +49,7 @@ import { WallpaperPicker } from "@/components/WallpaperPicker";
 import { Linkify } from "@/components/Linkify";
 import { useCall } from "@/lib/call";
 import { stampOf } from "@/lib/stamp";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { Button } from "@/components/ui/button";
 import { MessageCardModal } from "@/components/MessageCardModal";
@@ -312,7 +313,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [nameDraft, setNameDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  // overscroll stretch removed from chats: it fought with fast scrolling
+  useOverscrollStretch(scrollerRef, { flingOnly: true }); // stretch only when a fast fling hits the top/bottom
 
   // Lock the document so only the message list scrolls; the header can never be dragged away.
   useEffect(() => {

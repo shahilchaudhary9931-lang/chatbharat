@@ -6,7 +6,8 @@ import { useEffect, type RefObject } from "react";
  * rubber-band resistance, then springs back crisply on release.
  * Listeners are delegated on window, so the container may mount later than the hook.
  */
-export function useOverscrollStretch(ref: RefObject<HTMLElement | null>) {
+export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: { flingOnly?: boolean } = {}) {
+  const flingOnly = !!opts.flingOnly;
   useEffect(() => {
     const MAX = 0.1, RANGE = 420, K = 260, C = 30;
     let raw = 0, x = 0, v = 0, holding = false, raf = 0, last = 0, lastY = 0, releaseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,12 +72,45 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>) {
       clearTimeout(releaseTimer); releaseTimer = setTimeout(release, 90);
     };
 
-    window.addEventListener("touchstart", onStart, { passive: true, capture: true });
-    window.addEventListener("touchmove", onMove, { passive: false, capture: true });
-    window.addEventListener("touchend", onEnd, true);
-    window.addEventListener("touchcancel", onEnd, true);
-    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    // Fast fling that runs into the top/bottom: the stretch kicks in by itself, no finger needed
+    let touching = false, lastTop = -1, lastT = 0, lastKick = 0;
+    const onTouchOn = (e: TouchEvent) => { if (mine(e)) touching = true; };
+    const onTouchOff = () => { touching = false; };
+    const onScroll = (e: Event) => {
+      const el = ref.current;
+      if (!el || e.target !== el) return;
+      const now = performance.now(), top = el.scrollTop;
+      const dt = now - lastT, dy = top - lastTop;
+      const prevTop = lastTop;
+      lastTop = top; lastT = now;
+      if (touching || holding || prevTop < 0 || dt <= 0 || dt > 120) return;
+      const speed = Math.abs(dy) / dt; // px per ms
+      if (speed < 1.1 || now - lastKick < 400) return;
+      const hitTop = dy < 0 && atTop(el), hitBottom = dy > 0 && atBottom(el);
+      if (!hitTop && !hitBottom) return;
+      lastKick = now;
+      active = el; raw = 0; holding = false;
+      v = (hitTop ? 1 : -1) * Math.min(2.4, Math.max(0.7, speed * 0.55));
+      kick();
+    };
+
+    window.addEventListener("touchstart", onTouchOn, { passive: true, capture: true });
+    window.addEventListener("touchend", onTouchOff, true);
+    window.addEventListener("touchcancel", onTouchOff, true);
+    window.addEventListener("scroll", onScroll, true);
+    // flingOnly: never touch the finger drag itself (so normal/fast scrolling stays native); only react when a fling hits an end
+    if (!flingOnly) {
+      window.addEventListener("touchstart", onStart, { passive: true, capture: true });
+      window.addEventListener("touchmove", onMove, { passive: false, capture: true });
+      window.addEventListener("touchend", onEnd, true);
+      window.addEventListener("touchcancel", onEnd, true);
+      window.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    }
     return () => {
+      window.removeEventListener("touchstart", onTouchOn, true);
+      window.removeEventListener("touchend", onTouchOff, true);
+      window.removeEventListener("touchcancel", onTouchOff, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("touchstart", onStart, true);
       window.removeEventListener("touchmove", onMove, true);
       window.removeEventListener("touchend", onEnd, true);
@@ -85,5 +119,5 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>) {
       cancelAnimationFrame(raf); clearTimeout(releaseTimer);
       const el = active ?? ref.current; if (el) { el.style.transform = ""; el.style.willChange = ""; }
     };
-  }, [ref]);
+  }, [ref, flingOnly]);
 }
