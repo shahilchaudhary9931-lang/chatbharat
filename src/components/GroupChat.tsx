@@ -13,6 +13,7 @@ import { LockedBody, LockComposeSheet, type LockDraft } from "@/components/Locke
 import { LOCK_PREFIX, isLockText, sendLockedMessage } from "@/lib/location-lock";
 import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { stampOf } from "@/lib/stamp";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { Avatar } from "@/components/Avatar";
@@ -955,7 +956,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                     ? "🕓"
                     : m.deliveryState === "failed"
                       ? <RetryPill hi={hi} onRetry={() => retry(m)} />
-                      : new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}
+                      : stampOf(m.created_at)}
                 </span>
               </div>
               {rx.length > 0 && (

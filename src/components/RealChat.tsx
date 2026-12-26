@@ -49,6 +49,7 @@ import { useChatWallpaper } from "@/lib/chat-wallpaper";
 import { WallpaperPicker } from "@/components/WallpaperPicker";
 import { Linkify } from "@/components/Linkify";
 import { useCall } from "@/lib/call";
+import { stampOf } from "@/lib/stamp";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { Button } from "@/components/ui/button";
 import { MessageCardModal } from "@/components/MessageCardModal";
@@ -217,7 +218,7 @@ const MessageRow = memo(function MessageRow({
         <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[10px] text-muted-foreground">
           {pinned && !m.deleted_for_everyone && <span aria-label="pinned"><Ic e="📌" size={12} /></span>}
           {!!edits?.length && !m.deleted_for_everyone && <><EditedBadge hi={hi} onOpen={() => { if (isSpoilerText(m.message_text) && !fromMe && !isSpoilerOpen(m.id)) return; onShowEdits(edits); }} /><span aria-hidden>·</span></>}
-          {timeOf(m.created_at)}
+          {stampOf(m.created_at)}
         {fromMe && !m.deleted_for_everyone && <Ticks status={m.deliveryState === "sending" ? "sent" : m.read_at && receipts ? "seen" : "delivered"} />}
         {m.deliveryState === "failed" && (
           <span className="ml-1 inline-flex items-center gap-1 align-bottom">
