@@ -32,6 +32,14 @@ export function addCallLog(e: CallLogEntry) {
   } catch { /* storage may be unavailable */ }
 }
 
+export function removeCallLogs(ids: string[]) {
+  try {
+    const drop = new Set(ids);
+    localStorage.setItem(KEY, JSON.stringify(readCallLog().filter((x) => !drop.has(x.id))));
+    window.dispatchEvent(new Event("cw-call-log"));
+  } catch { /* ignore */ }
+}
+
 export function clearCallLog() {
   try { localStorage.removeItem(KEY); window.dispatchEvent(new Event("cw-call-log")); } catch { /* ignore */ }
 }

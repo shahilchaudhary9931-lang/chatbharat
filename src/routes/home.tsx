@@ -14,7 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { fetchConversations, deleteConversation, type Conversation, type DbMessage } from "@/lib/chat-db";
 import { supabase } from "@/integrations/supabase/client";
 import { useCall } from "@/lib/call";
-import { readCallLog, clearCallLog, hueFor, formatCallTime, formatDuration, type CallLogEntry } from "@/lib/call-log";
+import { readCallLog, clearCallLog, removeCallLogs, hueFor, formatCallTime, formatDuration, type CallLogEntry } from "@/lib/call-log";
 import { StatusViewer } from "@/components/StatusViewer";
 import { fetchMyGroups, fetchMyInvites, acceptInvite, declineInvite, type GroupConversation, type GroupInvite } from "@/lib/group-db";
 import {
@@ -54,6 +54,13 @@ function Home() {
     window.addEventListener("cw-call-log", load);
     return () => window.removeEventListener("cw-call-log", load);
   }, []);
+  // long-press a call to select it; tap more to select several, then delete
+  const [selCalls, setSelCalls] = useState<string[]>([]);
+  const callPress = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const callLongDone = useRef(false);
+  const cancelCallPress = () => { if (callPress.current) { clearTimeout(callPress.current); callPress.current = null; } };
+  const toggleSelCall = (id: string) => setSelCalls((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]));
+  useEffect(() => { if (tab !== "calls") setSelCalls([]); }, [tab]);
   const [q, setQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -622,9 +629,42 @@ function Home() {
             </div>
           ) : (
             <>
+              {selCalls.length > 0 && (
+                <div className="sticky top-0 z-10 flex items-center gap-3 px-4 py-2.5 bg-background border-b border-border">
+                  <button onClick={() => setSelCalls([])} className="text-sm press">{lang === "hi" ? "रद्द" : "Cancel"}</button>
+                  <span className="flex-1 text-sm font-semibold">{selCalls.length} {lang === "hi" ? "चुने गए" : "selected"}</span>
+                  <button
+                    onClick={() => { removeCallLogs(selCalls); setSelCalls([]); }}
+                    className="px-4 py-1.5 rounded-full bg-destructive text-white text-sm font-semibold press"
+                  >
+                    {lang === "hi" ? "हटाएँ" : "Delete"}
+                  </button>
+                </div>
+              )}
               <ul className="anim-stagger">
                 {callLog.map((c) => (
-                  <li key={c.id} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 hover-lift">
+                  <li
+                    key={c.id}
+                    onPointerDown={() => {
+                      callLongDone.current = false;
+                      cancelCallPress();
+                      callPress.current = setTimeout(() => {
+                        callLongDone.current = true;
+                        toggleSelCall(c.id);
+                        try { navigator.vibrate?.(15); } catch { /* ignore */ }
+                      }, 450);
+                    }}
+                    onPointerUp={cancelCallPress}
+                    onPointerLeave={cancelCallPress}
+                    onPointerCancel={cancelCallPress}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onClickCapture={(e) => {
+                      if (callLongDone.current) { e.stopPropagation(); e.preventDefault(); callLongDone.current = false; return; }
+                      if (selCalls.length > 0) { e.stopPropagation(); e.preventDefault(); toggleSelCall(c.id); }
+                    }}
+                    className={`flex items-center gap-3 px-4 py-3 hover:bg-muted/40 hover-lift select-none ${selCalls.includes(c.id) ? "bg-primary/15" : ""}`}
+                    style={{ WebkitTouchCallout: "none" }}
+                  >
                     <Avatar name={c.name} hue={hueFor(c.name)} size={48} />
                     <div className="flex-1 min-w-0 border-b border-border/60 pb-3 -mb-3">
                       <div className={`font-semibold truncate ${c.kind === "missed" ? "text-destructive" : ""}`}>{c.name}</div>
