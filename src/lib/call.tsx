@@ -536,6 +536,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
               className={`w-full h-full object-cover ${swapped && veil ? "blur-xl" : ""} ${!swapped && camOff ? "opacity-0" : ""}`} />
             {!swapped && camOff && <span className="absolute inset-0 flex items-center justify-center text-[11px] opacity-80">Camera off</span>}
           </button>
+          {stats && (
+            <p className="absolute bottom-32 inset-x-0 text-center text-[11px] opacity-70 leading-relaxed">
+              {phase} · sent {stats.sent} KB · got {stats.recv} KB · {stats.route} · remote {stats.remote ? "yes" : "no"}<br />
+              my mic {stats.micLvl > 0.01 ? "OK" : "silent"} · their voice {stats.hearLvl > 0.01 ? "OK" : "silent"} · video in {remoteStream ? "yes" : "no"}
+            </p>
+          )}
           {phase === "active" && gotRemote.current && !needsTap && (
             <button onClick={toggleAlt} className="absolute top-24 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-white/15 backdrop-blur text-xs font-medium press">
               {altAudio ? "Sound mode B (tap to switch back)" : "No sound? Tap here"}
