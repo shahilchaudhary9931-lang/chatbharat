@@ -7,6 +7,7 @@ export interface CallLogEntry {
   kind: CallKind;
   ts: number;
   duration: number; // seconds actually talked
+  video?: boolean;
 }
 
 const KEY = "cw_call_log";

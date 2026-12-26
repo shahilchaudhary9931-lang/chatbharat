@@ -7,7 +7,7 @@ import { isBlockedByMe } from "@/lib/chat-db";
 import { addCallLog } from "@/lib/call-log";
 
 /**
- * 1-to-1 voice calls over WebRTC.
+ * 1-to-1 voice and video calls over WebRTC (video is just one more track; same signalling).
  * Signalling uses Supabase Realtime broadcast only (no database tables):
  *   - `call-in:<userId>`  : a user's "doorbell" (offer / cancel)
  *   - `call:<callId>`     : the private line of one call (answer / decline / hangup)
@@ -16,7 +16,7 @@ import { addCallLog } from "@/lib/call-log";
  */
 
 type Phase = "idle" | "calling" | "incoming" | "connecting" | "active";
-type CallInfo = { callId: string; peerId: string; peerName: string };
+type CallInfo = { callId: string; peerId: string; peerName: string; video: boolean };
 
 // STUN finds each phone's public address. TURN relays the audio when two phones can't reach each other
 // directly (typical on mobile data). These are this app's own Metered TURN credentials. A TURN login is
@@ -41,7 +41,7 @@ const RING_TIMEOUT_MS = 45_000;
 
 interface Ctx {
   phase: Phase;
-  startCall: (peerId: string, peerName: string) => void;
+  startCall: (peerId: string, peerName: string, opts?: { video?: boolean }) => void;
 }
 const CallContext = createContext<Ctx>({ phase: "idle", startCall: () => {} });
 export const useCall = () => useContext(CallContext);
@@ -83,6 +83,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [needsTap, setNeedsTap] = useState(false);
   const [stats, setStats] = useState<{ sent: number; recv: number; remote: boolean; micLvl: number; hearLvl: number; route: string } | null>(null);
   const [altAudio, setAltAudio] = useState(false);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [camOff, setCamOff] = useState(false);
+  const [veil, setVeil] = useState(false); // blur the other person's video
+  const [swapped, setSwapped] = useState(false); // tap the small picture to swap big/small
+  const facingRef = useRef<"user" | "environment">("user");
   const altRef = useRef<{ ctx: AudioContext; src: MediaStreamAudioSourceNode } | null>(null);
   const gotRemote = useRef(false);
   const dirRef = useRef<"out" | "in">("out");
@@ -192,7 +198,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (ci) {
       const duration = connectedAt.current ? Math.round((Date.now() - connectedAt.current) / 1000) : 0;
       const kind = dirRef.current === "out" ? "out" : connectedAt.current ? "in" : "missed";
-      addCallLog({ id: ci.callId, peerId: ci.peerId, name: ci.peerName, kind, ts: Date.now(), duration });
+      addCallLog({ id: ci.callId, peerId: ci.peerId, name: ci.peerName, kind, ts: Date.now(), duration, video: ci.video });
     }
     connectedAt.current = 0;
     if (ringTimer.current) clearTimeout(ringTimer.current);
@@ -212,6 +218,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     gotRemote.current = false;
     setNeedsTap(false); setStats(null);
     setInfo(null); setMuted(false); setSeconds(0);
+    setLocalStream(null); setRemoteStream(null); setCamOff(false); setVeil(false); setSwapped(false);
+    facingRef.current = "user";
     setPhase("idle");
   }, []);
 
@@ -224,6 +232,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const pc = new RTCPeerConnection(ICE);
     pc.ontrack = (e) => {
       gotRemote.current = true;
+      if (e.track.kind === "video") {
+        setRemoteStream(e.streams[0] ?? new MediaStream([e.track]));
+        e.track.onunmute = () => setRemoteStream(e.streams[0] ?? new MediaStream([e.track]));
+        return;
+      }
       if (audioRef.current) {
         audioRef.current.srcObject = e.streams[0] ?? new MediaStream([e.track]);
         playRemote();
@@ -244,11 +257,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
     return pc;
   }, [end]);
 
-  const getMic = async (): Promise<MediaStream | null> => {
+  const getMic = async (video = false): Promise<MediaStream | null> => {
     try {
-      return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const st = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: video ? { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } } : false,
+      });
+      if (video) setLocalStream(st);
+      return st;
     } catch {
-      flash("Microphone permission is needed for calls.");
+      flash(video ? "Camera and microphone permission is needed for video calls." : "Microphone permission is needed for calls.");
       return null;
     }
   };
@@ -271,7 +289,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     return ch;
   };
 
-  const startCall = useCallback((peerId: string, peerName: string) => {
+  const startCall = useCallback((peerId: string, peerName: string, opts?: { video?: boolean }) => {
+    const video = !!opts?.video;
     if (!user || phaseRef.current !== "idle") return;
     void (async () => {
       if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
@@ -281,9 +300,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
       primeAudio();
       dirRef.current = "out";
       const callId = crypto.randomUUID();
-      const ci: CallInfo = { callId, peerId, peerName };
+      const ci: CallInfo = { callId, peerId, peerName, video };
       infoRef.current = ci; setInfo(ci); setPhase("calling");
-      const stream = await getMic();
+      const stream = await getMic(video);
       if (!stream) return cleanup();
       streamRef.current = stream;
       try {
@@ -301,7 +320,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         await bell.send({
           type: "broadcast",
           event: "offer",
-          payload: { callId, from: user.id, name: profile?.username || "Someone", sdp: pc.localDescription?.sdp },
+          payload: { callId, from: user.id, name: profile?.username || "Someone", sdp: pc.localDescription?.sdp, video },
         });
         ringTimer.current = setTimeout(() => {
           void bell.send({ type: "broadcast", event: "cancel", payload: { callId } });
@@ -321,7 +340,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     primeAudio();
     if (ringTimer.current) { clearTimeout(ringTimer.current); ringTimer.current = null; }
     setPhase("connecting");
-    const stream = await getMic();
+    const stream = await getMic(ci.video);
     if (!stream) {
       const l = await joinLine(ci.callId);
       void l?.send({ type: "broadcast", event: "decline", payload: {} });
@@ -366,6 +385,33 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setMuted(next);
   };
 
+  const toggleCam = () => {
+    const next = !camOff;
+    streamRef.current?.getVideoTracks().forEach((t) => { t.enabled = !next; });
+    setCamOff(next);
+  };
+
+  const flipCam = async () => {
+    const pc = pcRef.current;
+    const old = streamRef.current?.getVideoTracks()[0];
+    if (!pc || !old) return;
+    const want = facingRef.current === "user" ? "environment" : "user";
+    try {
+      old.stop(); // some phones can't open two cameras at once
+      const ns = await navigator.mediaDevices.getUserMedia({ video: { facingMode: want, width: { ideal: 640 }, height: { ideal: 480 } } });
+      const nt = ns.getVideoTracks()[0];
+      nt.enabled = !camOff;
+      const sender = pc.getSenders().find((x) => x.track?.kind === "video" || x.track === old);
+      await sender?.replaceTrack(nt);
+      const st = streamRef.current!;
+      st.removeTrack(old); st.addTrack(nt);
+      facingRef.current = want;
+      setLocalStream(new MediaStream(st.getTracks())); // new object so the preview refreshes
+    } catch {
+      flash("Couldn't switch the camera.");
+    }
+  };
+
   // Listen on my own doorbell while signed in
   useEffect(() => {
     if (!user) return;
@@ -391,7 +437,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         ]);
         if (blocked || !chat.data || chat.data.length === 0) return;
         if (phaseRef.current !== "idle") return void tell("decline");
-        const ci: CallInfo = { callId, peerId: from, peerName: String(payload?.name ?? "Someone") };
+        const ci: CallInfo = { callId, peerId: from, peerName: String(payload?.name ?? "Someone"), video: payload?.video === true };
         infoRef.current = ci; setInfo(ci);
         pendingOffer.current = sdp;
         dirRef.current = "in";
@@ -449,7 +495,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const name = info?.peerName ?? "";
   const status =
     phase === "calling" ? "Calling…" :
-    phase === "incoming" ? "Incoming voice call" :
+    phase === "incoming" ? (info?.video ? "Incoming video call" : "Incoming voice call") :
     phase === "connecting" ? "Connecting…" :
     phase === "active" ? fmt(seconds) : "";
 
@@ -462,7 +508,48 @@ export function CallProvider({ children }: { children: ReactNode }) {
           {notice}
         </div>
       )}
-      {phase !== "idle" && (
+      {phase !== "idle" && phase !== "incoming" && info?.video && (
+        <div className="fixed inset-0 z-[90] bg-black text-white anim-page overflow-hidden">
+          {/* big picture: the other person (or me, if swapped) */}
+          <VideoEl stream={swapped ? localStream : remoteStream} mirror={swapped && facingRef.current === "user"} muted={swapped}
+            className={`absolute inset-0 w-full h-full object-cover transition-[filter] duration-300 ${!swapped && veil ? "blur-2xl" : ""}`} />
+          {!(swapped ? localStream : remoteStream) && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3" style={{ background: "linear-gradient(180deg, #1f2937 0%, #0b1220 100%)" }}>
+              <div className="w-24 h-24 rounded-full flex items-center justify-center text-4xl font-bold text-primary-foreground" style={{ background: "var(--color-primary)" }}>
+                {(name[0] ?? "?").toUpperCase()}
+              </div>
+              <p className="text-sm opacity-80">{phase === "active" ? "Waiting for their video…" : status}</p>
+            </div>
+          )}
+          <div className="absolute top-0 inset-x-0 px-4 pt-6 pb-10 flex items-start justify-between" style={{ background: "linear-gradient(180deg, rgba(0,0,0,.55), transparent)" }}>
+            <div>
+              <h2 className="text-lg font-semibold">{name}</h2>
+              <p className="text-xs opacity-80">{status}</p>
+            </div>
+            <button onClick={() => setVeil((v) => !v)} className="px-3 py-1.5 rounded-full bg-white/15 backdrop-blur text-xs font-medium press">
+              {veil ? "Focus video" : "Blur veil"}
+            </button>
+          </div>
+          {/* small picture: tap to swap */}
+          <button onClick={() => setSwapped((v) => !v)} className="absolute right-3 top-24 w-24 h-36 rounded-2xl overflow-hidden border border-white/30 shadow-xl bg-black press" aria-label="Swap video">
+            <VideoEl stream={swapped ? remoteStream : localStream} mirror={!swapped && facingRef.current === "user"} muted
+              className={`w-full h-full object-cover ${swapped && veil ? "blur-xl" : ""} ${!swapped && camOff ? "opacity-0" : ""}`} />
+            {!swapped && camOff && <span className="absolute inset-0 flex items-center justify-center text-[11px] opacity-80">Camera off</span>}
+          </button>
+          {needsTap && (
+            <button onClick={playRemote} className="absolute top-40 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full bg-white text-black text-sm font-semibold press">
+              Tap to turn on sound
+            </button>
+          )}
+          <div className="absolute bottom-0 inset-x-0 pb-10 pt-16 flex gap-5 justify-center items-end" style={{ background: "linear-gradient(0deg, rgba(0,0,0,.6), transparent)" }}>
+            <CallBtn color={muted ? "#f8fafc" : "#334155"} dark={muted} label={muted ? "Unmute" : "Mute"} onClick={toggleMute}><MicIcon off={muted} /></CallBtn>
+            <CallBtn color={camOff ? "#f8fafc" : "#334155"} dark={camOff} label={camOff ? "Camera on" : "Camera off"} onClick={toggleCam}><CamIcon off={camOff} /></CallBtn>
+            <CallBtn color="#334155" label="Flip" onClick={() => void flipCam()}><FlipIcon /></CallBtn>
+            <CallBtn color="#ef4444" label="End" onClick={hangup}><PhoneDown /></CallBtn>
+          </div>
+        </div>
+      )}
+      {phase !== "idle" && !(info?.video && phase !== "incoming") && (
         <div className="fixed inset-0 z-[90] flex flex-col items-center justify-between py-16 px-6 text-white anim-page"
           style={{ background: "linear-gradient(180deg, #1f2937 0%, #0b1220 100%)" }}>
           <div className="flex flex-col items-center gap-3 mt-10">
@@ -521,4 +608,25 @@ const PhoneUp = () => <svg {...ic}><path d={PHONE} /></svg>;
 const PhoneDown = () => <svg {...ic} style={{ transform: "rotate(135deg)" }}><path d={PHONE} /></svg>;
 const MicIcon = ({ off }: { off: boolean }) => (
   <svg {...ic}><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" />{off && <path d="M3 3l18 18" />}</svg>
+);
+
+function VideoEl({ stream, mirror, muted, className }: { stream: MediaStream | null; mirror?: boolean; muted?: boolean; className?: string }) {
+  return (
+    <video
+      ref={(el) => {
+        if (el && el.srcObject !== stream) {
+          el.srcObject = stream;
+          if (stream) void el.play().catch(() => {});
+        }
+      }}
+      autoPlay playsInline muted={muted ?? true} className={className}
+      style={mirror ? { transform: "scaleX(-1)" } : undefined}
+    />
+  );
+}
+const CamIcon = ({ off }: { off: boolean }) => (
+  <svg {...ic}><path d="m22 8-6 4 6 4V8Z" /><rect x="2" y="6" width="14" height="12" rx="2" />{off && <path d="M3 3l18 18" />}</svg>
+);
+const FlipIcon = () => (
+  <svg {...ic}><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5" /></svg>
 );

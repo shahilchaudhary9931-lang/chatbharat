@@ -631,13 +631,13 @@ function Home() {
                       <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                         <ArrowIcon direction={c.kind === "out" ? "outgoing" : c.kind === "in" ? "incoming" : "missed"} />
                         <span>
-                          {formatCallTime(c.ts)}
+                          {c.video ? (lang === "hi" ? "वीडियो · " : "Video · ") : ""}{formatCallTime(c.ts)}
                           {c.duration > 0 ? ` · ${formatDuration(c.duration)}` : c.kind === "out" ? ` · ${lang === "hi" ? "जवाब नहीं मिला" : "No answer"}` : c.kind === "missed" ? ` · ${lang === "hi" ? "मिस्ड" : "Missed"}` : ""}
                         </span>
                       </div>
                     </div>
                     <button
-                      onClick={() => call.startCall(c.peerId, c.name)}
+                      onClick={() => call.startCall(c.peerId, c.name, { video: c.video })}
                       disabled={call.phase !== "idle"}
                       className="p-2 rounded-full text-primary press disabled:opacity-40"
                       aria-label="Voice call"
