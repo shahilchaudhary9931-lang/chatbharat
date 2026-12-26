@@ -238,7 +238,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (audioRef.current) {
-        audioRef.current.srcObject = e.streams[0] ?? new MediaStream([e.track]);
+        audioRef.current.srcObject = new MediaStream([e.track]); // audio-only stream, separate from the video one
         playRemote();
         setTimeout(playRemote, 800);
         e.track.onunmute = () => playRemote();
@@ -536,6 +536,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
               className={`w-full h-full object-cover ${swapped && veil ? "blur-xl" : ""} ${!swapped && camOff ? "opacity-0" : ""}`} />
             {!swapped && camOff && <span className="absolute inset-0 flex items-center justify-center text-[11px] opacity-80">Camera off</span>}
           </button>
+          {phase === "active" && gotRemote.current && !needsTap && (
+            <button onClick={toggleAlt} className="absolute top-24 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-white/15 backdrop-blur text-xs font-medium press">
+              {altAudio ? "Sound mode B (tap to switch back)" : "No sound? Tap here"}
+            </button>
+          )}
           {needsTap && (
             <button onClick={playRemote} className="absolute top-40 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full bg-white text-black text-sm font-semibold press">
               Tap to turn on sound
