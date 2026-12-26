@@ -20,7 +20,7 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       el.style.willChange = "transform";
       el.style.transformOrigin = x >= 0 ? "50% 0%" : "50% 100%";
       el.style.transform = bounce
-        ? `translate3d(0, ${(x * 420).toFixed(1)}px, 0) scaleY(${1 + Math.abs(x) * 0.35})`
+        ? `translate3d(0, ${(x * 1100).toFixed(1)}px, 0) scaleY(${1 + Math.abs(x) * 0.4})`
         : `scaleY(${1 + Math.abs(x)})`;
     };
     const loop = (t: number) => {
