@@ -908,16 +908,6 @@ export function RealChat({ peerId }: { peerId: string }) {
             <div className="text-[11px] opacity-80 truncate">{status}</div>
           </div>
         </button>
-        <button
-          onClick={() => {
-            setNameDraft(shownName);
-            setRenaming(true);
-          }}
-          className="p-2 rounded-full hover:bg-white/10 press"
-          aria-label={L.rename}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-        </button>
         {!blocked && (
           <button
             onClick={() => call.startCall(peerId, shownName)}
@@ -1267,7 +1257,16 @@ export function RealChat({ peerId }: { peerId: string }) {
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 anim-fade" onClick={() => setShowInfo(false)}>
           <div className="w-full max-w-sm m-3 rounded-2xl bg-card border border-border shadow-xl p-5 anim-slide-up flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
             <Avatar name={shownName} hue={200} size={96} src={peerAvatar} online={online} />
-            <div className="mt-3 font-semibold text-lg">{shownName}</div>
+            <div className="mt-3 flex items-center gap-2 max-w-full">
+              <span className="font-semibold text-lg truncate">{shownName}</span>
+              <button
+                onClick={() => { setShowInfo(false); setNameDraft(shownName); setRenaming(true); }}
+                className="p-1.5 rounded-full bg-muted hover:bg-muted/70 press shrink-0"
+                aria-label={L.rename}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+              </button>
+            </div>
             <div className="text-xs text-muted-foreground">{hideSeen ? "" : online ? L.online : lastSeenText(peerLastSeen, hi)}</div>
             <div className="w-full mt-4">
               <div className="text-xs text-muted-foreground uppercase tracking-wide font-semibold">{L.about}</div>
