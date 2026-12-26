@@ -27,6 +27,7 @@ export function useScrollBounce(ref: RefObject<HTMLElement | null>, opts: { max?
     let raw = 0, lastY = 0, touching = false, wheelTimer: ReturnType<typeof setTimeout> | undefined;
     let samples: { t: number; y: number }[] = [], lastKick = 0;
     let pulled: HTMLElement | null = null; // element currently displaced
+    let gen = 0; // bumped on every new pull, so a finished spring never wipes a newer pull
 
     const inList = (e: Event, el: HTMLElement) => e.target instanceof Node && el.contains(e.target);
     const atTop = (el: HTMLElement) => el.scrollTop <= 1;
@@ -34,7 +35,7 @@ export function useScrollBounce(ref: RefObject<HTMLElement | null>, opts: { max?
     const rubber = (r: number) => Math.sign(r) * MAX * (1 - Math.exp(-Math.abs(r) / (MAX * 2.2)));
     const prep = (el: HTMLElement) => { el.style.overscrollBehaviorY = "contain"; };
     const set = (el: HTMLElement, px: number) => {
-      pulled = el;
+      pulled = el; gen++;
       el.style.willChange = "transform";
       el.style.transition = "none";
       el.style.transform = `translateY(${px.toFixed(1)}px)`;
@@ -45,7 +46,12 @@ export function useScrollBounce(ref: RefObject<HTMLElement | null>, opts: { max?
       pulled = null;
       el.style.transition = "transform 520ms cubic-bezier(0.34, 1.56, 0.64, 1)"; // slight overshoot = spring
       el.style.transform = "translateY(0px)";
-      const done = () => { el.style.transition = ""; el.style.transform = ""; el.style.willChange = ""; el.removeEventListener("transitionend", done); };
+      const my = ++gen;
+      const done = () => {
+        el.removeEventListener("transitionend", done);
+        if (gen !== my) return; // a newer pull started: leave it alone
+        el.style.transition = ""; el.style.transform = ""; el.style.willChange = "";
+      };
       el.addEventListener("transitionend", done);
       setTimeout(done, 700); // safety if transitionend never fires
     };
@@ -68,7 +74,13 @@ export function useScrollBounce(ref: RefObject<HTMLElement | null>, opts: { max?
     const onStart = (e: TouchEvent) => {
       const el = ref.current; if (!el || !inList(e, el)) return;
       prep(el); touching = true; lastY = e.touches[0].clientY; raw = 0;
-      if (pulled) { pulled.style.transition = "none"; }
+      // Caught the list in the middle of a spring-back: freeze it where it is and carry on from there
+      if (el.style.transform) {
+        const m = /matrix\(.*?,\s*(-?[\d.]+)\)$/.exec(getComputedStyle(el).transform || "");
+        const px = m ? Math.max(-MAX * 0.95, Math.min(MAX * 0.95, parseFloat(m[1]))) : 0;
+        if (Math.abs(px) > 0.5) { raw = Math.sign(px) * MAX * 2.2 * -Math.log(1 - Math.abs(px) / MAX); set(el, px); }
+        else { el.style.transition = "none"; el.style.transform = ""; }
+      }
     };
     const onMove = (e: TouchEvent) => {
       const el = ref.current; if (!el || !touching || !inList(e, el)) return;
