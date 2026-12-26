@@ -13,7 +13,7 @@ import { LockedBody, LockComposeSheet, type LockDraft } from "@/components/Locke
 import { LOCK_PREFIX, isLockText, sendLockedMessage } from "@/lib/location-lock";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { stampOf } from "@/lib/stamp";
-import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
+import { useScrollBounce } from "@/lib/use-scroll-bounce";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { Avatar } from "@/components/Avatar";
@@ -140,7 +140,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
     el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
   }, [draft]);
   const toBottom = () => requestAnimationFrame(() => mainRef.current?.scrollTo({ top: mainRef.current.scrollHeight, behavior: "smooth" }));
-  useOverscrollStretch(mainRef); // Android-style stretch: finger pull and fast fling at top/bottom
+  useScrollBounce(mainRef); // elastic bounce at top/bottom
   const innerRef = useRef<HTMLDivElement>(null);
 
   // Soft elastic stretch at the top/bottom of the message list, springing back smoothly.
