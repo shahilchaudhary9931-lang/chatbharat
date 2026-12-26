@@ -991,7 +991,7 @@ export function RealChat({ peerId }: { peerId: string }) {
         </button>
       )}
 
-      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto overscroll-none px-3 py-4 space-y-1.5" onClick={() => setMenuOpen(false)}>
+      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto overscroll-none px-3 py-4 space-y-1.5" style={{ WebkitOverflowScrolling: "touch", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 10px), transparent 100%)", maskImage: "linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 10px), transparent 100%)" }} onClick={() => setMenuOpen(false)}>
         {ready && messages.length === 0 && (
           <p className="text-center text-sm text-muted-foreground py-10">{L.empty}</p>
         )}
@@ -1072,7 +1072,7 @@ export function RealChat({ peerId }: { peerId: string }) {
                 enterKeyHint="send"
                 value={draft}
                 onChange={(e) => onDraftChange(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void send(); requestAnimationFrame(() => scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight })); } }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void send(); requestAnimationFrame(() => scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" })); } }}
                 placeholder={onceOn ? (hi ? "एक बार देखने वाला संदेश…" : "View once message…") : L.placeholder}
                 className="flex-1 bg-transparent outline-none text-sm"
               />
@@ -1104,7 +1104,7 @@ export function RealChat({ peerId }: { peerId: string }) {
               <button
                 onPointerDown={(e) => e.preventDefault()}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => { void send(); inputRef.current?.focus({ preventScroll: true }); requestAnimationFrame(() => scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight })); }}
+                onClick={() => { void send(); inputRef.current?.focus({ preventScroll: true }); requestAnimationFrame(() => scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" })); }}
                 className="w-11 h-11 rounded-full flex items-center justify-center text-white shadow press"
                 style={{ background: "var(--color-primary)" }}
                 aria-label="send"
