@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Download, Share2 } from "lucide-react";
 import { CARD_H, CARD_W, drawShareCard } from "@/lib/share-card";
 import { CopyButton } from "@/components/CopyButton";
 import { copyText } from "@/lib/copy";
@@ -127,16 +128,16 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
       />
       <div className="mt-4 grid grid-cols-3 gap-2">
         <button onClick={() => void download()} disabled={!rendered} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold text-primary-foreground press disabled:opacity-50" style={{ background: "var(--color-primary)" }}>
-          <span className="text-lg">⬇️</span>{hi ? "कार्ड डाउनलोड" : "Download card"}
+          <Download size={22} strokeWidth={2} aria-hidden />{hi ? "कार्ड डाउनलोड" : "Download card"}
         </button>
-        <CopyButton value={url} hi={hi} label={hi ? "लिंक कॉपी" : "Copy link"} className="flex-col justify-center rounded-2xl py-3 text-xs font-semibold bg-muted" />
-        <button onClick={() => void share()} disabled={!rendered} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold bg-muted press disabled:opacity-50">
-          <span className="text-lg">📤</span>{hi ? "शेयर" : "Share"}
+        <CopyButton value={url} hi={hi} label={hi ? "लिंक कॉपी" : "Copy link"} className="flex-col justify-center rounded-2xl py-3 text-xs font-semibold bg-card text-foreground border border-border" />
+        <button onClick={() => void share()} disabled={!rendered} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold bg-card text-foreground border border-border press disabled:opacity-50">
+          <Share2 size={22} strokeWidth={2} aria-hidden />{hi ? "शेयर" : "Share"}
         </button>
       </div>
       {handle.startsWith("@") && (
         <div className="mt-2 flex">
-          <CopyButton value={handle} hi={hi} label={hi ? `${handle} कॉपी` : `Copy ${handle}`} className="w-full justify-center rounded-2xl py-2.5 text-xs font-semibold bg-muted" />
+          <CopyButton value={handle} hi={hi} label={hi ? `${handle} कॉपी` : `Copy ${handle}`} className="w-full justify-center rounded-2xl py-2.5 text-xs font-semibold bg-card text-foreground border border-border" />
         </div>
       )}
       <div className="h-5 mt-2 text-center text-xs text-muted-foreground" role="status">{notice}</div>
