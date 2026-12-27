@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { THEMES, type ThemeDef } from "@/lib/themes";
 import { useTheme } from "@/lib/theme";
 import { WallpaperPicker } from "@/components/WallpaperPicker";
@@ -97,13 +98,16 @@ function WheelSheet({ onClose }: { onClose: () => void }) {
 export function ThemePicker({ onClose }: { onClose: () => void }) {
   const { colorTheme, setColorTheme, dark, setDark } = useTheme();
   const [wheel, setWheel] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const groups: { key: ThemeDef["group"]; title: string }[] = [
     { key: "gallery", title: "Theme gallery" },
     { key: "classic", title: "Classic themes" },
   ];
 
-  return (
-    <div className="fixed inset-0 z-50 bg-background overflow-y-auto anim-page">
+  // Portal to <body>: the page wrapper keeps a transform, which makes position:fixed scroll with the page (header jumped up)
+  const ui = (
+    <div className="fixed inset-0 z-50 bg-background overflow-y-auto overscroll-contain anim-page">
       <header
         className="px-3 py-3 flex items-center gap-3 sticky top-0 z-10"
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}
@@ -150,4 +154,5 @@ export function ThemePicker({ onClose }: { onClose: () => void }) {
       <p className="px-4 py-6 text-[11px] text-muted-foreground">Your theme is saved on this device.</p>
     </div>
   );
+  return mounted ? createPortal(ui, document.body) : null;
 }
