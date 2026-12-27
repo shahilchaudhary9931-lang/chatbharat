@@ -116,13 +116,13 @@ function Profile() {
   return (
     <div className="min-h-screen bg-background pb-10">
       <header
-        className="px-3 py-3 flex items-center gap-3"
+        className="px-3 py-3 flex items-center gap-3 sticky top-0 z-20"
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}
       >
         <button onClick={() => navigate({ to: "/home" })} className="p-1.5 -ml-1 rounded-full hover:bg-white/10">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
-        <div className="font-semibold text-lg">{t("settings")}</div>
+        <div className="font-semibold text-lg">{lang === "hi" ? "प्रोफ़ाइल" : "Profile"}</div>
       </header>
 
       {/* Avatar */}
