@@ -16,6 +16,7 @@ import {
 import appCss from "../styles.css?url";
 import { I18nProvider } from "@/lib/i18n";
 import { ThemeProvider } from "@/lib/theme";
+import { customThemeCss } from "@/lib/themes";
 import { AppLockGate } from "@/components/AppLockGate";
 import { CallProvider } from "@/lib/call";
 import { AuthProvider } from "@/lib/auth";
@@ -65,8 +66,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     scripts: [
       {
+        // Runs before the first paint. For the colour-wheel theme it also injects the theme CSS right away
+        // (otherwise the page flashes the default colours until React starts).
         children:
-          'try{var t=localStorage.getItem("cw_color_theme");if(t)document.documentElement.setAttribute("data-theme",t);if(localStorage.getItem("cw_theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}',
+          'try{var t=localStorage.getItem("cw_color_theme");if(t)document.documentElement.setAttribute("data-theme",t);if(localStorage.getItem("cw_theme")==="dark")document.documentElement.classList.add("dark");if(t==="custom"){var c=JSON.parse(localStorage.getItem("cw_custom_theme")||"null");if(c){var s=document.createElement("style");s.id="custom-theme-css";s.textContent=(' +
+          customThemeCss.toString() +
+          ')(c);document.head.appendChild(s)}}}catch(e){}',
       },
     ],
     meta: [
