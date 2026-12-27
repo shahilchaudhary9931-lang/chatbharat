@@ -14,7 +14,7 @@ export const EMOJI_ICONS: Record<string, LucideIcon> = {
   "🔑": KeyRound, "🚪": LogOut, "↩️": Undo2, "✓✓": CheckCheck, "⌨️": Keyboard, "🔐": LockKeyhole, "📝": FilePenLine,
   "📚": BookOpen, "ℹ️": Info, "✉️": Mail, "🌙": Moon, "🌐": Globe, "🔔": Bell, "🔕": BellOff, "❓": CircleHelp,
   "🎮": Gamepad2, "📌": Pin, "🖼️": ImageIcon, "🔗": Link2, "📢": Megaphone, "👥": Users, "➕": Plus, "🔈": Volume1, "🔊": Volume2,
-  "📡": Radio, "📍": MapPin, "🗺️": MapIcon, "ban": Ban,
+  "📡": Radio, "📍": MapPin, "🗺️": MapIcon, "ban": Ban, "🔏": ShieldCheck,
   "🖥️": Monitor, "📱": Smartphone, "🟢": CircleDot, "⭕": Circle, "📞": Phone, "📤": Upload, "📥": Download, "👆": Pointer,
   "🚨": Siren, "⚠️": TriangleAlert, "🤬": MessageSquareWarning, "🕵️": Eye,
 };

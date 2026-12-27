@@ -89,9 +89,9 @@ function SecurityPage() {
 
       <Section title="Encryption">
         <SettingsRow
-          icon="🔐"
+          icon="🔏"
           title="End-to-end encryption"
-          subtitle={e2ee === "ready" ? "On · 1-to-1 text" : e2ee === "locked" ? "Locked · passphrase daalo" : e2ee === "none" ? "Off · chalu karo" : e2ee === "unsupported" ? "Available nahi" : "…"}
+          subtitle={e2ee === "ready" ? "On · 1-to-1 text" : e2ee === "locked" ? "Locked · enter passphrase" : e2ee === "none" ? "Off · tap to turn on" : e2ee === "unsupported" ? "Not available" : "…"}
           onClick={() => setShowE2ee(true)}
           right={<span className="text-muted-foreground">›</span>}
         />
