@@ -66,6 +66,7 @@ import { isOnceText, ONCE_PREFIX, sendViewOnce, type OnceType } from "@/lib/view
 import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHistory";
 import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
 import { tick } from "@/lib/feedback";
+import { decryptMessage, encryptDm, E2EE_MAX_PLAIN, peerKeyChanged, acceptPeerKey, useE2ee } from "@/lib/e2ee";
 import { compressChatImage } from "@/lib/image-compression";
 
 type ChatMessage = DbMessage & { deliveryState?: "sending" | "failed" };
@@ -253,6 +254,8 @@ export function RealChat({ peerId }: { peerId: string }) {
   const navigate = useNavigate();
   const fetchChatProfile = useServerFn(getChatProfile);
   const pushNewMessage = useServerFn(notifyNewMessage);
+  const e2eeState = useE2ee(user?.id);
+  useEffect(() => { if (e2eeState === "ready") refetchRef.current(); }, [e2eeState]); // keys arrived: re-open locked messages
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [showGallery, setShowGallery] = useState(false);
@@ -420,9 +423,13 @@ export function RealChat({ peerId }: { peerId: string }) {
     const channel = supabase
       .channel(`messages-${peerId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
-        const m = payload.new as DbMessage;
-        if (!inThread(m)) return;
-        setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => x.id === m.id ? m : x) : [...prev, m]));
+        const raw = payload.new as DbMessage;
+        if (!inThread(raw)) return;
+        const m = raw;
+        void decryptMessage(user.id, raw).then((dm) => {
+          if (!active) return;
+          setMessages((prev) => (prev.some((x) => x.id === dm.id) ? prev.map((x) => x.id === dm.id ? { ...dm, deliveryState: x.deliveryState === "sending" ? x.deliveryState : undefined } as ChatMessage : x) : [...prev, dm]));
+        });
         if (m.sender_id === peerId) {
           playSound("received");
           setPeerTyping(false);
@@ -430,9 +437,12 @@ export function RealChat({ peerId }: { peerId: string }) {
         }
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, (payload) => {
-        const m = payload.new as DbMessage;
-        if (!inThread(m)) return;
-        setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, ...m } : x)));
+        const raw = payload.new as DbMessage;
+        if (!inThread(raw)) return;
+        void decryptMessage(user.id, raw).then((m) => {
+          if (!active) return;
+          setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, ...m } : x)));
+        });
       })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "messages" }, (payload) => {
         const old = payload.old as { id?: string };
@@ -545,10 +555,19 @@ export function RealChat({ peerId }: { peerId: string }) {
     // A request stuck on a weak connection must not leave "sending" spinning forever: after 20 s it becomes
     // "Not sent" with a Retry button. Same id, so if it did go through, the retry can't make a duplicate.
     const stalled = new Promise<{ data: null; error: { message: string } }>((r) => setTimeout(() => r({ data: null, error: { message: "timeout" } }), 20000));
-    const { data, error } = await Promise.race([
-      sendDbMessage(user.id, peerId, message.message_text, { id: message.id, reply_to_id: message.reply_to_id }),
+    // End-to-end encrypt plain text when both of us have keys; otherwise it goes the old (unencrypted) way.
+    let wire = message.message_text;
+    let sealed = false;
+    if (!message.attachment_path && message.message_text.length <= E2EE_MAX_PLAIN) {
+      const c = await encryptDm(peerId, message.message_text).catch(() => null);
+      if (c) { wire = c; sealed = true; }
+    }
+    const { data: sentRow, error } = await Promise.race([
+      sendDbMessage(user.id, peerId, wire, { id: message.id, reply_to_id: message.reply_to_id }),
       stalled,
     ]);
+    // the screen keeps the readable text, the server only ever got the ciphertext
+    const data = sentRow && sealed ? ({ ...(sentRow as DbMessage), message_text: message.message_text, e2ee: true } as DbMessage) : sentRow;
     if (error) {
       const dup = (error as { code?: string }).code === "23505" || /duplicate key/i.test(String((error as { message?: string }).message ?? ""));
       if (dup) {
@@ -565,7 +584,7 @@ export function RealChat({ peerId }: { peerId: string }) {
     if (data) {
       setMessages((prev) => prev.map((item) => item.id === message.id ? data as DbMessage : item));
       setSendError(null);
-      void afterSend(data, isSpoilerText(message.message_text) ? "🫥 Spoiler message" : message.message_text);
+      void afterSend(data, sealed ? "🔒 New message" : isSpoilerText(message.message_text) ? "🫥 Spoiler message" : message.message_text);
     }
   };
 
@@ -593,7 +612,16 @@ export function RealChat({ peerId }: { peerId: string }) {
     setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, message_text: newText } : x)));
     setEditing(null);
     setDraft(savedDraft.current);
-    const err = await editMessage("dm", target.id, newText);
+    let wireText = newText;
+    if (target.e2ee && newText.length <= E2EE_MAX_PLAIN) {
+      const c = await encryptDm(peerId, newText).catch(() => null);
+      if (!c) {
+        setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, message_text: oldText } : x)));
+        return flash(hi ? "Encryption abhi available nahi, edit nahi hua" : "Encryption unavailable, edit not saved");
+      }
+      wireText = c;
+    }
+    const err = await editMessage("dm", target.id, wireText);
     if (err) {
       setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, message_text: oldText } : x)));
       flash(editErrorText(err, hi));
@@ -1053,6 +1081,15 @@ export function RealChat({ peerId }: { peerId: string }) {
         <NewMessagesChip count={newCount} onTap={jumpToBottom} hi={hi} />
       </div>
 
+      {e2eeState === "ready" && peerKeyChanged(peerId) && (
+        <div className="mx-3 mb-1 rounded-lg bg-destructive/10 text-destructive text-[11px] px-3 py-2 flex items-center gap-2">
+          <span className="flex-1">{hi ? "इस व्यक्ति का सुरक्षा कोड बदल गया है (नया फ़ोन या रीसेट)। भरोसा हो तो मानो।" : "This person's security code changed (new phone or reset). Accept only if you trust it."}</span>
+          <button className="font-semibold underline" onClick={() => acceptPeerKey(peerId)}>{hi ? "ठीक है" : "Accept"}</button>
+        </div>
+      )}
+      {(e2eeState === "none" || e2eeState === "locked") && messages.some((x) => x.e2ee) && (
+        <div className="mx-3 mb-1 rounded-lg bg-muted text-[11px] px-3 py-2">{hi ? "🔒 कुछ संदेश encrypted हैं। Settings › Security › Encryption में passphrase डालो।" : "🔒 Some messages are encrypted. Unlock in Settings › Security › Encryption."}</div>
+      )}
       <OfflineBar online={netOnline} pending={pendingCount} flushing={flushing} hi={hi} />
       {sendError && <div className="text-center text-xs text-destructive pb-1">{sendError}</div>}
 

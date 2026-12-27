@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { initE2ee } from "@/lib/e2ee";
 
 export interface Profile {
   id: string;
@@ -98,6 +99,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  const e2eeUid = session?.user?.id;
+  useEffect(() => { if (e2eeUid) void initE2ee(e2eeUid); }, [e2eeUid]);
 
   const value: AuthValue = {
     session,

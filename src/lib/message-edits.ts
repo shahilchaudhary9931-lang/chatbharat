@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { decryptDm, isE2eeText, LOCKED_TEXT } from "@/lib/e2ee";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -66,8 +67,19 @@ export function useMessageEdits(kind: EditKind, scope: string, ids: string[], en
   idsRef.current = new Set(ids);
   const key = ids.length ? `${ids.length}:${ids[ids.length - 1]}` : "0";
 
-  const add = (rows: MsgEdit[]) => {
-    if (!rows.length) return;
+  const add = (rowsIn: MsgEdit[]) => {
+    if (!rowsIn.length) return;
+    // DM edit history of encrypted messages is ciphertext on the server: open it here (scope = the other person's id)
+    if (kind === "dm" && rowsIn.some((r) => isE2eeText(r.previous_text) || isE2eeText(r.new_text))) {
+      void Promise.all(rowsIn.map(async (r) => {
+        const open = async (t: string) => (isE2eeText(t) ? (await decryptDm(scope, t)) ?? LOCKED_TEXT : t);
+        return { ...r, previous_text: await open(r.previous_text), new_text: await open(r.new_text) };
+      })).then(put);
+      return;
+    }
+    put(rowsIn);
+  };
+  const put = (rows: MsgEdit[]) => {
     setMap((prev) => {
       const next = new Map(prev);
       for (const r of rows) {

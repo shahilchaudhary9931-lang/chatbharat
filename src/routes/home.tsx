@@ -12,6 +12,7 @@ import { StoryAvatar, PhotoViewer } from "@/components/StoryAvatar";
 import { StoryFlow } from "@/components/StoryFlow";
 import { Ticks } from "@/components/Ticks";
 import { useAuth } from "@/lib/auth";
+import { subscribeE2ee, getE2eeStatus } from "@/lib/e2ee";
 import { fetchConversations, deleteConversation, type Conversation, type DbMessage } from "@/lib/chat-db";
 import { supabase } from "@/integrations/supabase/client";
 import { useCall } from "@/lib/call";
@@ -150,6 +151,9 @@ function Home() {
     };
     reloadRef.current = () => void load();
     void load();
+    // previews of encrypted chats need the key: reload once it becomes available
+    let lastE2ee = getE2eeStatus();
+    const offE2ee = subscribeE2ee(() => { const n = getE2eeStatus(); if (n !== lastE2ee) { lastE2ee = n; scheduleLoad(); } });
     const channel = supabase
       .channel("home-messages")
       .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, (payload) => {
@@ -163,6 +167,7 @@ function Home() {
       .subscribe();
     return () => {
       active = false;
+      offE2ee();
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       refreshTimer.current = null;
       void supabase.removeChannel(channel);

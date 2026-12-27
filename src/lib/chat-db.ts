@@ -2,6 +2,7 @@ import { isLockText } from "@/lib/location-lock";
 import { isSpoilerText } from "@/lib/spoiler";
 import { isOnceText, oncePreview } from "@/lib/view-once";
 import { supabase } from "@/integrations/supabase/client";
+import { decryptMessage, decryptMessages, isE2eeText, LOCKED_TEXT } from "@/lib/e2ee";
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -20,6 +21,10 @@ export interface DbMessage {
   attachment_type: string | null;
   read_at: string | null;
   deleted_for_everyone: boolean;
+  /** set client-side: text was end-to-end encrypted (message_text is then the decrypted text, or a locked placeholder) */
+  e2ee?: boolean;
+  /** original ciphertext, kept only while the message could not be decrypted yet */
+  e2eeRaw?: string;
 }
 
 export interface Conversation {
@@ -47,6 +52,7 @@ async function hiddenIds(): Promise<Set<string>> {
 
 export function previewOf(m: Pick<DbMessage, "message_text" | "attachment_type" | "attachment_name" | "deleted_for_everyone">) {
   if (m.deleted_for_everyone) return "🚫 This message was deleted";
+  if (isE2eeText(m.message_text)) return LOCKED_TEXT;
   if (isLockText(m.message_text)) return "📍 Location-locked message";
   if (isOnceText(m.message_text)) return oncePreview(m.message_text);
   if (isSpoilerText(m.message_text)) return m.attachment_type?.startsWith("image/") ? "🫥 Spoiler photo" : "🫥 Spoiler message";
@@ -105,6 +111,11 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
   }
   const peerIds = [...byPeer.keys()];
   if (peerIds.length === 0) return [];
+  // decrypt the one message shown per chat (needs keys on this device; otherwise the preview says "Encrypted message")
+  await Promise.all(peerIds.map(async (id) => {
+    const m = byPeer.get(id);
+    if (m && isE2eeText(m.message_text)) byPeer.set(id, await decryptMessage(userId, m));
+  }));
 
   const profilesById = await fetchProfilesByIds(peerIds);
 
@@ -138,7 +149,7 @@ export async function fetchThread(userId: string, peerId: string): Promise<DbMes
     hiddenIds(),
   ]);
   const rows = (data as DbMessage[]) ?? [];
-  const shown = rows.filter((m) => !hidden.has(m.id));
+  const shown = await decryptMessages(userId, rows.filter((m) => !hidden.has(m.id)));
   threadDebug.rows = rows.length;
   threadDebug.hidden = rows.length - shown.length;
   threadDebug.err = error ? error.message : "";

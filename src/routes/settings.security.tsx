@@ -4,6 +4,8 @@ import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell
 import { useSecurity } from "@/lib/privacy-store";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { E2eeSheet } from "@/components/E2eeSheet";
+import { useE2ee } from "@/lib/e2ee";
 
 export const Route = createFileRoute("/settings/security")({
   head: () => ({
@@ -22,7 +24,9 @@ export const Route = createFileRoute("/settings/security")({
 function SecurityPage() {
   const [s] = useSecurity();
   const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
+  const e2ee = useE2ee(user?.id);
+  const [showE2ee, setShowE2ee] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
@@ -56,7 +60,7 @@ function SecurityPage() {
              style={{ background: "color-mix(in oklab, var(--color-primary) 15%, transparent)" }}>🛡️</div>
         <h2 className="mt-3 font-semibold text-lg">Your account security</h2>
         <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-          Only you and the person you chat with can open your conversation in the app. Keep your password private and sign out of devices you don&apos;t use.
+          Keep your password private and sign out of devices you don&apos;t use.
         </p>
       </div>
 
@@ -82,6 +86,17 @@ function SecurityPage() {
           right={<span className="text-muted-foreground">›</span>}
         />
       </Section>
+
+      <Section title="Encryption">
+        <SettingsRow
+          icon="🔐"
+          title="End-to-end encryption"
+          subtitle={e2ee === "ready" ? "On · 1-to-1 text" : e2ee === "locked" ? "Locked · passphrase daalo" : e2ee === "none" ? "Off · chalu karo" : e2ee === "unsupported" ? "Available nahi" : "…"}
+          onClick={() => setShowE2ee(true)}
+          right={<span className="text-muted-foreground">›</span>}
+        />
+      </Section>
+      {showE2ee && user && <E2eeSheet userId={user.id} onClose={() => setShowE2ee(false)} />}
 
       <Section title="Devices">
         <SettingsRow
