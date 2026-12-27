@@ -14,7 +14,7 @@ export interface GalleryMessage {
   deleted_for_everyone?: boolean;
 }
 
-interface MediaItem { id: string; path: string; type: string; name: string; at: string }
+interface MediaItem { id: string; path: string; type: string; name: string; at: string; peer?: string }
 interface LinkItem { id: string; raw: string; href: string; at: string }
 
 const monthLabel = (iso: string, hi: boolean) =>
@@ -31,14 +31,14 @@ function groupByMonth<T extends { at: string }>(items: T[], hi: boolean): [strin
   return [...map.entries()];
 }
 
-function Thumb({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
+function Thumb({ item, peer, onOpen }: { item: MediaItem; onOpen: () => void; peer?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const isVideo = item.type.startsWith("video/");
   useEffect(() => {
     let alive = true;
-    void attachmentUrl(item.path).then((u) => alive && setUrl(u));
+    void attachmentUrl(item.path, peer).then((u) => alive && setUrl(u));
     return () => { alive = false; };
-  }, [item.path]);
+  }, [item.path, peer]);
   return (
     <button onClick={onOpen} className="relative aspect-square overflow-hidden bg-muted press">
       {url && (isVideo
@@ -53,13 +53,13 @@ function Thumb({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
   );
 }
 
-function Viewer({ item, onClose }: { item: MediaItem; onClose: () => void }) {
+function Viewer({ item, peer, onClose }: { item: MediaItem; peer?: string; onClose: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    void attachmentUrl(item.path).then((u) => alive && setUrl(u));
+    void attachmentUrl(item.path, peer).then((u) => alive && setUrl(u));
     return () => { alive = false; };
-  }, [item.path]);
+  }, [item.path, peer]);
   return createPortal(
     <div className="fixed inset-0 z-[90] bg-black flex flex-col anim-fade" onClick={onClose}>
       <div className="flex items-center justify-between px-4 py-3 text-white">
@@ -77,8 +77,9 @@ function Viewer({ item, onClose }: { item: MediaItem; onClose: () => void }) {
 }
 
 /** Full-screen "Media and links" gallery: photos/videos grid and a list of shared links, newest first. */
-export function MediaGallery({ title, messages, hi, onClose }: {
+export function MediaGallery({ title, messages, hi, onClose, peerId }: {
   title: string;
+  peerId?: string;
   messages: GalleryMessage[];
   hi: boolean;
   onClose: () => void;
@@ -138,7 +139,7 @@ export function MediaGallery({ title, messages, hi, onClose }: {
             <section key={month}>
               <div className="px-4 pt-4 pb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">{month}</div>
               <div className="grid grid-cols-3 gap-0.5">
-                {list.map((it) => <Thumb key={it.id} item={it} onOpen={() => setOpen(it)} />)}
+                {list.map((it) => <Thumb key={it.id} item={it} peer={peerId} onOpen={() => setOpen(it)} />)}
               </div>
             </section>
           )))}
@@ -167,7 +168,7 @@ export function MediaGallery({ title, messages, hi, onClose }: {
             </section>
           )))}
       </div>
-      {open && <Viewer item={open} onClose={() => setOpen(null)} />}
+      {open && <Viewer item={open} peer={peerId} onClose={() => setOpen(null)} />}
     </div>,
     document.body,
   );

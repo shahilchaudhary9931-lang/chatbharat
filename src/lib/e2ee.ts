@@ -273,3 +273,43 @@ export async function safetyNumber(myId: string, peerId: string): Promise<string
   for (let i = 0; i < 12; i++) groups.push(String(((h[i * 2] << 8) | h[i * 2 + 1]) % 100000).padStart(5, "0"));
   return groups.join(" ");
 }
+
+// ---------- files (photos / videos / documents) ----------
+export const E2EE_FILE_EXT = ".e2e";
+export const isE2eePath = (p?: string | null): boolean => !!p && p.endsWith(E2EE_FILE_EXT);
+/** Biggest file we encrypt in one go (it is held in memory twice while encrypting). */
+export const E2EE_MAX_FILE = 64 * 1024 * 1024;
+
+/** File -> encrypted blob file: iv(12) + AES-GCM( len(2) + mime + bytes ). Returns null if encryption isn't possible. */
+export async function encryptFile(peerId: string, file: File): Promise<File | null> {
+  await settled;
+  if (status !== "ready" || file.size > E2EE_MAX_FILE) return null;
+  const k = (await peerKey(peerId)).key;
+  if (!k) return null;
+  const mime = enc.encode(file.type || "application/octet-stream");
+  const body = new Uint8Array(await file.arrayBuffer());
+  const plain = new Uint8Array(2 + mime.length + body.length);
+  plain[0] = mime.length >> 8; plain[1] = mime.length & 255;
+  plain.set(mime, 2); plain.set(body, 2 + mime.length);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, plain));
+  const out = new Uint8Array(12 + ct.length);
+  out.set(iv, 0); out.set(ct, 12);
+  return new File([out], "file" + E2EE_FILE_EXT, { type: "application/octet-stream" });
+}
+
+export async function decryptFile(peerId: string, data: ArrayBuffer): Promise<Blob | null> {
+  await settled;
+  if (status !== "ready") return null;
+  try {
+    const k = (await peerKey(peerId)).key;
+    if (!k) return null;
+    const u = new Uint8Array(data);
+    const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.slice(0, 12) }, k, u.slice(12)));
+    const n = (plain[0] << 8) | plain[1];
+    const mime = dec.decode(plain.slice(2, 2 + n));
+    return new Blob([plain.slice(2 + n)], { type: mime });
+  } catch {
+    return null;
+  }
+}

@@ -66,7 +66,7 @@ import { isOnceText, ONCE_PREFIX, sendViewOnce, type OnceType } from "@/lib/view
 import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHistory";
 import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
 import { tick } from "@/lib/feedback";
-import { decryptMessage, encryptDm, E2EE_MAX_PLAIN, peerKeyChanged, acceptPeerKey, useE2ee } from "@/lib/e2ee";
+import { decryptMessage, encryptDm, isE2eePath, E2EE_MAX_PLAIN, peerKeyChanged, acceptPeerKey, useE2ee } from "@/lib/e2ee";
 import { compressChatImage } from "@/lib/image-compression";
 
 type ChatMessage = DbMessage & { deliveryState?: "sending" | "failed" };
@@ -88,9 +88,12 @@ function Attachment({ m }: { m: DbMessage }) {
   const [url, setUrl] = useState<string | null>(null);
   const [viewer, setViewer] = useState(false);
   const { lang } = useI18n();
+  const { user: me } = useAuth();
+  const e2eeSt = useE2ee(me?.id);
+  const peer = m.sender_id === me?.id ? m.receiver_id : m.sender_id;
   useEffect(() => {
-    if (m.attachment_path) void attachmentUrl(m.attachment_path).then(setUrl);
-  }, [m.attachment_path]);
+    if (m.attachment_path) void attachmentUrl(m.attachment_path, peer).then(setUrl);
+  }, [m.attachment_path, peer, e2eeSt]);
   if (!m.attachment_path) return null;
   if (m.attachment_type?.startsWith("audio/")) return <VoicePlayer src={url} />;
   if (m.attachment_type?.startsWith("image/")) {
@@ -741,7 +744,8 @@ export function RealChat({ peerId }: { peerId: string }) {
       const isImg = file.type.startsWith("image/");
       const uploadFile = isImg ? await compressChatImage(file) : file;
       if (uploadFile.size > (file.type.startsWith("video/") ? 40 : 20) * 1024 * 1024) { flash(L.tooBig); return; }
-      const path = await uploadAttachment(user.id, uploadFile);
+      // view-once stays server-managed (unencrypted); normal photos / videos / files are end-to-end encrypted when both sides have keys
+      const path = await uploadAttachment(user.id, uploadFile, onceOn ? undefined : peerId);
       if (onceOn && isImg) {
         setOnceOn(false);
         await dispatchOnce("image", { path, mime: uploadFile.type || file.type, body: captionText });
@@ -750,13 +754,17 @@ export function RealChat({ peerId }: { peerId: string }) {
       }
       const reply = replyTo;
       setReplyTo(null);
-      const { data, error } = await sendDbMessage(user.id, peerId, captionText, {
+      const sealedFile = isE2eePath(path);
+      let wireCaption = captionText;
+      if (sealedFile && captionText && captionText.length <= E2EE_MAX_PLAIN) wireCaption = (await encryptDm(peerId, captionText).catch(() => null)) ?? captionText;
+      const { data: sentRow, error } = await sendDbMessage(user.id, peerId, wireCaption, {
         reply_to_id: reply?.id ?? null,
         attachment_path: path,
-        attachment_name: file.name,
+        attachment_name: sealedFile ? (isImg ? "photo" : file.type.startsWith("video/") ? "video" : file.name) : file.name,
         attachment_type: uploadFile.type || file.type || "application/octet-stream",
       });
       if (error) throw error;
+      const data = sentRow ? await decryptMessage(user.id, { ...(sentRow as DbMessage), e2ee: sealedFile || undefined }) : sentRow;
       setPendingMedia(null);
       await afterSend(data, isImg ? "📷 Photo" : file.type.startsWith("video/") ? "🎥 Video" : `📄 ${file.name}`);
     } catch (err) {
@@ -1343,7 +1351,7 @@ export function RealChat({ peerId }: { peerId: string }) {
 
       {user && <GameLauncher roomKey={`dm-${[user.id, peerId].sort().join("_")}`} myId={user.id} myName={profile?.username ?? "Player"} open={gamesOpen} onOpenChange={setGamesOpen} hi={hi} />}
 
-      {showGallery && <MediaGallery title={shownName} messages={messages} hi={hi} onClose={() => setShowGallery(false)} />}
+      {showGallery && <MediaGallery title={shownName} peerId={peerId} messages={messages} hi={hi} onClose={() => setShowGallery(false)} />}
 
       {renaming && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 anim-fade" onClick={() => setRenaming(false)}>

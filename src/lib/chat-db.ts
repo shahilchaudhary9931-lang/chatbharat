@@ -2,7 +2,7 @@ import { isLockText } from "@/lib/location-lock";
 import { isSpoilerText } from "@/lib/spoiler";
 import { isOnceText, oncePreview } from "@/lib/view-once";
 import { supabase } from "@/integrations/supabase/client";
-import { decryptMessage, decryptMessages, isE2eeText, LOCKED_TEXT } from "@/lib/e2ee";
+import { decryptFile, decryptMessage, decryptMessages, encryptFile, isE2eeText, isE2eePath, E2EE_FILE_EXT, LOCKED_TEXT } from "@/lib/e2ee";
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -169,19 +169,46 @@ export async function sendDbMessage(
     .maybeSingle();
 }
 
-export async function uploadAttachment(userId: string, file: File) {
+/** With `encryptFor` (the other person's id) the file is end-to-end encrypted first when keys exist on both sides (file name on the server then is random + ".e2e"). */
+export async function uploadAttachment(userId: string, file: File, encryptFor?: string) {
+  const sealed = encryptFor ? await encryptFile(encryptFor, file).catch(() => null) : null;
   const safe = file.name.replace(/[^\w.\-]+/g, "_").slice(-80);
-  const path = `${userId}/${crypto.randomUUID()}-${safe}`;
+  const path = sealed ? `${userId}/${crypto.randomUUID()}${E2EE_FILE_EXT}` : `${userId}/${crypto.randomUUID()}-${safe}`;
+  const body = sealed ?? file;
   const { error } = await supabase.storage
     .from("chat-media")
-    .upload(path, file, { contentType: file.type || "application/octet-stream" });
+    .upload(path, body, { contentType: sealed ? "application/octet-stream" : file.type || "application/octet-stream" });
   if (error) throw error;
   return path;
 }
 
+const blobCache = new Map<string, string>();
+async function decryptedUrl(path: string, peerId: string): Promise<string | null> {
+  const hit = blobCache.get(path);
+  if (hit) return hit;
+  const signed = await signedAttachmentUrl(path);
+  if (!signed) return null;
+  try {
+    const res = await fetch(signed);
+    if (!res.ok) return null;
+    const blob = await decryptFile(peerId, await res.arrayBuffer());
+    if (!blob) return null;
+    const u = URL.createObjectURL(blob);
+    blobCache.set(path, u);
+    return u;
+  } catch {
+    return null;
+  }
+}
+
 const urlCache = new Map<string, { url: string; expiresAt: number }>();
 const pendingUrlRequests = new Map<string, Promise<string | null>>();
-export async function attachmentUrl(path: string) {
+/** For encrypted files (".e2e") pass the other person's id: the file is downloaded and opened on this phone. */
+export async function attachmentUrl(path: string, peerId?: string): Promise<string | null> {
+  if (isE2eePath(path)) return peerId ? decryptedUrl(path, peerId) : null;
+  return signedAttachmentUrl(path);
+}
+async function signedAttachmentUrl(path: string): Promise<string | null> {
   const now = Date.now();
   const cached = urlCache.get(path);
   if (cached && cached.expiresAt > now + 30_000) return cached.url;
