@@ -130,7 +130,7 @@ function AdvancedSettings() {
         </div>
         {rows.map((r) => (
           <div key={r.k} className={`flex items-center gap-4 py-3.5 px-4 border-b border-border/60 ${master ? "" : "opacity-50"}`}>
-            <span className="w-9 h-9 rounded-full flex items-center justify-center bg-muted text-base shrink-0">{r.icon}</span>
+            <IconBadge icon={r.icon} />
             <div className="flex-1 min-w-0">
               <div className="text-[15px] font-medium">{r.title}</div>
               <div className="text-xs text-muted-foreground">{r.sub}</div>
