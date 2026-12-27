@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SettingsHeader, SettingsRow, Section, Toggle, Pill } from "@/components/SettingsShell";
 import { usePrivacy, type Audience, type PrivacySettings } from "@/lib/privacy-store";
+import { Ic } from "@/components/AppIcon";
 import { syncPrivacyToServer } from "@/lib/privacy-sync";
 
 export const Route = createFileRoute("/settings/privacy")({
@@ -39,7 +40,7 @@ function PrivacyPage() {
   }, []);
   const audienceRow = (icon: string, title: string, key: "profilePhoto" | "about" | "status" | "groups", sub?: string) => (
     <div className="px-4 py-3 border-b border-border/60">
-      <div className="text-[15px] font-medium mb-0.5">{icon} {title}</div>
+      <div className="text-[15px] font-medium mb-0.5 flex items-center gap-2"><Ic e={icon} size={18} className="text-primary shrink-0" />{title}</div>
       {sub && <div className="text-xs text-muted-foreground mb-2">{sub}</div>}
       <div className="flex gap-2 flex-wrap mt-1">
         {audiences.map((a) => (
@@ -68,7 +69,7 @@ function PrivacyPage() {
 
       <Section title="Who can see my personal info">
         <div className="px-4 py-3 border-b border-border/60">
-          <div className="text-[15px] font-medium mb-0.5">Last seen &amp; online</div>
+          <div className="text-[15px] font-medium mb-0.5 flex items-center gap-2"><Ic e="🕒" size={18} className="text-primary shrink-0" />Last seen &amp; online</div>
           <div className="text-xs text-muted-foreground mb-2">If you hide yours, you won&apos;t see anyone else&apos;s either.</div>
           <div className="flex gap-2 flex-wrap">
             {audiences.map((a) => (
@@ -102,7 +103,7 @@ function PrivacyPage() {
         />
         {audienceRow("👥", "Groups", "groups", "Who can add me to groups")}
         <div className="px-4 py-3 border-b border-border/60">
-          <div className="text-[15px] font-medium mb-0.5">⏳ Default message timer</div>
+          <div className="text-[15px] font-medium mb-0.5 flex items-center gap-2"><Ic e="⏳" size={18} className="text-primary shrink-0" />Default message timer</div>
           <div className="text-xs text-muted-foreground mb-2">New messages you send disappear after this time</div>
           <div className="flex gap-2 flex-wrap mt-1">
             {([["off", "Off"], ["24h", "24 hours"], ["7d", "7 days"], ["90d", "90 days"]] as const).map(([v, l]) => (
