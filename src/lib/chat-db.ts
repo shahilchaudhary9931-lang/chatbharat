@@ -310,3 +310,15 @@ export async function pinMessage(messageId: string) {
 export async function unpinMessage(messageId: string, userId: string) {
   return supabase.from("message_pins").delete().eq("message_id", messageId).eq("pinned_by", userId);
 }
+
+
+/**
+ * Merge a freshly fetched thread into what's on screen: server rows win, but messages that are still
+ * sending / failed (not on the server yet) are kept, so a background refetch never wipes an unsent message.
+ */
+export function mergeThread<T extends { id: string; created_at: string; deliveryState?: string }>(prev: T[], server: T[]): T[] {
+  const ids = new Set(server.map((m) => m.id));
+  const local = prev.filter((m) => m.deliveryState && !ids.has(m.id));
+  if (local.length === 0) return server;
+  return [...server, ...local].sort((a, b) => a.created_at.localeCompare(b.created_at));
+}

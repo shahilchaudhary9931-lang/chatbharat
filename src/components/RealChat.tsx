@@ -33,6 +33,7 @@ import {
   previewOf,
   type DbMessage,
 } from "@/lib/chat-db";
+import { mergeThread } from "@/lib/chat-db";
 import { fetchReactions, setReaction, removeReaction, type Reaction, fetchPins, pinMessage, unpinMessage, type Pin } from "@/lib/chat-db";
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 import { useI18n } from "@/lib/i18n";
@@ -405,9 +406,17 @@ export function RealChat({ peerId }: { peerId: string }) {
       void markThreadRead(user.id, peerId);
     })();
 
+    const refetch = () => {
+      void fetchThread(user.id, peerId)
+        .then((t) => { if (active) setMessages((prev) => mergeThread(prev, t as ChatMessage[])); })
+        .catch(() => {});
+    };
+    refetchRef.current = refetch;
+
     const inThread = (m: DbMessage) =>
       (m.sender_id === user.id && m.receiver_id === peerId) || (m.sender_id === peerId && m.receiver_id === user.id);
 
+    let subscribedOnce = false;
     const channel = supabase
       .channel(`messages-${peerId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
@@ -452,7 +461,10 @@ export function RealChat({ peerId }: { peerId: string }) {
           return next;
         });
       })
-      .subscribe();
+      .subscribe((status) => {
+        // a re-subscribe after a dropped connection: whatever arrived in the gap is fetched now
+        if (status === "SUBSCRIBED") { if (subscribedOnce) refetch(); subscribedOnce = true; }
+      });
 
     // Typing indicator over a broadcast channel shared by both participants.
     const room = [user.id, peerId].sort().join("_");
@@ -472,7 +484,7 @@ export function RealChat({ peerId }: { peerId: string }) {
     const purgeIv = setInterval(() => { void purgeExpiredMessages(); }, 60000);
 
     const onVis = () => {
-      if (document.visibilityState === "visible") void markThreadRead(user.id, peerId);
+      if (document.visibilityState === "visible") { refetch(); void markThreadRead(user.id, peerId); }
     };
     document.addEventListener("visibilitychange", onVis);
 
@@ -494,7 +506,9 @@ export function RealChat({ peerId }: { peerId: string }) {
   const msgsRef = useRef<ChatMessage[]>([]);
   msgsRef.current = messages;
   const retryRef = useRef<(m: ChatMessage) => void>(() => {});
+  const refetchRef = useRef<() => void>(() => {}); // pull anything missed while offline / asleep
   const netOnline = useOnline(() => {
+    refetchRef.current();
     const queued = msgsRef.current
       .filter((m) => m.sender_id === user?.id && m.deliveryState === "failed" && !m.attachment_path)
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -528,10 +542,13 @@ export function RealChat({ peerId }: { peerId: string }) {
 
   const transmitText = async (message: ChatMessage) => {
     if (!user) return;
-    const { data, error } = await sendDbMessage(user.id, peerId, message.message_text, {
-      id: message.id,
-      reply_to_id: message.reply_to_id,
-    });
+    // A request stuck on a weak connection must not leave "sending" spinning forever: after 20 s it becomes
+    // "Not sent" with a Retry button. Same id, so if it did go through, the retry can't make a duplicate.
+    const stalled = new Promise<{ data: null; error: { message: string } }>((r) => setTimeout(() => r({ data: null, error: { message: "timeout" } }), 20000));
+    const { data, error } = await Promise.race([
+      sendDbMessage(user.id, peerId, message.message_text, { id: message.id, reply_to_id: message.reply_to_id }),
+      stalled,
+    ]);
     if (error) {
       const dup = (error as { code?: string }).code === "23505" || /duplicate key/i.test(String((error as { message?: string }).message ?? ""));
       if (dup) {

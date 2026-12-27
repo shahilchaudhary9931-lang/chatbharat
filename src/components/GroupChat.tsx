@@ -21,7 +21,7 @@ import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
 import { Linkify } from "@/components/Linkify";
 import { MediaGallery } from "@/components/MediaGallery";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
-import { attachmentUrl, uploadAttachment } from "@/lib/chat-db";
+import { attachmentUrl, mergeThread, uploadAttachment } from "@/lib/chat-db";
 import { GroupAboutEditor } from "@/components/GroupAboutEditor";
 import { GroupStories } from "@/components/GroupStories";
 import { ShareCardModal } from "@/components/ShareCard";
@@ -337,7 +337,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
     // Safety net if realtime is slow: refresh when the app comes back to the foreground.
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
-      void fetchGroupThread(groupId).then((t) => active && setMessages(t)).catch(() => {});
+      void fetchGroupThread(groupId).then((t) => active && setMessages((prev) => mergeThread(prev, t as typeof prev))).catch(() => {});
     };
     document.addEventListener("visibilitychange", onVisible);
 
@@ -358,6 +358,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   msgsRef.current = messages;
   const retryRef = useRef<(m: GroupMessage) => void>(() => {});
   const online = useOnline(() => {
+    void fetchGroupThread(groupId).then((t) => setMessages((prev) => mergeThread(prev, t as typeof prev))).catch(() => {});
     const queued = msgsRef.current
       .filter((m) => m.sender_id === user?.id && m.deliveryState === "failed" && !m.attachment_path)
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
