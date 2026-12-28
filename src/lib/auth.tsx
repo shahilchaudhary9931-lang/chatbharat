@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { initE2ee } from "@/lib/e2ee";
+import { clearAllCaches } from "@/lib/offline-cache";
 
 export interface Profile {
   id: string;
@@ -100,6 +101,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  // offline start-up: the service worker keeps the app files, so the app can open without a network
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
+
   const e2eeUid = session?.user?.id;
   useEffect(() => { if (e2eeUid) void initE2ee(e2eeUid); }, [e2eeUid]);
 
@@ -113,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     signOut: async () => {
       await supabase.auth.signOut();
+      clearAllCaches();
       setProfile(null);
       setSession(null);
     },

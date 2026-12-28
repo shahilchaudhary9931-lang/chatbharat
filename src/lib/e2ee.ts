@@ -82,8 +82,9 @@ export function initE2ee(userId: string): Promise<void> {
       const saved = await idbGet<{ priv: CryptoKey; pubJwk: JsonWebKey }>(`priv:${userId}`);
       if (saved?.priv) {
         // make sure the server still has the same public key (a reset on another phone replaces it)
-        const { data } = await db.from("e2ee_public").select("public_jwk").eq("user_id", userId).maybeSingle();
-        if (data?.public_jwk && JSON.stringify(canon(data.public_jwk)) === JSON.stringify(canon(saved.pubJwk))) {
+        const { data, error: netErr } = await withTimeout(db.from("e2ee_public").select("public_jwk").eq("user_id", userId).maybeSingle());
+        const same = data?.public_jwk && JSON.stringify(canon(data.public_jwk)) === JSON.stringify(canon(saved.pubJwk));
+        if (netErr || same) { // offline / slow network: keep working with the key stored on this phone
           ctx = { userId, priv: saved.priv, pubJwk: saved.pubJwk };
           return setStatus("ready");
         }
@@ -117,6 +118,11 @@ export function useE2ee(userId: string | undefined | null): E2eeStatus {
     return subscribeE2ee(f);
   }, [userId]);
   return userId ? s : "loading";
+}
+
+/** A request that never answers (weak network) must not block opening the app: give up after 4 s. */
+function withTimeout<T>(p: PromiseLike<T>, ms = 4000): Promise<T | { data: null; error: { message: string } }> {
+  return Promise.race([Promise.resolve(p), new Promise<{ data: null; error: { message: string } }>((r) => setTimeout(() => r({ data: null, error: { message: "timeout" } }), ms))]);
 }
 
 const canon = (j: JsonWebKey) => ({ crv: j.crv, kty: j.kty, x: j.x, y: j.y });
@@ -175,9 +181,12 @@ async function peerKey(peerId: string): Promise<{ key: CryptoKey | null; pub: Js
   let entry: { key: CryptoKey | null; pub: JsonWebKey | null; at: number } = { key: null, pub: null, at: Date.now() };
   try {
     if (ctx) {
-      const { data } = await db.from("e2ee_public").select("public_jwk").eq("user_id", peerId).maybeSingle();
-      if (data?.public_jwk) {
-        const pub = data.public_jwk as JsonWebKey;
+      const res = await withTimeout(db.from("e2ee_public").select("public_jwk").eq("user_id", peerId).maybeSingle());
+      let pub: JsonWebKey | null = (res.data?.public_jwk as JsonWebKey | undefined) ?? null;
+      if (!pub && res.error) { // offline: use the key we saw (and remembered) earlier
+        try { const old = localStorage.getItem(`cw_e2ee_peer:${peerId}`); if (old) pub = JSON.parse(old) as JsonWebKey; } catch { /* ignore */ }
+      }
+      if (pub) {
         const peerPub = await crypto.subtle.importKey("jwk", pub, { name: "ECDH", namedCurve: "P-256" }, false, []);
         const bits = await crypto.subtle.deriveBits({ name: "ECDH", public: peerPub }, ctx.priv, 256);
         const hk = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);

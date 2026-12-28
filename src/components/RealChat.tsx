@@ -33,7 +33,8 @@ import {
   previewOf,
   type DbMessage,
 } from "@/lib/chat-db";
-import { mergeThread } from "@/lib/chat-db";
+import { mergeThread, cachedThread } from "@/lib/chat-db";
+import { readCache, writeCache } from "@/lib/offline-cache";
 import { fetchReactions, setReaction, removeReaction, type Reaction, fetchPins, pinMessage, unpinMessage, type Pin } from "@/lib/chat-db";
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 import { useI18n } from "@/lib/i18n";
@@ -390,6 +391,12 @@ export function RealChat({ peerId }: { peerId: string }) {
       return;
     }
     let active = true;
+    // show the last known messages immediately (also works offline); fresh ones replace them below
+    void cachedThread(user.id, peerId).then((t) => {
+      if (!active || !t.length) return;
+      setMessages((prev) => (prev.length ? prev : t));
+      setReady(true);
+    });
     (async () => {
       const [prof, thread, isBlocked] = await Promise.all([
         fetchChatProfile({ data: { profileId: peerId } }).catch(async () => {
@@ -400,12 +407,14 @@ export function RealChat({ peerId }: { peerId: string }) {
         isBlockedByMe(peerId).catch(() => false),
       ]);
       if (!active) return;
-      setPeerName(prof?.username || "Chat");
-      setPeerAvatar(prof?.avatar_url ?? null);
-      setPeerAbout(prof?.about ?? null);
-      setPeerLastSeen(prof?.last_seen ?? null);
+      if (prof) writeCache(user.id, `prof:${peerId}`, prof);
+      const shownProf = prof ?? readCache<{ username?: string | null; avatar_url?: string | null; about?: string | null; last_seen?: string | null }>(user.id, `prof:${peerId}`);
+      setPeerName(shownProf?.username || "Chat");
+      setPeerAvatar(shownProf?.avatar_url ?? null);
+      setPeerAbout(shownProf?.about ?? null);
+      setPeerLastSeen(shownProf?.last_seen ?? null);
       setBlocked(isBlocked);
-      setMessages(thread);
+      setMessages((prev) => mergeThread(prev, thread as ChatMessage[]));
       fetchReactions(thread.map((m) => m.id)).then((r) => active && setReactions(r));
       fetchPins(thread.map((m) => m.id)).then((p) => active && setPins(p));
       setReady(true);
@@ -413,7 +422,7 @@ export function RealChat({ peerId }: { peerId: string }) {
     })();
 
     const refetch = () => {
-      void fetchThread(user.id, peerId)
+      void fetchThread(user.id, peerId, { strict: true })
         .then((t) => { if (active) setMessages((prev) => mergeThread(prev, t as ChatMessage[])); })
         .catch(() => {});
     };

@@ -13,7 +13,8 @@ import { StoryFlow } from "@/components/StoryFlow";
 import { Ticks } from "@/components/Ticks";
 import { useAuth } from "@/lib/auth";
 import { subscribeE2ee, getE2eeStatus } from "@/lib/e2ee";
-import { fetchConversations, deleteConversation, type Conversation, type DbMessage } from "@/lib/chat-db";
+import { readCache, writeCache } from "@/lib/offline-cache";
+import { fetchConversations, cachedConversations, deleteConversation, type Conversation, type DbMessage } from "@/lib/chat-db";
 import { supabase } from "@/integrations/supabase/client";
 import { useCall } from "@/lib/call";
 import { readCallLog, clearCallLog, removeCallLogs, hueFor, formatCallTime, formatDuration, type CallLogEntry } from "@/lib/call-log";
@@ -82,6 +83,7 @@ function Home() {
   const [convos, setConvos] = useState<Conversation[]>([]);
   const [groupConvos, setGroupConvos] = useState<GroupConversation[]>([]);
   const [invites, setInvites] = useState<GroupInvite[]>([]);
+  const [convosLoaded, setConvosLoaded] = useState(false); // "No chats yet" must not flash while the list is still loading
   const [inviteBusy, setInviteBusy] = useState<string | null>(null);
   const reloadRef = useRef<() => void>(() => {});
   const [deletingPeer, setDeletingPeer] = useState<Conversation | null>(null);
@@ -115,6 +117,10 @@ function Home() {
   useEffect(() => {
     if (!user) { setConvos([]); setGroupConvos([]); setInvites([]); return; }
     let active = true;
+    // last known lists first, so the screen is filled the moment the app opens (even offline)
+    const cc = cachedConversations(user.id);
+    const cg = readCache<GroupConversation[]>(user.id, "groups");
+    if (cc || cg) { setConvos((p) => (p.length ? p : cc ?? [])); setGroupConvos((p) => (p.length ? p : cg ?? [])); setConvosLoaded(true); }
     let loadingConversations = false;
     let reloadAfterCurrent = false;
     const load = async () => {
@@ -126,13 +132,14 @@ function Home() {
       try {
         const [c, g, inv] = await Promise.all([
           fetchConversations(user.id),
-          fetchMyGroups(user.id).catch(() => [] as GroupConversation[]),
+          fetchMyGroups(user.id).then((g) => { writeCache(user.id, "groups", g); return g; }).catch(() => readCache<GroupConversation[]>(user.id, "groups") ?? ([] as GroupConversation[])),
           fetchMyInvites(user.id).catch(() => [] as GroupInvite[]),
         ]);
         if (active) {
           setInvites(inv);
           setConvos(c);
           setGroupConvos(g.sort((a, b) => b.lastAt.localeCompare(a.lastAt)));
+          setConvosLoaded(true);
         }
       } finally {
         loadingConversations = false;
@@ -459,7 +466,7 @@ function Home() {
                 )}
               </li>
             ))}
-          {user && convos.length === 0 && groupConvos.length === 0 && (
+          {user && convosLoaded && convos.length === 0 && groupConvos.length === 0 && (
           <li className="flex flex-col items-center gap-4 px-4 py-12 text-center text-sm text-muted-foreground">
   <style>{`
     @keyframes cbFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }

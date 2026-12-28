@@ -2,6 +2,7 @@ import { isLockText } from "@/lib/location-lock";
 import { isSpoilerText } from "@/lib/spoiler";
 import { isOnceText, oncePreview } from "@/lib/view-once";
 import { supabase } from "@/integrations/supabase/client";
+import { readCache, writeCache } from "@/lib/offline-cache";
 import { decryptFile, decryptMessage, decryptMessages, encryptFile, isE2eeText, isE2eePath, E2EE_FILE_EXT, LOCKED_TEXT } from "@/lib/e2ee";
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -86,7 +87,7 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
     supabase.from("messages").select(MSG_COLS).order("created_at", { ascending: false }).limit(500),
     hiddenIds(),
   ]);
-  if (error || !msgs) return [];
+  if (error || !msgs) return readCache<Conversation[]>(userId, "convos") ?? []; // offline: last known list
 
   const byPeer = new Map<string, DbMessage>();
   const unread = new Map<string, number>();
@@ -111,6 +112,7 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
   }
   const peerIds = [...byPeer.keys()];
   if (peerIds.length === 0) return [];
+  const sealedPeers = new Set(peerIds.filter((id) => isE2eeText(byPeer.get(id)?.message_text)));
   // decrypt the one message shown per chat (needs keys on this device; otherwise the preview says "Encrypted message")
   await Promise.all(peerIds.map(async (id) => {
     const m = byPeer.get(id);
@@ -119,7 +121,7 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
 
   const profilesById = await fetchProfilesByIds(peerIds);
 
-  return peerIds.flatMap((peerId) => {
+  const list = peerIds.flatMap((peerId) => {
     const message = byPeer.get(peerId);
     if (!message) return [];
     const profile = profilesById.get(peerId);
@@ -132,11 +134,24 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
       unread: unread.get(peerId) ?? 0,
     }];
   });
+  // keep a copy for instant / offline opening (previews of encrypted chats are NOT stored in readable form)
+  writeCache(userId, "convos", list.map((c) => (sealedPeers.has(c.peerId) ? { ...c, lastMessage: LOCKED_TEXT } : c)));
+  return list;
+}
+
+/** Last known chat list, for showing something immediately at start-up. */
+export const cachedConversations = (userId: string): Conversation[] | null => readCache<Conversation[]>(userId, "convos");
+
+/** Last known messages of a chat (encrypted ones are stored as ciphertext and opened here). */
+export async function cachedThread(userId: string, peerId: string): Promise<DbMessage[]> {
+  const raw = readCache<DbMessage[]>(userId, `thread:${peerId}`) ?? [];
+  return decryptMessages(userId, raw);
 }
 
 export const threadDebug = { rows: 0, hidden: 0, err: "" };
 
-export async function fetchThread(userId: string, peerId: string): Promise<DbMessage[]> {
+/** `strict`: on a failed request throw instead of returning the cached copy (used for background refreshes that must not replace newer on-screen messages with old ones). */
+export async function fetchThread(userId: string, peerId: string, opts: { strict?: boolean } = {}): Promise<DbMessage[]> {
   const [{ data, error }, hidden] = await Promise.all([
     supabase
       .from("messages")
@@ -148,8 +163,14 @@ export async function fetchThread(userId: string, peerId: string): Promise<DbMes
       .limit(500),
     hiddenIds(),
   ]);
+  if (error || !data) {
+    if (opts.strict) throw new Error(error?.message ?? "offline");
+    return cachedThread(userId, peerId);
+  } // offline / server unreachable: show what we had
   const rows = (data as DbMessage[]) ?? [];
-  const shown = await decryptMessages(userId, rows.filter((m) => !hidden.has(m.id)));
+  const visible = rows.filter((m) => !hidden.has(m.id));
+  writeCache(userId, `thread:${peerId}`, visible.slice(-150));
+  const shown = await decryptMessages(userId, visible);
   threadDebug.rows = rows.length;
   threadDebug.hidden = rows.length - shown.length;
   threadDebug.err = error ? error.message : "";
