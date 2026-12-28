@@ -19,6 +19,30 @@ function applyCustomCss(c: CustomTheme) {
   el.textContent = customThemeCss(c);
 }
 
+/** Paint the phone's status bar / bottom bar with the colour the app header really has (no mismatched stripe). */
+function syncBarColor() {
+  if (typeof document === "undefined") return;
+  try {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;width:0;height:0;background:var(--header)";
+    document.body.appendChild(probe);
+    const bg = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 1;
+    const g = cv.getContext("2d", { willReadFrequently: true });
+    if (!g || !bg) return;
+    g.fillStyle = "#000"; g.fillStyle = bg; g.fillRect(0, 0, 1, 1);
+    const [r, gg, b] = g.getImageData(0, 0, 1, 1).data;
+    const hex = "#" + [r, gg, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", hex);
+  } catch { /* keep the fallback colour */ }
+}
+const syncBarSoon = () => {
+  if (typeof requestAnimationFrame === "undefined") return;
+  requestAnimationFrame(() => requestAnimationFrame(syncBarColor));
+};
+
 function applyColorTheme(id: ThemeId, c?: CustomTheme) {
   if (typeof document === "undefined") return;
   if (id === "custom") applyCustomCss(c ?? readCustom());
@@ -50,6 +74,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (typeof document === "undefined") return;
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
+
+  useEffect(() => { syncBarSoon(); }, [dark, colorTheme, custom]);
 
   const setDark = (v: boolean) => {
     setDarkState(v);
