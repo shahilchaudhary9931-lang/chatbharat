@@ -3,6 +3,7 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { initE2ee } from "@/lib/e2ee";
 import { clearAllCaches } from "@/lib/offline-cache";
+import { resetLockCache } from "@/lib/location-lock";
 
 export interface Profile {
   id: string;
@@ -109,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const e2eeUid = session?.user?.id;
+  useEffect(() => { resetLockCache(); }, [e2eeUid]); // different account => nothing stays unlocked from the previous one
   useEffect(() => { if (e2eeUid) void initE2ee(e2eeUid); }, [e2eeUid]);
 
   const value: AuthValue = {

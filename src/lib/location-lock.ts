@@ -40,6 +40,8 @@ export async function sendLockedMessage(args: {
 }
 
 const opened = new Map<string, OpenResult>();
+/** Forget every unlocked message (call when the signed-in user changes, so one account never sees another account's unlocks). */
+export const resetLockCache = () => opened.clear();
 
 export async function openLocked(kind: LockKind, id: string, pos?: { lat: number; lng: number; acc?: number }): Promise<OpenResult> {
   const key = `${kind}:${id}`;
