@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
@@ -219,7 +219,6 @@ function Login() {
           >
             {L.switchTo}
           </button>
-          <Link to="/home" className="text-center text-xs text-muted-foreground">Browse demo chats →</Link>
         </div>
       </form>
     </div>
