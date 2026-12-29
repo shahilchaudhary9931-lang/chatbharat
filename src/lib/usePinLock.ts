@@ -169,6 +169,24 @@ export function usePinLock(): PinLock {
   // With no signed-in user there is nothing to protect (and the sign-in page must stay reachable)
   const locked = mode !== "off" && !unlocked && (loading || !!user);
 
+  // Fingerprint-only lock: ask for the fingerprint as soon as the lock screen shows (no tap on Unlock needed).
+  // Tried once per lock; if the browser refuses (cancelled, page not focused), the Unlock button stays as the fallback.
+  const bioRef = useRef(unlockWithBiometric);
+  bioRef.current = unlockWithBiometric;
+  const autoTried = useRef(false);
+  useEffect(() => {
+    if (!locked) { autoTried.current = false; return; }
+    if (mode !== "biometric" || loading || autoTried.current) return;
+    const go = () => {
+      if (autoTried.current || document.visibilityState !== "visible") return;
+      autoTried.current = true;
+      void bioRef.current();
+    };
+    go();
+    document.addEventListener("visibilitychange", go);
+    return () => document.removeEventListener("visibilitychange", go);
+  }, [locked, mode, loading]);
+
   return {
     mode, locked, pin, setPin, error, busy, shake, bio,
     cooling,
