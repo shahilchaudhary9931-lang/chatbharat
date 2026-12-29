@@ -29,10 +29,10 @@ import {
 export const Route = createFileRoute("/home")({
   head: () => ({
     meta: [
-      { title: "Chats | KOTHRIX" },
-      { name: "description", content: "Open your KOTHRIX chats, status updates, and calls." },
-      { property: "og:title", content: "Chats | KOTHRIX" },
-      { property: "og:description", content: "Open your KOTHRIX chats, status updates, and calls." },
+      { title: "Chats | kothrix" },
+      { name: "description", content: "Open your kothrix chats, status updates, and calls." },
+      { property: "og:title", content: "Chats | kothrix" },
+      { property: "og:description", content: "Open your kothrix chats, status updates, and calls." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

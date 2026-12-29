@@ -10,10 +10,10 @@ import { useE2ee } from "@/lib/e2ee";
 export const Route = createFileRoute("/settings/security")({
   head: () => ({
     meta: [
-      { title: "Security Settings | KOTHRIX" },
-      { name: "description", content: "Manage KOTHRIX account protection and session settings." },
-      { property: "og:title", content: "Security Settings | KOTHRIX" },
-      { property: "og:description", content: "Manage KOTHRIX account protection and session settings." },
+      { title: "Security Settings | kothrix" },
+      { name: "description", content: "Manage kothrix account protection and session settings." },
+      { property: "og:title", content: "Security Settings | kothrix" },
+      { property: "og:description", content: "Manage kothrix account protection and session settings." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

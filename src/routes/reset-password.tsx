@@ -6,10 +6,10 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
-      { title: "Set Password | KOTHRIX" },
-      { name: "description", content: "Set a new password for your KOTHRIX account." },
-      { property: "og:title", content: "Set Password | KOTHRIX" },
-      { property: "og:description", content: "Set a new password for your KOTHRIX account." },
+      { title: "Set Password | kothrix" },
+      { name: "description", content: "Set a new password for your kothrix account." },
+      { property: "og:title", content: "Set Password | kothrix" },
+      { property: "og:description", content: "Set a new password for your kothrix account." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

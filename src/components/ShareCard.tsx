@@ -55,7 +55,7 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [notice, setNotice] = useState("");
   const [rendered, setRendered] = useState(false);
-  const label = footer ?? (hi ? "KOTHRIX पर जुड़ने के लिए स्कैन करें" : "Scan to connect on KOTHRIX");
+  const label = footer ?? (hi ? "kothrix पर जुड़ने के लिए स्कैन करें" : "Scan to connect on kothrix");
 
   useEffect(() => {
     let alive = true;
@@ -105,9 +105,9 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
       const blob = await toBlob();
       const file = blob ? new File([blob], `${fileName}.png`, { type: "image/png" }) : null;
       if (file && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: `${title} on KOTHRIX`, text });
+        await navigator.share({ files: [file], title: `${title} on kothrix`, text });
       } else if (navigator.share) {
-        await navigator.share({ title: `${title} on KOTHRIX`, text, url });
+        await navigator.share({ title: `${title} on kothrix`, text, url });
       } else {
         await copy();
       }

@@ -9,10 +9,10 @@ import { useAuth } from "@/lib/auth";
 export const Route = createFileRoute("/new-group")({
   head: () => ({
     meta: [
-      { title: "New Group | KOTHRIX" },
-      { name: "description", content: "Choose contacts and start a KOTHRIX group conversation." },
-      { property: "og:title", content: "New Group | KOTHRIX" },
-      { property: "og:description", content: "Choose contacts and start a KOTHRIX group conversation." },
+      { title: "New Group | kothrix" },
+      { name: "description", content: "Choose contacts and start a kothrix group conversation." },
+      { property: "og:title", content: "New Group | kothrix" },
+      { property: "og:description", content: "Choose contacts and start a kothrix group conversation." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

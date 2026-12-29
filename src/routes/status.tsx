@@ -13,10 +13,10 @@ import {
 export const Route = createFileRoute("/status")({
   head: () => ({
     meta: [
-      { title: "Your Status | KOTHRIX" },
-      { name: "description", content: "Post and manage your KOTHRIX status updates." },
-      { property: "og:title", content: "Your Status | KOTHRIX" },
-      { property: "og:description", content: "Post and manage your KOTHRIX status updates." },
+      { title: "Your Status | kothrix" },
+      { name: "description", content: "Post and manage your kothrix status updates." },
+      { property: "og:title", content: "Your Status | kothrix" },
+      { property: "og:description", content: "Post and manage your kothrix status updates." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

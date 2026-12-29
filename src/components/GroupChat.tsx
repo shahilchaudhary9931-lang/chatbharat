@@ -1188,7 +1188,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           handle={hi ? `ग्रुप · ${activeCount} सदस्य` : `Group · ${activeCount} members`}
           url={`${window.location.origin}/join/${inviteToken}`}
           avatar={group.avatar_url}
-          footer={hi ? "ग्रुप जॉइन करने के लिए स्कैन करें" : "Scan to join this group on KOTHRIX"}
+          footer={hi ? "ग्रुप जॉइन करने के लिए स्कैन करें" : "Scan to join this group on kothrix"}
           hi={hi}
           fileName={`kothrix-group-${group.name.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 24)}`}
         >

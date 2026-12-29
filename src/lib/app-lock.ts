@@ -54,8 +54,8 @@ export async function registerBiometric(): Promise<string> {
   const cred = (await navigator.credentials.create({
     publicKey: {
       challenge: randomBytes(32),
-      rp: { name: "KOTHRIX" },
-      user: { id: randomBytes(16), name: "kothrix-app-lock", displayName: "KOTHRIX app lock" },
+      rp: { name: "kothrix" },
+      user: { id: randomBytes(16), name: "kothrix-app-lock", displayName: "kothrix app lock" },
       pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
       authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
       timeout: 60000,

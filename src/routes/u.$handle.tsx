@@ -8,9 +8,9 @@ import { resolveUsername } from "@/lib/invite.functions";
 export const Route = createFileRoute("/u/$handle")({
   head: () => ({
     meta: [
-      { title: "Chat on KOTHRIX | KOTHRIX" },
-      { name: "description", content: "Open this KOTHRIX profile link to start a private chat." },
-      { property: "og:title", content: "Chat on KOTHRIX" },
+      { title: "Chat on kothrix | kothrix" },
+      { name: "description", content: "Open this kothrix profile link to start a private chat." },
+      { property: "og:title", content: "Chat on kothrix" },
       { property: "og:type", content: "website" },
     ],
   }),
@@ -54,11 +54,11 @@ function ProfileLink() {
           <div className="text-4xl">🔍</div>
           <div className="font-semibold">{lang === "hi" ? "यह यूज़र नहीं मिला" : "We couldn't find that user"}</div>
           <button onClick={() => navigate({ to: "/" })} className="mt-2 px-5 py-2 rounded-full text-primary-foreground press" style={{ background: "var(--color-primary)" }}>
-            {lang === "hi" ? "KOTHRIX खोलें" : "Open KOTHRIX"}
+            {lang === "hi" ? "kothrix खोलें" : "Open kothrix"}
           </button>
         </>
       ) : (
-        <div className="text-sm text-muted-foreground">{lang === "hi" ? "KOTHRIX प्रोफ़ाइल खुल रही है…" : "Opening KOTHRIX profile…"}</div>
+        <div className="text-sm text-muted-foreground">{lang === "hi" ? "kothrix प्रोफ़ाइल खुल रही है…" : "Opening kothrix profile…"}</div>
       )}
     </div>
   );

@@ -14,10 +14,10 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/profile")({
   head: () => ({
     meta: [
-      { title: "Your Profile | KOTHRIX" },
-      { name: "description", content: "View and update your KOTHRIX profile and personal invite code." },
-      { property: "og:title", content: "Your Profile | KOTHRIX" },
-      { property: "og:description", content: "View and update your KOTHRIX profile and personal invite code." },
+      { title: "Your Profile | kothrix" },
+      { name: "description", content: "View and update your kothrix profile and personal invite code." },
+      { property: "og:title", content: "Your Profile | kothrix" },
+      { property: "og:description", content: "View and update your kothrix profile and personal invite code." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -233,7 +233,7 @@ function Profile() {
 
       {user && username && (
         <section id="invite" className="px-4 pt-8 scroll-mt-4">
-          <div className="text-lg font-semibold">{lang === "hi" ? "दोस्तों को KOTHRIX पर बुलाएँ" : "Invite friends to KOTHRIX"}</div>
+          <div className="text-lg font-semibold">{lang === "hi" ? "दोस्तों को kothrix पर बुलाएँ" : "Invite friends to kothrix"}</div>
           <p className="text-sm text-muted-foreground mt-1 mb-4">
             {lang === "hi" ? "अपना QR + DP कार्ड शेयर करें। लिंक खोलने पर सीधे आपकी निजी चैट खुलेगी।" : "Share your QR + DP card. Your link opens a private chat with you."}
           </p>

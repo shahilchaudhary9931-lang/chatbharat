@@ -9,7 +9,7 @@ import {
 } from "@/lib/ui-sound";
 
 export const Route = createFileRoute("/settings/advanced")({
-  head: () => ({ meta: [{ title: "Advanced settings | KOTHRIX" }] }),
+  head: () => ({ meta: [{ title: "Advanced settings | kothrix" }] }),
   component: AdvancedSettings,
 });
 

@@ -1,4 +1,4 @@
-// Draws the KOTHRIX share card (name, styled QR with DP in the centre, footer) onto a canvas.
+// Draws the kothrix share card (name, styled QR with DP in the centre, footer) onto a canvas.
 // Pure canvas code: works with a browser <canvas> and with @napi-rs/canvas (used for testing).
 import { encodeQr } from "@/lib/qr";
 
@@ -9,7 +9,7 @@ export interface CardSpec {
   title: string; // name shown at the top
   handle: string; // "@username" or "Group"
   url: string; // what the QR opens
-  footer: string; // "Scan to connect on KOTHRIX"
+  footer: string; // "Scan to connect on kothrix"
   colorA: string; // theme colours, already dark enough to scan
   colorB: string;
   /** Loaded profile photo (any CanvasImageSource) or null -> initial letter is drawn instead */

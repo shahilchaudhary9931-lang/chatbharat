@@ -16,10 +16,10 @@ function explainError(message: string) {
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "Login | KOTHRIX" },
-      { name: "description", content: "Log in or sign up to KOTHRIX with your email and password." },
-      { property: "og:title", content: "Login | KOTHRIX" },
-      { property: "og:description", content: "Log in or sign up to KOTHRIX with your email and password." },
+      { title: "Login | kothrix" },
+      { name: "description", content: "Log in or sign up to kothrix with your email and password." },
+      { property: "og:title", content: "Login | kothrix" },
+      { property: "og:description", content: "Log in or sign up to kothrix with your email and password." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

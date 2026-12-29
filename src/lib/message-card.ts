@@ -1,4 +1,4 @@
-// Draws a branded KOTHRIX "screenshot-ready" card for one chat message onto a canvas (pure canvas code).
+// Draws a branded kothrix "screenshot-ready" card for one chat message onto a canvas (pure canvas code).
 export const MSG_CARD_W = 1080;
 
 export interface MessageCardSpec {
@@ -105,7 +105,7 @@ export function drawMessageCard(canvas: HTMLCanvasElement, spec: MessageCardSpec
   ctx.fillText("K", pad + 36, 98);
   ctx.textAlign = "left";
   ctx.font = `800 42px ${FONT}`;
-  ctx.fillText("KOTHRIX", pad + 92, 96);
+  ctx.fillText("kothrix", pad + 92, 96);
 
   // sender
   ctx.fillStyle = "rgba(255,255,255,0.92)";
@@ -144,7 +144,7 @@ export function drawMessageCard(canvas: HTMLCanvasElement, spec: MessageCardSpec
   ctx.fillStyle = "#fff";
   ctx.font = `800 40px ${FONT}`;
   ctx.textAlign = "center";
-  ctx.fillText("Sent on KOTHRIX", W / 2, fy + 66);
+  ctx.fillText("Sent on kothrix", W / 2, fy + 66);
   ctx.fillStyle = "rgba(255,255,255,0.75)";
   ctx.font = `500 30px ${FONT}`;
   ctx.fillText(spec.footer, W / 2, fy + 112);

@@ -36,7 +36,7 @@ export function MessageCardModal({ open, onClose, text, sender, time, mine, hi =
         const b = scanSafeColor(css.getPropertyValue("--color-accent") || "var(--color-accent)");
         drawMessageCard(c, {
           sender, text, time, mine, colorA: a, colorB: b,
-          footer: hi ? "KOTHRIX — सुरक्षित चैट" : "KOTHRIX — chat that feels yours",
+          footer: hi ? "kothrix — सुरक्षित चैट" : "kothrix — chat that feels yours",
         });
         setReady(true);
       } catch (e) {
@@ -72,7 +72,7 @@ export function MessageCardModal({ open, onClose, text, sender, time, mine, hi =
       if (!blob) return flash(hi ? "कार्ड नहीं बन सका" : "Couldn't make the card");
       const file = new File([blob], "kothrix-message.png", { type: "image/png" });
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: "KOTHRIX" });
+        await navigator.share({ files: [file], title: "kothrix" });
       } else {
         await download(); // browser can't share files: save the image instead
       }

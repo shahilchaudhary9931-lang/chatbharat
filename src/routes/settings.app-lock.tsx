@@ -10,10 +10,10 @@ import { clearThrottle, fmtWait, readThrottle, recordFailure, remainingMs } from
 export const Route = createFileRoute("/settings/app-lock")({
   head: () => ({
     meta: [
-      { title: "App Lock | KOTHRIX" },
-      { name: "description", content: "Manage the KOTHRIX app lock preference." },
-      { property: "og:title", content: "App Lock | KOTHRIX" },
-      { property: "og:description", content: "Manage the KOTHRIX app lock preference." },
+      { title: "App Lock | kothrix" },
+      { name: "description", content: "Manage the kothrix app lock preference." },
+      { property: "og:title", content: "App Lock | kothrix" },
+      { property: "og:description", content: "Manage the kothrix app lock preference." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -86,7 +86,7 @@ function AppLockPage() {
   const enableBiometricNow = async () => {
     setMsg(null);
     if (!bioOk) {
-      setMsg("This browser or phone can't use fingerprint/face here. Open KOTHRIX from chatbharat.lovable.app in Chrome, and make sure a screen lock is set on your phone.");
+      setMsg("This browser or phone can't use fingerprint/face here. Open kothrix from chatbharat.lovable.app in Chrome, and make sure a screen lock is set on your phone.");
       return;
     }
     setBusy(true);
@@ -117,7 +117,7 @@ function AppLockPage() {
         <div className="w-14 h-14 rounded-full mx-auto flex items-center justify-center text-2xl"
           style={{ background: "color-mix(in oklab, var(--color-primary) 15%, transparent)" }}><Ic e="🔐" size={26} className="text-primary" /></div>
         <p className="text-xs text-muted-foreground mt-3 max-w-xs mx-auto">
-          Ask for a PIN or your phone&apos;s fingerprint / face lock when KOTHRIX opens or comes back from the background. It protects the app on this phone only.
+          Ask for a PIN or your phone&apos;s fingerprint / face lock when kothrix opens or comes back from the background. It protects the app on this phone only.
         </p>
       </div>
 

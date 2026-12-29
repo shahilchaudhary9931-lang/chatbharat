@@ -5,10 +5,10 @@ import { useDevices } from "@/lib/privacy-store";
 export const Route = createFileRoute("/settings/devices")({
   head: () => ({
     meta: [
-      { title: "Linked Devices | KOTHRIX" },
-      { name: "description", content: "Review devices connected to your KOTHRIX account." },
-      { property: "og:title", content: "Linked Devices | KOTHRIX" },
-      { property: "og:description", content: "Review devices connected to your KOTHRIX account." },
+      { title: "Linked Devices | kothrix" },
+      { name: "description", content: "Review devices connected to your kothrix account." },
+      { property: "og:title", content: "Linked Devices | kothrix" },
+      { property: "og:description", content: "Review devices connected to your kothrix account." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -30,7 +30,7 @@ function DevicesPage() {
     <div className="min-h-screen bg-background pb-12">
       <SettingsHeader title="Linked devices" back="/settings" />
       <div className="px-5 py-4 text-xs text-muted-foreground">
-        Use KOTHRIX on up to 4 linked devices. Messages stay end-to-end encrypted across all of them.
+        Use kothrix on up to 4 linked devices. Messages stay end-to-end encrypted across all of them.
       </div>
       <Section>
         {list.map((d) => (

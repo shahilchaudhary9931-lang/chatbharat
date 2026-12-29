@@ -12,10 +12,10 @@ import { useAuth } from "@/lib/auth";
 export const Route = createFileRoute("/settings/blocked")({
   head: () => ({
     meta: [
-      { title: "Blocked Contacts | KOTHRIX" },
-      { name: "description", content: "Review and manage blocked contacts in KOTHRIX." },
-      { property: "og:title", content: "Blocked Contacts | KOTHRIX" },
-      { property: "og:description", content: "Review and manage blocked contacts in KOTHRIX." },
+      { title: "Blocked Contacts | kothrix" },
+      { name: "description", content: "Review and manage blocked contacts in kothrix." },
+      { property: "og:title", content: "Blocked Contacts | kothrix" },
+      { property: "og:description", content: "Review and manage blocked contacts in kothrix." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

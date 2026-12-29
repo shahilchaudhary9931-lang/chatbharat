@@ -8,9 +8,9 @@ import { syncPrivacyToServer } from "@/lib/privacy-sync";
 export const Route = createFileRoute("/settings/privacy")({
   head: () => ({
     meta: [
-      { title: "Privacy Settings | KOTHRIX" },
+      { title: "Privacy Settings | kothrix" },
       { name: "description", content: "Review personal information visibility and messaging preferences." },
-      { property: "og:title", content: "Privacy Settings | KOTHRIX" },
+      { property: "og:title", content: "Privacy Settings | kothrix" },
       { property: "og:description", content: "Review personal information visibility and messaging preferences." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

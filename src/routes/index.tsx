@@ -6,10 +6,10 @@ import { takePendingInvitePeer, takePendingJoinToken } from "@/lib/invites";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "KOTHRIX — Private Messaging" },
-      { name: "description", content: "KOTHRIX brings your conversations, friends, and status updates together." },
-      { property: "og:title", content: "KOTHRIX — Private Messaging" },
-      { property: "og:description", content: "KOTHRIX brings your conversations, friends, and status updates together." },
+      { title: "kothrix — Private Messaging" },
+      { name: "description", content: "kothrix brings your conversations, friends, and status updates together." },
+      { property: "og:title", content: "kothrix — Private Messaging" },
+      { property: "og:description", content: "kothrix brings your conversations, friends, and status updates together." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

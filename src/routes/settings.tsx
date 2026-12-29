@@ -8,10 +8,10 @@ import { ThemePicker } from "@/components/ThemePicker";
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Settings | KOTHRIX" },
-      { name: "description", content: "Manage your KOTHRIX profile, privacy, security, and linked devices." },
-      { property: "og:title", content: "Settings | KOTHRIX" },
-      { property: "og:description", content: "Manage your KOTHRIX profile, privacy, security, and linked devices." },
+      { title: "Settings | kothrix" },
+      { name: "description", content: "Manage your kothrix profile, privacy, security, and linked devices." },
+      { property: "og:title", content: "Settings | kothrix" },
+      { property: "og:description", content: "Manage your kothrix profile, privacy, security, and linked devices." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

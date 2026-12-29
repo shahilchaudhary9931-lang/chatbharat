@@ -9,9 +9,9 @@ import { joinGroupByToken, previewGroupInvite, type InvitePreview } from "@/lib/
 export const Route = createFileRoute("/join/$token")({
   head: () => ({
     meta: [
-      { title: "Join group on KOTHRIX | KOTHRIX" },
-      { name: "description", content: "Open this link to join a group on KOTHRIX." },
-      { property: "og:title", content: "Join a group on KOTHRIX" },
+      { title: "Join group on kothrix | kothrix" },
+      { name: "description", content: "Open this link to join a group on kothrix." },
+      { property: "og:title", content: "Join a group on kothrix" },
       { property: "og:type", content: "website" },
     ],
   }),

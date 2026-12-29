@@ -9,10 +9,10 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/edit-profile")({
   head: () => ({
     meta: [
-      { title: "Edit Profile | KOTHRIX" },
-      { name: "description", content: "Change your display name and profile photo on KOTHRIX." },
-      { property: "og:title", content: "Edit Profile | KOTHRIX" },
-      { property: "og:description", content: "Change your display name and profile photo on KOTHRIX." },
+      { title: "Edit Profile | kothrix" },
+      { name: "description", content: "Change your display name and profile photo on kothrix." },
+      { property: "og:title", content: "Edit Profile | kothrix" },
+      { property: "og:description", content: "Change your display name and profile photo on kothrix." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -150,7 +150,7 @@ function EditProfile() {
           maxLength={140}
           onChange={(e) => { setAbout(e.target.value); setSaved(false); }}
           className="w-full mt-1 bg-transparent border-b border-border focus:border-primary outline-none py-2 text-base"
-          placeholder="Hey there! I am using KOTHRIX."
+          placeholder="Hey there! I am using kothrix."
         />
       </section>
 

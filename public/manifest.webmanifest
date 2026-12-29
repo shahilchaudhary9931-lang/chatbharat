@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "KOTHRIX — Private Messaging",
-  "short_name": "KOTHRIX",
+  "name": "kothrix — Private Messaging",
+  "short_name": "kothrix",
   "description": "Private chats, voice notes, photos, status updates, and calls.",
   "start_url": "/",
   "scope": "/",

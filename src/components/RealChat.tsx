@@ -1341,7 +1341,7 @@ export function RealChat({ peerId }: { peerId: string }) {
             <div className="text-xs text-muted-foreground">{hideSeen ? "" : online ? L.online : lastSeenText(peerLastSeen, hi)}</div>
             <div className="w-full mt-4">
               <div className="text-xs text-muted-foreground uppercase tracking-wide font-semibold">{L.about}</div>
-              <div className="text-sm mt-1">{peerAbout || "Hey there! I am using KOTHRIX."}</div>
+              <div className="text-sm mt-1">{peerAbout || "Hey there! I am using kothrix."}</div>
             </div>
             <button
               onClick={() => { setShowInfo(false); setShowGallery(true); }}

@@ -10,10 +10,10 @@ import { Ticks } from "@/components/Ticks";
 export const Route = createFileRoute("/chat/$id")({
   head: () => ({
     meta: [
-      { title: "Private Chat | KOTHRIX" },
-      { name: "description", content: "Send private messages and media on KOTHRIX." },
-      { property: "og:title", content: "Private Chat | KOTHRIX" },
-      { property: "og:description", content: "Send private messages and media on KOTHRIX." },
+      { title: "Private Chat | kothrix" },
+      { name: "description", content: "Send private messages and media on kothrix." },
+      { property: "og:title", content: "Private Chat | kothrix" },
+      { property: "og:description", content: "Send private messages and media on kothrix." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

@@ -14,7 +14,7 @@ export function PinLockScreen({ lock }: { lock: PinLock }) {
   const e2eeOn = e2eeStatus === "ready";
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-between bg-background px-6 pt-24 pb-8" role="dialog" aria-modal="true" aria-label="KOTHRIX is locked">
+    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-between bg-background px-6 pt-24 pb-8" role="dialog" aria-modal="true" aria-label="kothrix is locked">
       <style>{`
         @media (prefers-reduced-motion: no-preference) {
           @keyframes pinShake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
@@ -27,7 +27,7 @@ export function PinLockScreen({ lock }: { lock: PinLock }) {
           style={{ background: "color-mix(in oklab, var(--color-primary) 14%, transparent)" }}>
           {mode === "pin" ? <Lock size={34} strokeWidth={2} /> : <Fingerprint size={36} strokeWidth={1.8} />}
         </div>
-        <h1 className="text-xl font-semibold">KOTHRIX is locked</h1>
+        <h1 className="text-xl font-semibold">kothrix is locked</h1>
         <p className="mt-1 text-sm text-muted-foreground">{mode === "pin" ? "Enter your PIN" : "Use your fingerprint, face or screen lock"}</p>
 
         {mode === "pin" ? (

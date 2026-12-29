@@ -4,8 +4,8 @@ import { GroupChat } from "@/components/GroupChat";
 export const Route = createFileRoute("/group/$id")({
   head: () => ({
     meta: [
-      { title: "Group | KOTHRIX" },
-      { name: "description", content: "KOTHRIX group chat." },
+      { title: "Group | kothrix" },
+      { name: "description", content: "kothrix group chat." },
     ],
   }),
   component: GroupRoute,
