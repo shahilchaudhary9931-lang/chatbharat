@@ -5,6 +5,7 @@ import { useSecurity } from "@/lib/privacy-store";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { E2eeSheet } from "@/components/E2eeSheet";
+import { PushCheckSheet } from "@/components/PushCheckSheet";
 import { useE2ee } from "@/lib/e2ee";
 
 export const Route = createFileRoute("/settings/security")({
@@ -27,6 +28,7 @@ function SecurityPage() {
   const { signOut, user } = useAuth();
   const e2ee = useE2ee(user?.id);
   const [showE2ee, setShowE2ee] = useState(false);
+  const [showPush, setShowPush] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
@@ -97,6 +99,11 @@ function SecurityPage() {
         />
       </Section>
       {showE2ee && user && <E2eeSheet userId={user.id} onClose={() => setShowE2ee(false)} />}
+
+      <Section title="Notifications">
+        <SettingsRow icon="🔔" title="Notification check" subtitle="Find out why notifications don't arrive" onClick={() => setShowPush(true)} right={<span className="text-muted-foreground">›</span>} />
+      </Section>
+      {showPush && <PushCheckSheet onClose={() => setShowPush(false)} />}
 
       <Section title="Devices">
         <SettingsRow

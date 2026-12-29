@@ -118,3 +118,50 @@ export const notifyNewMessage = createServerFn({ method: "POST" })
 
     return { sent };
   });
+
+/** Diagnostics for Settings › Notification check: sends a real test push to this user's own saved subscriptions and reports which layer fails. */
+export const pushSelfTest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const out = {
+      vapidKeys: !!process.env["VAPID_PUBLIC_KEY"] && !!process.env["VAPID_PRIVATE_KEY"],
+      serviceKey: !!process.env["SUPABASE_SERVICE_ROLE_KEY"],
+      subscriptions: 0,
+      sent: 0,
+      statuses: [] as string[],
+      error: "",
+    };
+    if (!out.vapidKeys || !out.serviceKey) return out;
+    try {
+      const publicKey = process.env["VAPID_PUBLIC_KEY"] as string;
+      const privateKey = process.env["VAPID_PRIVATE_KEY"] as string;
+      const subject = process.env["VAPID_SUBJECT"] ?? "mailto:notifications@example.com";
+      const { buildPushPayload } = await import("@block65/webcrypto-web-push");
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: subs, error } = await supabaseAdmin
+        .from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("user_id", context.userId);
+      if (error) { out.error = `database: ${error.code ?? ""} ${error.message}`; return out; }
+      out.subscriptions = subs?.length ?? 0;
+      const stale: string[] = [];
+      await Promise.all((subs ?? []).map(async (sub) => {
+        try {
+          const payload = await buildPushPayload(
+            { data: { title: "kothrix", body: "Test notification ✓", url: "/home", tag: "push-test" }, options: { ttl: 300, urgency: "high" as const } },
+            { endpoint: sub.endpoint, expirationTime: null, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+            { subject, publicKey, privateKey },
+          );
+          const res = await fetch(sub.endpoint, payload);
+          out.statuses.push(String(res.status));
+          if (res.ok) out.sent += 1;
+          else if (res.status === 404 || res.status === 410) stale.push(sub.id);
+        } catch (e) {
+          out.statuses.push("error");
+          out.error = String((e as Error).message ?? e).slice(0, 160);
+        }
+      }));
+      if (stale.length) await supabaseAdmin.from("push_subscriptions").delete().in("id", stale);
+    } catch (e) {
+      out.error = String((e as Error).message ?? e).slice(0, 160);
+    }
+    return out;
+  });

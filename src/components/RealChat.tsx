@@ -775,7 +775,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       if (error) throw error;
       const data = sentRow ? await decryptMessage(user.id, { ...(sentRow as DbMessage), e2ee: sealedFile || undefined }) : sentRow;
       setPendingMedia(null);
-      await afterSend(data, isImg ? "📷 Photo" : file.type.startsWith("video/") ? "🎥 Video" : `📄 ${file.name}`);
+      await afterSend(data, isImg ? "📷 Photo" : file.type.startsWith("video/") ? "🎥 Video" : sealedFile ? "📎 File" : `📄 ${file.name}`);
     } catch (err) {
       console.error("Upload failed", err);
       flash(L.cantSend);

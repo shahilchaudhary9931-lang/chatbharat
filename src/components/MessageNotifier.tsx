@@ -51,6 +51,15 @@ export function MessageNotifier() {
         if (!publicKey || cancelled) return;
 
         let subscription = await registration.pushManager.getSubscription();
+        if (subscription) {
+          // a subscription made with a different VAPID key can never receive pushes: replace it
+          const want = urlBase64ToUint8Array(publicKey);
+          const cur = new Uint8Array(subscription.options.applicationServerKey ?? new ArrayBuffer(0));
+          if (cur.length !== want.length || cur.some((v, i) => v !== want[i])) {
+            await subscription.unsubscribe();
+            subscription = null;
+          }
+        }
         if (!subscription) {
           subscription = await registration.pushManager.subscribe({
             userVisibleOnly: true,
