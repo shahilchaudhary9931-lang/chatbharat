@@ -9,6 +9,8 @@ import { clearThrottle, fmtWait, readThrottle, recordFailure, remainingMs, type 
 const SESSION_KEY = "cw_app_unlocked";
 const RESET_KEY = "cw_pin_reset"; // "signed-out" = the user chose Forgot PIN and has been signed out; the next real sign-in clears the PIN
 const RELOCK_AFTER_MS = 30_000;
+const BIO_SUCCESS_MS = 1200;
+const BIO_FAIL_MS = 1400;
 
 export interface PinLock {
   mode: "off" | "pin" | "biometric";
@@ -22,6 +24,8 @@ export interface PinLock {
   cooldownText: string;
   cooling: boolean;
   shake: number;
+  /** result animation of the last fingerprint attempt */
+  bio: "idle" | "success" | "fail";
   canBiometric: boolean;
   e2eeStatus: E2eeStatus;
   submitPin: () => Promise<void>;
@@ -35,6 +39,7 @@ export function usePinLock(): PinLock {
   const [s, update] = useSecurity();
   const e2eeStatus = useE2ee(user?.id);
   const [unlocked, setUnlocked] = useState(true);
+  const [bio, setBio] = useState<"idle" | "success" | "fail">("idle");
   const [pin, setPinRaw] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -130,11 +135,19 @@ export function usePinLock(): PinLock {
   };
 
   const unlockWithBiometric = async () => {
-    if (busy || !s.appLockCred || remainingMs(throttle) > 0) return;
+    if (busy || bio !== "idle" || !s.appLockCred || remainingMs(throttle) > 0) return;
     setBusy(true);
     const ok = await verifyBiometric(s.appLockCred);
     setBusy(false);
-    if (ok) done(); else setError("Couldn't verify. Try again, or use Forgot PIN to sign in again.");
+    if (ok) {
+      // let the tick animation play, then open the app
+      setBio("success");
+      setTimeout(() => { done(); setBio("idle"); }, BIO_SUCCESS_MS);
+    } else {
+      setBio("fail");
+      setError("Fingerprint didn't match. Try again, or use Forgot PIN to sign in again.");
+      setTimeout(() => setBio("idle"), BIO_FAIL_MS);
+    }
   };
 
   const forgotPin = async ({ wipeLocalKeys }: { wipeLocalKeys: boolean }): Promise<string> => {
@@ -157,7 +170,7 @@ export function usePinLock(): PinLock {
   const locked = mode !== "off" && !unlocked && (loading || !!user);
 
   return {
-    mode, locked, pin, setPin, error, busy, shake,
+    mode, locked, pin, setPin, error, busy, shake, bio,
     cooling,
     cooldownText: cooling ? `Too many wrong tries. Try again in ${fmtWait(remaining)}.` : "",
     canBiometric: canBio, e2eeStatus,

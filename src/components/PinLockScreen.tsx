@@ -10,7 +10,7 @@ export function PinLockScreen({ lock }: { lock: PinLock }) {
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;
 
-  const { mode, pin, setPin, error, busy, cooling, cooldownText, shake, canBiometric, e2eeStatus } = lock;
+  const { mode, pin, setPin, error, busy, cooling, cooldownText, shake, canBiometric, e2eeStatus, bio } = lock;
   const e2eeOn = e2eeStatus === "ready";
 
   return createPortal(
@@ -19,14 +19,26 @@ export function PinLockScreen({ lock }: { lock: PinLock }) {
         @media (prefers-reduced-motion: no-preference) {
           @keyframes pinShake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
           .pin-shake { animation: pinShake 360ms ease; }
+          .bio-fp { animation: bioFp 380ms ease-in both; }
+          .bio-ring { animation: bioDraw 480ms ease-out 220ms both; }
+          .bio-fill { animation: bioFade 320ms ease-out 640ms both; }
+          .bio-mark { animation: bioDraw 320ms ease-out 700ms both; }
+          .bio-fail-shake { animation: pinShake 420ms ease 700ms both; }
+          @keyframes bioFp { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.8); } }
+          @keyframes bioDraw { from { stroke-dashoffset: 1; opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
+          @keyframes bioFade { from { opacity: 0; } to { opacity: 1; } }
         }
       `}</style>
 
       <div className="flex w-full flex-col items-center">
-        <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full text-primary"
-          style={{ background: "color-mix(in oklab, var(--color-primary) 14%, transparent)" }}>
-          {mode === "pin" ? <Lock size={34} strokeWidth={2} /> : <Fingerprint size={36} strokeWidth={1.8} />}
-        </div>
+        {bio !== "idle" ? (
+          <BioResult kind={bio} />
+        ) : (
+          <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full text-primary"
+            style={{ background: "color-mix(in oklab, var(--color-primary) 14%, transparent)" }}>
+            {mode === "pin" ? <Lock size={34} strokeWidth={2} /> : <Fingerprint size={36} strokeWidth={1.8} />}
+          </div>
+        )}
         <h1 className="text-xl font-semibold">kothrix is locked</h1>
         <p className="mt-1 text-sm text-muted-foreground">{mode === "pin" ? "Enter your PIN" : "Use your fingerprint, face or screen lock"}</p>
 
@@ -136,6 +148,31 @@ function ForgotPinDialog({ e2eeStatus, onClose, onConfirm }: {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+const OK_GREEN = "#1fd28a";
+const BAD_RED = "#ef4444";
+
+/** Fingerprint result: the print fades, a ring draws and fills, then a tick (match) or a cross (no match) appears. Reduced motion shows the final state straight away. */
+function BioResult({ kind }: { kind: "success" | "fail" }) {
+  const ok = kind === "success";
+  const color = ok ? OK_GREEN : BAD_RED;
+  return (
+    <div className={`relative mb-4 h-20 w-20 ${ok ? "" : "bio-fail-shake"}`} role="img" aria-label={ok ? "Fingerprint matched" : "Fingerprint did not match"}>
+      <div className="bio-fp absolute inset-0 flex items-center justify-center" style={{ color, opacity: 0 }}>
+        <Fingerprint size={48} strokeWidth={1.8} />
+      </div>
+      <svg viewBox="0 0 80 80" className="absolute inset-0 h-full w-full" fill="none">
+        <circle className="bio-fill" cx="40" cy="40" r="35" fill={color} />
+        <circle className="bio-ring" cx="40" cy="40" r="35" stroke={color} strokeWidth="4" pathLength={1} strokeDasharray="1" strokeDashoffset="0" strokeLinecap="round" transform="rotate(-90 40 40)" />
+        {ok ? (
+          <path className="bio-mark" d="M25 41 L36 52 L56 29" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray="1" strokeDashoffset="0" />
+        ) : (
+          <path className="bio-mark" d="M28 28 L52 52 M52 28 L28 52" stroke="#fff" strokeWidth="5" strokeLinecap="round" pathLength={1} strokeDasharray="1" strokeDashoffset="0" />
+        )}
+      </svg>
     </div>
   );
 }
