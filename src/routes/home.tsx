@@ -238,7 +238,7 @@ function Home() {
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}
       >
         <div className="flex items-center justify-between mb-2">
-          <h1 className="text-xl font-bold">{t("appName")}</h1>
+          <h1 className="text-[28px] leading-none font-bold tracking-tight">{t("appName")}</h1>
           <div className="flex items-center gap-1 relative">
             <button
               className="p-2 rounded-full hover:bg-foreground/10 press"
