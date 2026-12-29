@@ -115,6 +115,8 @@
 @layer base {
   * { border-color: var(--color-border); }
   html, body, #root { height: 100%; }
+  /* no browser pull-to-refresh spinner / chaining anywhere in the app */
+  html, body { overscroll-behavior-y: none; }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
