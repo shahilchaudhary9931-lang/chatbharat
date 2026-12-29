@@ -322,3 +322,13 @@ export async function decryptFile(peerId: string, data: ArrayBuffer): Promise<Bl
     return null;
   }
 }
+
+/** Remove the key from THIS phone (the passphrase backup on the server stays). It can be restored by entering the passphrase again. */
+export async function forgetLocalKeys(userId: string): Promise<void> {
+  try {
+    const d = await idb();
+    await new Promise<void>((res, rej) => { const t = d.transaction("keys", "readwrite"); t.objectStore("keys").delete(`priv:${userId}`); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+  } catch { /* ignore */ }
+  ctx = null; peerCache.clear(); initFor = null;
+  setStatus("locked");
+}
