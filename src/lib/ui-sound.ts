@@ -53,8 +53,10 @@ export function setVolume(v: number) {
   }
 }
 
-/** Multiplier applied to every synthesized sound (1 = original loudness). */
-export const volumeScale = () => getVolume() / DEFAULT_VOLUME;
+/** Multiplier applied to every synthesized sound (1 = original loudness before the boost). */
+/** The slider still shows 10-100 %, but every app sound is played 2x louder than that setting used to be. */
+export const SOUND_BOOST = 2;
+export const volumeScale = () => (getVolume() / DEFAULT_VOLUME) * SOUND_BOOST;
 
 let ctx: AudioContext | null = null;
 let lastAt = 0;
