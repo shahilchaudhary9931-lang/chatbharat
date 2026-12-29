@@ -35,6 +35,20 @@ export const savePushSubscription = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const removePushSubscription = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ endpoint: z.string().url().max(1000) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("push_subscriptions")
+      .delete()
+      .eq("user_id", context.userId)
+      .eq("endpoint", data.endpoint);
+    if (error) throw new Error("Unable to turn notifications off right now");
+    return { ok: true };
+  });
+
 export const notifyNewMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => notifySchema.parse(input))

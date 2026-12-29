@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/lib/auth";
 import { getVapidPublicKey, savePushSubscription } from "@/lib/push.functions";
 import { startPresence } from "@/lib/presence";
+import { isNotifOff, NOTIF_PREF_EVENT } from "@/lib/notif-pref";
 
 function urlBase64ToUint8Array(base64String: string) {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -22,6 +23,12 @@ export function MessageNotifier() {
   const fetchVapidKey = useServerFn(getVapidPublicKey);
   const saveSubscription = useServerFn(savePushSubscription);
   const userId = user?.id;
+  const [prefTick, setPrefTick] = useState(0);
+  useEffect(() => {
+    const on = () => setPrefTick((n) => n + 1);
+    window.addEventListener(NOTIF_PREF_EVENT, on);
+    return () => window.removeEventListener(NOTIF_PREF_EVENT, on);
+  }, []);
 
   useEffect(() => {
     if (!userId) return;
@@ -31,6 +38,7 @@ export function MessageNotifier() {
   useEffect(() => {
     if (!user) return;
     if (typeof window === "undefined") return;
+    if (isNotifOff(user.id)) return;
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
 
     let cancelled = false;
@@ -93,7 +101,7 @@ export function MessageNotifier() {
     return () => {
       cancelled = true;
     };
-  }, [user, fetchVapidKey, saveSubscription]);
+  }, [user, fetchVapidKey, saveSubscription, prefTick]);
 
   return null;
 }

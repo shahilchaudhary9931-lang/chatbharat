@@ -10,6 +10,10 @@ import { Avatar } from "@/components/Avatar";
 import { CopyButton } from "@/components/CopyButton";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
+import { useServerFn } from "@tanstack/react-start";
+import { removePushSubscription } from "@/lib/push.functions";
+import { isNotifOff, setNotifOff } from "@/lib/notif-pref";
+import { PushCheckSheet } from "@/components/PushCheckSheet";
 
 export const Route = createFileRoute("/profile")({
   head: () => ({
@@ -39,6 +43,40 @@ function Profile() {
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [showCard, setShowCard] = useState(false);
+  const removeSub = useServerFn(removePushSubscription);
+  const [notifOff, setNotifOffState] = useState(false);
+  const [notifMsg, setNotifMsg] = useState("");
+  const [showPush, setShowPush] = useState(false);
+  useEffect(() => { setNotifOffState(isNotifOff(user?.id)); }, [user?.id]);
+  const toggleNotif = async (wantOn: boolean) => {
+    if (!user) return;
+    setNotifMsg("");
+    if (!wantOn) {
+      setNotifOff(user.id, true);
+      setNotifOffState(true);
+      try {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        const sub = await reg?.pushManager.getSubscription();
+        if (sub) {
+          const endpoint = sub.endpoint;
+          await sub.unsubscribe();
+          await removeSub({ data: { endpoint } });
+        }
+      } catch { /* the local switch is already off; the server entry is cleaned up when it expires */ }
+      return;
+    }
+    if (typeof Notification === "undefined") { setNotifMsg("This browser doesn't support notifications."); return; }
+    if (Notification.permission === "denied") {
+      setNotifMsg("Notifications are blocked in your browser. Allow them in Chrome › Site settings, then try again.");
+      return;
+    }
+    if (Notification.permission === "default") {
+      const r = await Notification.requestPermission();
+      if (r !== "granted") { setNotifMsg("Permission was not given."); return; }
+    }
+    setNotifOff(user.id, false);
+    setNotifOffState(false);
+  };
   const fileRef = useRef<HTMLInputElement>(null);
 
 
@@ -299,8 +337,15 @@ function Profile() {
         </Row>
 
         <Row icon="🔔" label={t("notifications")}>
-          <Switch checked onChange={() => {}} />
+          <Switch checked={!notifOff} onChange={(v) => void toggleNotif(v)} />
+          {notifMsg && <p className="mt-1 text-xs text-destructive">{notifMsg}</p>}
+          {!notifOff && (
+            <button onClick={() => setShowPush(true)} className="mt-1 text-xs text-primary font-medium">
+              Not getting notifications? Run check ›
+            </button>
+          )}
         </Row>
+        {showPush && <PushCheckSheet onClose={() => setShowPush(false)} />}
 
         <button onClick={() => navigate({ to: "/settings/privacy" })} className="w-full text-left">
           <Row icon="🔒" label={t("privacy")}>
