@@ -14,3 +14,10 @@ export function clearAllCaches(): void {
     for (const k of Object.keys(localStorage)) if (k.startsWith(P)) localStorage.removeItem(k);
   } catch { /* ignore */ }
 }
+
+/** Profile details that live only on this phone (photo, about, name, contact nicknames): they belong to the account, so they go on sign-out. */
+export function clearLocalProfile(): void {
+  try {
+    for (const k of ["cw_avatar", "cw_about", "cw_user", "cw_contact_names"]) localStorage.removeItem(k);
+  } catch { /* ignore */ }
+}
