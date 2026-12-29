@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Download, Share2 } from "lucide-react";
 import { CARD_H, CARD_W, drawShareCard } from "@/lib/share-card";
-import { CopyButton } from "@/components/CopyButton";
 import { copyText } from "@/lib/copy";
 import { tick } from "@/lib/feedback";
 
@@ -39,6 +38,27 @@ function loadLogo(src: string | null | undefined): Promise<HTMLImageElement | nu
   });
 }
 
+/** Card background presets [name, colour A, colour B]. Both are darkened if needed so the QR stays scannable. */
+const CARD_BGS: [string, string, string][] = [
+  ["Ocean", "#0e5a8a", "#0a3550"],
+  ["Forest", "#1f6b45", "#103d28"],
+  ["Purple", "#6b2fa0", "#3d1a60"],
+  ["Indigo", "#3b3fa6", "#202363"],
+  ["Teal", "#0f7a76", "#094846"],
+  ["Rose", "#a82a5a", "#6a1536"],
+  ["Orange", "#a8480f", "#6b2a08"],
+  ["Charcoal", "#3a4249", "#1c2125"],
+];
+const BG_PREF = "cw_card_bg"; // "theme" | "p:<index>" | "#rrggbb"
+function readBgPref(): string {
+  try { return localStorage.getItem(BG_PREF) || "theme"; } catch { return "theme"; }
+}
+function darken(rgb: string, k: number): string {
+  const m = rgb.match(/\d+/g);
+  if (!m) return rgb;
+  return `rgb(${m.slice(0, 3).map((v) => Math.round(Number(v) * k)).join(",")})`;
+}
+
 const APP_LOGO = "/icons/icon-192.png";
 const LOGO_PREF = "cw_card_logo";
 function readLogoPref(): boolean {
@@ -62,7 +82,12 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
   const [notice, setNotice] = useState("");
   const [rendered, setRendered] = useState(false);
   const [showLogo, setShowLogo] = useState(true);
-  useEffect(() => setShowLogo(readLogoPref()), []);
+  const [bgPref, setBgPref] = useState("theme");
+  useEffect(() => { setShowLogo(readLogoPref()); setBgPref(readBgPref()); }, []);
+  const pickBg = (v: string) => {
+    setBgPref(v);
+    try { localStorage.setItem(BG_PREF, v); } catch { /* not persisted */ }
+  };
   const toggleLogo = () => {
     const next = !showLogo;
     setShowLogo(next);
@@ -78,15 +103,21 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
       const logo = showLogo ? ((await loadLogo(avatar)) ?? (await loadLogo(APP_LOGO))) : null;
       if (!alive || !canvasRef.current) return;
       const css = getComputedStyle(document.documentElement);
-      const a = scanSafeColor(css.getPropertyValue("--color-primary") || "var(--color-primary)");
-      const b = scanSafeColor(css.getPropertyValue("--color-accent") || "var(--color-accent)");
+      let a = scanSafeColor(css.getPropertyValue("--color-primary") || "var(--color-primary)");
+      let b = scanSafeColor(css.getPropertyValue("--color-accent") || "var(--color-accent)");
+      if (bgPref.startsWith("p:")) {
+        const p = CARD_BGS[Number(bgPref.slice(2))];
+        if (p) { a = scanSafeColor(p[1]); b = scanSafeColor(p[2]); }
+      } else if (/^#[0-9a-f]{6}$/i.test(bgPref)) {
+        a = scanSafeColor(bgPref); b = darken(a, 0.62);
+      }
       const ctx = canvasRef.current.getContext("2d");
       if (!ctx) return;
       drawShareCard(ctx, { title, handle, url, footer: label, colorA: a, colorB: b, logo, showLogo });
       setRendered(true);
     })();
     return () => { alive = false; };
-  }, [title, handle, url, avatar, label, showLogo]);
+  }, [title, handle, url, avatar, label, showLogo, bgPref]);
 
   const flash = (t: string) => { setNotice(t); window.setTimeout(() => setNotice(""), 2200); };
 
@@ -140,14 +171,47 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
         style={{ aspectRatio: `${CARD_W} / ${CARD_H}`, opacity: rendered ? 1 : 0.4, transition: "opacity .3s" }}
         aria-label={hi ? "शेयर कार्ड" : "Share card"}
       />
-      <div className="mt-4 grid grid-cols-3 gap-2">
+      <div className="mt-4 grid grid-cols-2 gap-2">
         <button onClick={() => void download()} disabled={!rendered} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold text-primary-foreground press disabled:opacity-50" style={{ background: "var(--color-primary)" }}>
           <Download size={22} strokeWidth={2} aria-hidden />{hi ? "कार्ड डाउनलोड" : "Download card"}
         </button>
-        <CopyButton value={url} hi={hi} label={hi ? "लिंक कॉपी" : "Copy link"} className="flex-col justify-center rounded-2xl py-3 text-xs font-semibold bg-card text-foreground border border-border" />
         <button onClick={() => void share()} disabled={!rendered} className="flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-semibold bg-card text-foreground border border-border press disabled:opacity-50">
           <Share2 size={22} strokeWidth={2} aria-hidden />{hi ? "शेयर" : "Share"}
         </button>
+      </div>
+      <div className="mt-2 rounded-2xl px-4 py-3 bg-card text-foreground border border-border">
+        <div className="text-xs font-semibold mb-2">{hi ? "कार्ड का रंग" : "Card colour"}</div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={() => pickBg("theme")}
+            aria-label={hi ? "थीम का रंग" : "Theme colour"}
+            aria-pressed={bgPref === "theme"}
+            className={`w-8 h-8 rounded-full press ${bgPref === "theme" ? "ring-2 ring-offset-2 ring-offset-card ring-foreground" : ""}`}
+            style={{ background: "linear-gradient(135deg, var(--color-primary), var(--color-accent))" }}
+          />
+          {CARD_BGS.map(([name, c1, c2], i) => (
+            <button
+              key={name}
+              onClick={() => pickBg(`p:${i}`)}
+              aria-label={name}
+              aria-pressed={bgPref === `p:${i}`}
+              className={`w-8 h-8 rounded-full press ${bgPref === `p:${i}` ? "ring-2 ring-offset-2 ring-offset-card ring-foreground" : ""}`}
+              style={{ background: `linear-gradient(135deg, ${c1}, ${c2})` }}
+            />
+          ))}
+          <label
+            aria-label={hi ? "अपना रंग" : "Custom colour"}
+            className={`relative w-8 h-8 rounded-full overflow-hidden press cursor-pointer ${bgPref.startsWith("#") ? "ring-2 ring-offset-2 ring-offset-card ring-foreground" : ""}`}
+            style={{ background: "conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #6366f1, #d946ef, #ef4444)" }}
+          >
+            <input
+              type="color"
+              value={/^#[0-9a-f]{6}$/i.test(bgPref) ? bgPref : "#7a1f2b"}
+              onChange={(e) => pickBg(e.target.value)}
+              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+            />
+          </label>
+        </div>
       </div>
       <button
         onClick={toggleLogo}
@@ -160,11 +224,6 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
           <span className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform" style={{ transform: showLogo ? "translateX(20px)" : "translateX(0)" }} />
         </span>
       </button>
-      {handle.startsWith("@") && (
-        <div className="mt-2 flex">
-          <CopyButton value={handle} hi={hi} label={hi ? `${handle} कॉपी` : `Copy ${handle}`} className="w-full justify-center rounded-2xl py-2.5 text-xs font-semibold bg-card text-foreground border border-border" />
-        </div>
-      )}
       <div className="h-5 mt-2 text-center text-xs text-muted-foreground" role="status">{notice}</div>
       {children}
     </div>
