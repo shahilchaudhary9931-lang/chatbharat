@@ -3,7 +3,7 @@ import {
   Bell, BellOff, BookOpen, Ban, CheckCheck, CircleHelp, FilePenLine, Gamepad2, Globe, ImageIcon, Info, Keyboard,
   KeyRound, LifeBuoy, Link2, Lock, LockKeyhole, LogOut, Mail, Map as MapIcon, MapPin, Megaphone, Moon, Palette, Pin, Plus, ShieldCheck,
   Radio, SlidersHorizontal, Undo2, User, UserX, Users, Volume1, Volume2, type LucideIcon,
-  Clock, Hourglass, Circle, CircleDot, Download, Eye, MessageSquareWarning, Monitor, Phone, Pointer, Siren, Smartphone, TriangleAlert, Upload,
+  Clock, Hourglass, ArrowLeft, Car, Dices, Ghost, Play, Target, Trophy, Circle, CircleDot, Download, Eye, MessageSquareWarning, Monitor, Phone, Pointer, Siren, Smartphone, TriangleAlert, Upload,
 } from "lucide-react";
 
 /** One uniform icon style for the whole app: 20px, 1.9 stroke, rounded caps (Lucide). */
@@ -16,7 +16,8 @@ export const EMOJI_ICONS: Record<string, LucideIcon> = {
   "🎮": Gamepad2, "📌": Pin, "🖼️": ImageIcon, "🔗": Link2, "📢": Megaphone, "👥": Users, "➕": Plus, "🔈": Volume1, "🔊": Volume2,
   "📡": Radio, "📍": MapPin, "🗺️": MapIcon, "ban": Ban, "🔏": ShieldCheck, "⏳": Hourglass, "🕒": Clock,
   "🖥️": Monitor, "📱": Smartphone, "🟢": CircleDot, "⭕": Circle, "📞": Phone, "📤": Upload, "📥": Download, "👆": Pointer,
-  "🚨": Siren, "⚠️": TriangleAlert, "🤬": MessageSquareWarning, "🕵️": Eye,
+  "🚨": Siren, "⚠️": TriangleAlert, "🤬": MessageSquareWarning, "🕵️": Eye, "👀": Eye,
+  "🎲": Dices, "🎯": Target, "🏎️": Car, "👻": Ghost, "🏆": Trophy, "▶": Play, "←": ArrowLeft,
 };
 
 /** Soft, theme-tinted 36px circular badge holding a monochrome icon. `icon` may be an emoji key (mapped) or any node. */

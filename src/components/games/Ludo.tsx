@@ -1,3 +1,4 @@
+import { Ic } from "@/components/AppIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GamePlayer } from "./types";
 import { sfx } from "./sfx";
@@ -299,7 +300,7 @@ export function Ludo({ me, players, state, push, hi }: Props) {
               transition: rolling ? "none" : "transform .25s ease",
             }}
           >
-            {(rolling ? face : dieFace) ? <Pips n={rolling ? face : dieFace} /> : <span className="text-3xl">🎲</span>}
+            {(rolling ? face : dieFace) ? <Pips n={rolling ? face : dieFace} /> : <Ic e="🎲" size={32} />}
           </div>
         </button>
         <div className="text-sm max-w-[11rem]">

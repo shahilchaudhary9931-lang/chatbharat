@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Ic } from "@/components/AppIcon";
 import { supabase } from "@/integrations/supabase/client";
 import { GAMES, type GameKind, type GamePlayer, type LiveGame, type RaceProg } from "./types";
 import { Ludo, ludoInit, type LudoState } from "./Ludo";
@@ -19,7 +20,7 @@ function Leaderboard({ room, game, myId, hi, tick }: { room: string; game: strin
   const medals = ["🥇", "🥈", "🥉"];
   return (
     <div className="w-full rounded-2xl border border-border bg-card overflow-hidden">
-      <div className="px-4 py-2.5 text-sm font-semibold border-b border-border bg-primary/10">🏆 {hi ? "दोस्तों में बेस्ट स्कोर" : "Best scores among friends"}</div>
+      <div className="px-4 py-2.5 text-sm font-semibold border-b border-border bg-primary/10 flex items-center gap-2"><Ic e="🏆" /> {hi ? "दोस्तों में बेस्ट स्कोर" : "Best scores among friends"}</div>
       {rows === null ? (
         <div className="px-4 py-4 text-xs text-muted-foreground text-center">…</div>
       ) : rows.length === 0 ? (
@@ -164,8 +165,8 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
       onClick={() => onOpenChange(true)}
       className="fixed left-3 right-3 top-16 z-[60] max-w-md mx-auto rounded-xl bg-primary text-primary-foreground text-sm font-semibold px-4 py-2.5 shadow-lg press flex items-center justify-between anim-fade"
     >
-      <span>
-        🎮 {live
+      <span className="flex items-center gap-2">
+        <Ic e="🎮" /> {live
           ? (hi ? `${GAMES.find((g) => g.kind === live.game)?.titleHi} चालू है` : `${GAMES.find((g) => g.kind === live.game)?.title} is on`)
           : (hi ? `${GAMES.find((g) => g.kind === table!.game)?.titleHi} खेलने आओ` : `Join ${GAMES.find((g) => g.kind === table!.game)?.title}`)}
       </span>
@@ -205,8 +206,8 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
   const overlay = open && mounted && createPortal(
     <div className="fixed inset-0 z-[80] bg-background flex flex-col anim-fade" data-game-overlay>
       <div className="flex items-center gap-2 px-3 py-3 border-b border-border">
-        <button onClick={goBack} className="p-2 -ml-1 rounded-full hover:bg-muted press" aria-label="back">←</button>
-        <div className="font-semibold flex-1">🎮 {meta ? (hi ? meta.titleHi : meta.title) : (hi ? "गेम्स" : "Games")}</div>
+        <button onClick={goBack} className="p-2 -ml-1 rounded-full hover:bg-muted press" aria-label="back"><Ic e="←" size={20} /></button>
+        <div className="font-semibold flex-1 flex items-center gap-2"><Ic e="🎮" size={20} /> {meta ? (hi ? meta.titleHi : meta.title) : (hi ? "गेम्स" : "Games")}</div>
         {live && <button onClick={stop} className="text-xs px-3 py-1.5 rounded-full border border-destructive text-destructive press">{hi ? "गेम बंद" : "End game"}</button>}
       </div>
       <div className={"flex-1 overflow-y-auto flex flex-col items-center " + (live && (live.game === "ludo" || live.game === "carrom") ? "px-1 py-2" : "px-4 py-4")}>
@@ -214,16 +215,16 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
           <div className="w-full max-w-md grid grid-cols-2 gap-3">
             {GAMES.map((g) => (
               <button key={g.kind} onClick={() => pickGame(g.kind)} className="rounded-2xl border border-border bg-card text-left press shadow-sm overflow-hidden">
-                {g.poster ? <img src={g.poster} alt="" loading="lazy" className="w-full aspect-square object-cover" /> : <div className="text-5xl p-4 pb-0">{g.emoji}</div>}
+                {g.poster ? <img src={g.poster} alt="" loading="lazy" className="w-full aspect-square object-cover" /> : <div className="p-4 pb-0"><Ic e={g.emoji} size={48} /></div>}
                 <div className="p-3 pt-2">
-                  <div className="font-semibold">{g.emoji} {hi ? g.titleHi : g.title}</div>
+                  <div className="font-semibold flex items-center gap-2"><Ic e={g.emoji} size={20} className="text-primary shrink-0" /> {hi ? g.titleHi : g.title}</div>
                   <div className="text-xs text-muted-foreground mt-0.5">{g.desc}</div>
                 </div>
               </button>
             ))}
             {(live || table) && (
               <button onClick={() => setHub(false)} className="col-span-2 py-3 rounded-full bg-primary text-primary-foreground font-semibold press">
-                ▶ {hi ? "चालू गेम पर वापस जाएँ" : "Back to current game"}
+                <span className="inline-flex items-center gap-2"><Ic e="▶" size={16} /> {hi ? "चालू गेम पर वापस जाएँ" : "Back to current game"}</span>
               </button>
             )}
             <div className="col-span-2 text-xs text-center text-muted-foreground mt-2">
@@ -233,7 +234,7 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
         )}
         {!showPicker && !live && table && meta && (
           <div className="w-full max-w-md flex flex-col items-center gap-4">
-            {meta.poster ? <img src={meta.poster} alt="" className="w-full max-w-xs aspect-square object-cover rounded-2xl shadow-lg" /> : <div className="text-6xl">{meta.emoji}</div>}
+            {meta.poster ? <img src={meta.poster} alt="" className="w-full max-w-xs aspect-square object-cover rounded-2xl shadow-lg" /> : <Ic e={meta.emoji} size={64} />}
             <div className="text-sm text-muted-foreground">{meta.min === meta.max ? `${meta.max}` : `${meta.min}–${meta.max}`} {hi ? "खिलाड़ी" : "players"}</div>
             <div className="w-full rounded-xl border border-border divide-y divide-border bg-card">
               {table.players.map((p) => (
@@ -271,7 +272,7 @@ export function GameLauncher({ roomKey, myId, myName, open, onOpenChange, hi }: 
             )}
           </div>
         )}
-        {!showPicker && live && !iPlay && <div className="text-sm text-muted-foreground mb-3">👀 {hi ? "आप देख रहे हैं" : "You are watching"}</div>}
+        {!showPicker && live && !iPlay && <div className="text-sm text-muted-foreground mb-3 flex items-center gap-2"><Ic e="👀" size={16} /> {hi ? "आप देख रहे हैं" : "You are watching"}</div>}
         {!showPicker && live && live.game === "ludo" && <Ludo me={myId} players={live.players} state={live.data as LudoState} push={pushState} hi={hi} />}
         {!showPicker && live && live.game === "carrom" && <Carrom me={myId} players={live.players} state={live.data as CarromState} push={pushState} hi={hi} />}
         {!showPicker && live && (live.game === "car" || live.game === "temple") && (
