@@ -13,7 +13,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { removePushSubscription } from "@/lib/push.functions";
 import { isNotifOff, setNotifOff } from "@/lib/notif-pref";
-import { PushCheckSheet } from "@/components/PushCheckSheet";
 
 export const Route = createFileRoute("/profile")({
   head: () => ({
@@ -46,7 +45,6 @@ function Profile() {
   const removeSub = useServerFn(removePushSubscription);
   const [notifOff, setNotifOffState] = useState(false);
   const [notifMsg, setNotifMsg] = useState("");
-  const [showPush, setShowPush] = useState(false);
   useEffect(() => { setNotifOffState(isNotifOff(user?.id)); }, [user?.id]);
   const toggleNotif = async (wantOn: boolean) => {
     if (!user) return;
@@ -339,13 +337,7 @@ function Profile() {
         <Row icon="🔔" label={t("notifications")}>
           <Switch checked={!notifOff} onChange={(v) => void toggleNotif(v)} />
           {notifMsg && <p className="mt-1 text-xs text-destructive">{notifMsg}</p>}
-          {!notifOff && (
-            <button onClick={() => setShowPush(true)} className="mt-1 text-xs text-primary font-medium">
-              Not getting notifications? Run check ›
-            </button>
-          )}
         </Row>
-        {showPush && <PushCheckSheet onClose={() => setShowPush(false)} />}
 
         <button onClick={() => navigate({ to: "/settings/privacy" })} className="w-full text-left">
           <Row icon="🔒" label={t("privacy")}>
