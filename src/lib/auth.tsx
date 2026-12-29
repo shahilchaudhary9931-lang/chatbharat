@@ -3,6 +3,7 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { initE2ee } from "@/lib/e2ee";
 import { clearAllCaches } from "@/lib/offline-cache";
+import { clearCallLog } from "@/lib/call-log";
 import { resetLockCache } from "@/lib/location-lock";
 
 export interface Profile {
@@ -124,6 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {
       await supabase.auth.signOut();
       clearAllCaches();
+      clearCallLog(); // call history lives on this phone only: it goes with the account, like the chats
       setProfile(null);
       setSession(null);
     },
