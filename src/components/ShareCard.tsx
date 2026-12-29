@@ -39,11 +39,17 @@ function loadLogo(src: string | null | undefined): Promise<HTMLImageElement | nu
   });
 }
 
+const APP_LOGO = "/icons/icon-192.png";
+const LOGO_PREF = "cw_card_logo";
+function readLogoPref(): boolean {
+  try { return localStorage.getItem(LOGO_PREF) !== "0"; } catch { return true; }
+}
+
 export interface ShareCardProps {
   title: string; // name shown on top
   handle: string; // "@username" or a label like "Group"
   url: string; // link the QR opens
-  avatar?: string | null; // DP shown in the QR centre (initial letter if missing)
+  avatar?: string | null; // DP shown in the QR centre (the kothrix logo if missing)
   footer?: string;
   hi?: boolean;
   fileName?: string;
@@ -55,24 +61,32 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [notice, setNotice] = useState("");
   const [rendered, setRendered] = useState(false);
+  const [showLogo, setShowLogo] = useState(true);
+  useEffect(() => setShowLogo(readLogoPref()), []);
+  const toggleLogo = () => {
+    const next = !showLogo;
+    setShowLogo(next);
+    try { localStorage.setItem(LOGO_PREF, next ? "1" : "0"); } catch { /* not persisted */ }
+  };
   const label = footer ?? (hi ? "kothrix पर जुड़ने के लिए स्कैन करें" : "Scan to connect on kothrix");
 
   useEffect(() => {
     let alive = true;
     setRendered(false);
     void (async () => {
-      const logo = await loadLogo(avatar);
+      // no DP (or it can't be loaded) -> the kothrix logo; only skipped when the logo is switched off
+      const logo = showLogo ? ((await loadLogo(avatar)) ?? (await loadLogo(APP_LOGO))) : null;
       if (!alive || !canvasRef.current) return;
       const css = getComputedStyle(document.documentElement);
       const a = scanSafeColor(css.getPropertyValue("--color-primary") || "var(--color-primary)");
       const b = scanSafeColor(css.getPropertyValue("--color-accent") || "var(--color-accent)");
       const ctx = canvasRef.current.getContext("2d");
       if (!ctx) return;
-      drawShareCard(ctx, { title, handle, url, footer: label, colorA: a, colorB: b, logo });
+      drawShareCard(ctx, { title, handle, url, footer: label, colorA: a, colorB: b, logo, showLogo });
       setRendered(true);
     })();
     return () => { alive = false; };
-  }, [title, handle, url, avatar, label]);
+  }, [title, handle, url, avatar, label, showLogo]);
 
   const flash = (t: string) => { setNotice(t); window.setTimeout(() => setNotice(""), 2200); };
 
@@ -135,6 +149,17 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
           <Share2 size={22} strokeWidth={2} aria-hidden />{hi ? "शेयर" : "Share"}
         </button>
       </div>
+      <button
+        onClick={toggleLogo}
+        role="switch"
+        aria-checked={showLogo}
+        className="mt-2 w-full flex items-center justify-between rounded-2xl px-4 py-2.5 text-xs font-semibold bg-card text-foreground border border-border press"
+      >
+        <span>{hi ? "QR के बीच में लोगो दिखाएँ" : "Show logo in the centre"}</span>
+        <span className="relative w-10 h-5 rounded-full transition-colors" style={{ background: showLogo ? "var(--color-primary)" : "var(--color-border)" }}>
+          <span className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform" style={{ transform: showLogo ? "translateX(20px)" : "translateX(0)" }} />
+        </span>
+      </button>
       {handle.startsWith("@") && (
         <div className="mt-2 flex">
           <CopyButton value={handle} hi={hi} label={hi ? `${handle} कॉपी` : `Copy ${handle}`} className="w-full justify-center rounded-2xl py-2.5 text-xs font-semibold bg-card text-foreground border border-border" />

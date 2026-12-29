@@ -12,8 +12,10 @@ export interface CardSpec {
   footer: string; // "Scan to connect on kothrix"
   colorA: string; // theme colours, already dark enough to scan
   colorB: string;
-  /** Loaded profile photo (any CanvasImageSource) or null -> initial letter is drawn instead */
+  /** Loaded profile photo or the kothrix logo (any CanvasImageSource); null -> initial letter is drawn instead */
   logo: unknown | null;
+  /** false -> no logo in the QR centre (the whole code is drawn); default true */
+  showLogo?: boolean;
 }
 
 type Ctx = CanvasRenderingContext2D;
@@ -68,7 +70,8 @@ export function drawStyledQr(ctx: Ctx, x0: number, y0: number, side: number, spe
 
   const inEye = (x: number, y: number) =>
     (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
-  const cleared = (x: number, y: number) => Math.hypot(x0 + (x + 0.5) * m - cx, y0 + (y + 0.5) * m - cy) < clearR;
+  const withLogo = spec.showLogo !== false;
+  const cleared = (x: number, y: number) => withLogo && Math.hypot(x0 + (x + 0.5) * m - cx, y0 + (y + 0.5) * m - cy) < clearR;
   const dark = (x: number, y: number) =>
     x >= 0 && y >= 0 && x < n && y < n && qr.modules[y][x] && !inEye(x, y) && !cleared(x, y);
 
@@ -104,6 +107,8 @@ export function drawStyledQr(ctx: Ctx, x0: number, y0: number, side: number, spe
   eye(0, 0);
   eye(n - 7, 0);
   eye(0, n - 7);
+
+  if (!withLogo) return;
 
   // logo (DP) in a white ring
   ctx.fillStyle = "#ffffff";
