@@ -77,7 +77,7 @@ export interface ShareCardProps {
 }
 
 /** Styled QR + DP share card with Download (PNG), Copy link and Share buttons. */
-export function ShareCard({ title, handle, url, avatar, footer, hi = false, fileName = "kothrix-card", children }: ShareCardProps) {
+export function ShareCard({ title, handle, url, avatar, footer, hi = false, fileName = "kothrix-card", children, menuOpen = false, onMenuClose }: ShareCardProps & { menuOpen?: boolean; onMenuClose?: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [notice, setNotice] = useState("");
   const [rendered, setRendered] = useState(false);
@@ -162,7 +162,7 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
   };
 
   return (
-    <div className="w-full max-w-sm mx-auto">
+    <div className="relative w-full max-w-sm mx-auto">
       <canvas
         ref={canvasRef}
         width={CARD_W}
@@ -179,7 +179,11 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
           <Share2 size={22} strokeWidth={2} aria-hidden />{hi ? "शेयर" : "Share"}
         </button>
       </div>
-      <div className="mt-2 rounded-2xl px-4 py-3 bg-card text-foreground border border-border">
+      {menuOpen && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={onMenuClose} aria-hidden />
+          <div className="absolute right-0 top-0 z-20 w-72 max-w-full overflow-hidden rounded-2xl bg-card text-foreground border border-border shadow-2xl anim-fade" role="menu">
+      <div className="px-4 py-3">
         <div className="text-xs font-semibold mb-2">{hi ? "कार्ड का रंग" : "Card colour"}</div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -217,13 +221,16 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
         onClick={toggleLogo}
         role="switch"
         aria-checked={showLogo}
-        className="mt-2 w-full flex items-center justify-between rounded-2xl px-4 py-2.5 text-xs font-semibold bg-card text-foreground border border-border press"
+        className="w-full flex items-center justify-between border-t border-border px-4 py-3 text-xs font-semibold press"
       >
         <span>{hi ? "QR के बीच में लोगो दिखाएँ" : "Show logo in the centre"}</span>
         <span className="relative w-10 h-5 rounded-full transition-colors" style={{ background: showLogo ? "var(--color-primary)" : "var(--color-border)" }}>
           <span className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform" style={{ transform: showLogo ? "translateX(20px)" : "translateX(0)" }} />
         </span>
       </button>
+          </div>
+        </>
+      )}
       <div className="h-5 mt-2 text-center text-xs text-muted-foreground" role="status">{notice}</div>
       {children}
     </div>
@@ -232,15 +239,24 @@ export function ShareCard({ title, handle, url, avatar, footer, hi = false, file
 
 /** Full-screen sheet that hosts the card. */
 export function ShareCardModal({ onClose, ...card }: ShareCardProps & { onClose: () => void }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   return createPortal(
     <div className="fixed inset-0 z-[85] bg-black/70 overflow-y-auto overscroll-contain anim-fade" onClick={onClose}>
       <div className="min-h-full flex items-center justify-center p-5" onClick={(e) => e.stopPropagation()}>
         <div className="w-full max-w-sm">
-          <div className="flex justify-end mb-2">
+          <div className="flex justify-end gap-2 mb-2">
+            <button
+              onClick={() => setMenuOpen((v) => !v)}
+              className="w-9 h-9 rounded-full bg-white/15 text-white press grid place-items-center"
+              aria-label={card.hi ? "कार्ड सेटिंग" : "Card options"}
+              aria-expanded={menuOpen}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>
+            </button>
             <button onClick={onClose} className="w-9 h-9 rounded-full bg-white/15 text-white press" aria-label="close">✕</button>
           </div>
           <div className="text-white [&_.text-muted-foreground]:text-white/70">
-            <ShareCard {...card} />
+            <ShareCard {...card} menuOpen={menuOpen} onMenuClose={() => setMenuOpen(false)} />
           </div>
         </div>
       </div>
