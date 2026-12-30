@@ -19,6 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCall } from "@/lib/call";
 import { readCallLog, clearCallLog, removeCallLogs, hueFor, formatCallTime, formatDuration, type CallLogEntry } from "@/lib/call-log";
 import { StatusViewer } from "@/components/StatusViewer";
+import { KothrixAI } from "@/components/KothrixAI";
 import { fetchMyGroups, fetchMyInvites, acceptInvite, declineInvite, type GroupConversation, type GroupInvite } from "@/lib/group-db";
 import {
   fetchStatusFeed, fetchAllGroupStories, signStatusUrls, markStatusViewed, timeAgo,
@@ -83,6 +84,7 @@ function Home() {
   const [convos, setConvos] = useState<Conversation[]>([]);
   const [groupConvos, setGroupConvos] = useState<GroupConversation[]>([]);
   const [invites, setInvites] = useState<GroupInvite[]>([]);
+  const [aiOpen, setAiOpen] = useState(false);
   const [convosLoaded, setConvosLoaded] = useState(false); // "No chats yet" must not flash while the list is still loading
   const [inviteBusy, setInviteBusy] = useState<string | null>(null);
   const reloadRef = useRef<() => void>(() => {});
@@ -313,6 +315,26 @@ function Home() {
       {/* Body */}
       {tab === "chats" && (
         <ul key="chats" className="flex-1 anim-stagger">
+          {user && (!q.trim() || "kothrix ai".includes(q.trim().toLowerCase())) && (
+            <li key="kothrix-ai">
+              <button
+                onClick={() => setAiOpen(true)}
+                className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-muted/60 hover:bg-muted/40 hover-lift press"
+              >
+                <img src="/icons/icon-192.png" alt="" className="w-[52px] h-[52px] rounded-full shrink-0" />
+                <div className="flex-1 min-w-0 border-b border-border/60 pb-3 -mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold">kothrix AI</span>
+                    <span className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-primary/15 text-primary">AI</span>
+                  </div>
+                  <div className="text-sm text-muted-foreground truncate">
+                    {lang === "hi" ? "कुछ भी पूछें — हिंदी, Hinglish, English…" : "Ask anything — Hindi, Hinglish, English…"}
+                  </div>
+                </div>
+              </button>
+              {aiOpen && <KothrixAI onClose={() => setAiOpen(false)} />}
+            </li>
+          )}
           {invites.map((iv) => (
             <li key={`inv-${iv.groupId}`} className="px-4 py-3 border-b border-border/60 bg-primary/5">
               <div className="text-sm font-semibold truncate inline-flex items-center gap-1.5 max-w-full"><Ic e="👥" size={15} className="shrink-0" /> {iv.name}</div>
