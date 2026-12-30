@@ -36,3 +36,29 @@ export function looksUnsafeImagePrompt(text: string): boolean {
   if (/\b(nude|nudes|naked|nsfw|porn|porno|sex|sexual|erotic|xxx|hentai|boobs|nangi|nanga|chudai)\b/.test(t)) return true;
   return /\b(child|children|kid|kids|minor|boy|girl|baby|teen|teenager|bachcha|bacchi|ladki|ladka)\b/.test(t) && /\b(sexy|sexual|undress|naked|nude|lingerie|bikini|erotic)\b/.test(t);
 }
+
+/** A photo sent to the AI: `🖼AIPIC|<storage path>|<question>` (question may contain any text) */
+export const AI_PIC_MARK = "🖼AIPIC|";
+export const AI_VISION_HOURLY_LIMIT = 10;
+export function parseAiPic(content: string): { path: string; question: string } | null {
+  if (!content.startsWith(AI_PIC_MARK)) return null;
+  const rest = content.slice(AI_PIC_MARK.length);
+  const i = rest.indexOf("|");
+  const path = i < 0 ? rest : rest.slice(0, i);
+  return path ? { path, question: i < 0 ? "" : rest.slice(i + 1) } : null;
+}
+
+/** A text file sent to the AI: `📎AIFILE|<name>\n<text>\n📎END\n<question>` */
+export const AI_FILE_MARK = "📎AIFILE|";
+const AI_FILE_END = "\n📎END\n";
+export function buildAiFile(name: string, text: string, question: string): string {
+  return `${AI_FILE_MARK}${name.replace(/[\r\n]/g, " ").slice(0, 80)}\n${text}${AI_FILE_END}${question}`;
+}
+export function parseAiFile(content: string): { name: string; text: string; question: string } | null {
+  if (!content.startsWith(AI_FILE_MARK)) return null;
+  const rest = content.slice(AI_FILE_MARK.length);
+  const nl = rest.indexOf("\n");
+  const end = rest.lastIndexOf(AI_FILE_END);
+  if (nl < 0 || end < nl) return null;
+  return { name: rest.slice(0, nl), text: rest.slice(nl + 1, end), question: rest.slice(end + AI_FILE_END.length) };
+}

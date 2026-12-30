@@ -1,7 +1,6 @@
 import { authUser, jsonError } from "./ai-auth.server";
+import { findAiBinding, type AiBinding } from "./ai-binding.server";
 import { AI_IMAGE_HOURLY_LIMIT, AI_IMAGE_MARK, looksUnsafeImagePrompt } from "./ai-shared";
-
-interface AiBinding { run(model: string, input: Record<string, unknown>): Promise<unknown> }
 
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
@@ -10,19 +9,6 @@ const REWRITE_SYSTEM =
   "You turn a user's request into one short, vivid English prompt for an AI image generator. " +
   "The request may be in Hindi, Hinglish or any language. Describe the subject, style and setting in under 60 words. " +
   "Output only the prompt, no quotes, no explanation.";
-
-/** The Workers AI binding: normally passed in as `env`; otherwise read from the Workers runtime module. */
-async function findAiBinding(env: unknown): Promise<AiBinding | null> {
-  const direct = (env as { AI?: AiBinding } | null)?.AI;
-  if (direct) return direct;
-  try {
-    const name = "cloudflare:workers"; // kept in a variable so the bundler does not try to resolve it
-    const mod = (await import(/* @vite-ignore */ name)) as { env?: { AI?: AiBinding } };
-    return mod.env?.AI ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /** POST /api/ai-image — makes a picture with Cloudflare Workers AI (FLUX), stores it privately in Supabase Storage and returns its path. */
 export async function handleAiImage(request: Request, env: unknown): Promise<Response> {

@@ -77,6 +77,10 @@ export default {
         const { handleAiImage } = await import("./lib/ai-image.server");
         return await handleAiImage(request, env);
       }
+      if (new URL(request.url).pathname === "/api/ai-vision") {
+        const { handleAiVision } = await import("./lib/ai-vision.server");
+        return await handleAiVision(request, env);
+      }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);
