@@ -5,4 +5,5 @@
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/server.ts",
   "keep_vars": true,
+  "ai": { "binding": "AI" },
 }

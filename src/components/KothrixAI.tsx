@@ -9,6 +9,9 @@ import { addAiMessage, createAiChat, deleteAiChat, fetchAiMessages, listAiChats,
 import { Markdown } from "@/components/ai/Markdown";
 import { copyText } from "@/lib/copy";
 import { AiStreamError, streamAiReply } from "@/lib/ai-stream";
+import { AI_IMAGE_MARK, parseAiImage } from "@/lib/ai-shared";
+import { isImageRequest } from "@/lib/ai-intent";
+import { downloadImage, requestImage, signedImageUrl } from "@/lib/ai-image";
 
 const MAX_INPUT = 4000;
 
@@ -16,21 +19,47 @@ const STR = {
   en: {
     title: "kothrix AI", history: "Chats", newChat: "New chat", ask: "Ask anything…", send: "Send",
     hello: "Hi, I'm kothrix AI", sub: "Ask me in Hindi, Hinglish, English or any language.",
-    thinking: "Thinking…", retry: "Try again", copy: "Copy", copied: "Copied", empty: "No chats yet",
+    thinking: "Thinking…", drawing: "Creating your image…", download: "Download", imgFail: "Image not available", retry: "Try again", copy: "Copy", copied: "Copied", empty: "No chats yet",
     note: "AI can make mistakes. These chats are not end-to-end encrypted.", del: "Delete", sure: "Sure?",
-    prompts: ["Write a short email in Hindi", "Explain end-to-end encryption simply", "Mujhe ek chhoti kahani sunao", "Help me fix a bug in my code"],
+    prompts: ["Write a short email in Hindi", "Explain end-to-end encryption simply", "Mujhe ek chhoti kahani sunao", "Draw a cozy mountain village at sunset"],
   },
   hi: {
     title: "kothrix AI", history: "चैट्स", newChat: "नई चैट", ask: "कुछ भी पूछें…", send: "भेजें",
     hello: "नमस्ते, मैं kothrix AI हूँ", sub: "हिंदी, हिंग्लिश, English या किसी भी भाषा में पूछें।",
-    thinking: "सोच रहा हूँ…", retry: "दोबारा कोशिश करें", copy: "कॉपी", copied: "कॉपी हो गया", empty: "अभी कोई चैट नहीं",
+    thinking: "सोच रहा हूँ…", drawing: "इमेज बना रहा हूँ…", download: "डाउनलोड", imgFail: "इमेज उपलब्ध नहीं", retry: "दोबारा कोशिश करें", copy: "कॉपी", copied: "कॉपी हो गया", empty: "अभी कोई चैट नहीं",
     note: "AI गलती कर सकता है। ये चैट्स end-to-end encrypted नहीं हैं।", del: "हटाएँ", sure: "पक्का?",
-    prompts: ["हिंदी में एक छोटा ईमेल लिखो", "end-to-end encryption आसान भाषा में समझाओ", "मुझे एक छोटी कहानी सुनाओ", "मेरे कोड का बग ठीक करने में मदद करो"],
+    prompts: ["हिंदी में एक छोटा ईमेल लिखो", "end-to-end encryption आसान भाषा में समझाओ", "मुझे एक छोटी कहानी सुनाओ", "सूर्यास्त के समय पहाड़ी गाँव की इमेज बनाओ"],
   },
 } as const;
 
 type Typing = { id: string; tokens: string[]; n: number };
-type Failure = { text: string; chatId: string; history: AiMsg[] };
+type Failure = { text: string; chatId: string; history: AiMsg[]; image?: string };
+
+/** What the text model sees: picture answers are replaced by a short note */
+const toPayload = (history: AiMsg[]) =>
+  history.slice(-12).map((m) => {
+    const img = m.role === "assistant" ? parseAiImage(m.content) : null;
+    return { role: m.role, content: img ? `[An image was generated for: ${img.caption || "the user's request"}]` : m.content };
+  });
+
+function AiImage({ path, caption, labels }: { path: string; caption: string; labels: { download: string; imgFail: string } }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  useEffect(() => {
+    let live = true;
+    signedImageUrl(path).then((u) => { if (live) setUrl(u); }).catch(() => { if (live) setBad(true); });
+    return () => { live = false; };
+  }, [path]);
+  return (
+    <div className="max-w-xs">
+      <div className="aspect-square w-full overflow-hidden rounded-2xl bg-muted grid place-items-center">
+        {url ? <img src={url} alt={caption || "AI image"} className="h-full w-full object-cover" onError={() => setBad(true)} /> : <span className="text-xs text-muted-foreground">{bad ? labels.imgFail : "…"}</span>}
+      </div>
+      {caption && <div dir="auto" className="mt-1 text-xs text-muted-foreground line-clamp-2">{caption}</div>}
+      {url && !bad && <button onClick={() => void downloadImage(url).catch(() => {})} className="mt-1 text-xs font-semibold text-primary press">{labels.download}</button>}
+    </div>
+  );
+}
 
 export function KothrixAI({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
@@ -48,6 +77,7 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
   const [drawer, setDrawer] = useState(false);
   const [typing, setTyping] = useState<Typing | null>(null);
   const [streamText, setStreamText] = useState<string | null>(null); // answer being received right now
+  const [imageBusy, setImageBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState("");
@@ -83,7 +113,7 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
     setFailure(null);
     setStreamText(null);
     try {
-      const payload = history.slice(-12).map((m) => ({ role: m.role, content: m.content }));
+      const payload = toPayload(history);
       let reply = "";
       let streamed = false;
       try {
@@ -112,6 +142,24 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
     }
   }, [ask, user]);
 
+  const runImage = useCallback(async (chatId: string, history: AiMsg[], text: string) => {
+    if (!user) return;
+    setSending(true);
+    setImageBusy(true);
+    setFailure(null);
+    try {
+      const { path } = await requestImage(text);
+      const caption = text.replace(/^\s*\/(?:image|img|imagine|draw)\b\s*/i, "").replace(/\s+/g, " ").slice(0, 200);
+      const am = await addAiMessage(chatId, user.id, "assistant", `${AI_IMAGE_MARK}${path}|${caption}`);
+      setMsgs((l) => [...l, am]);
+    } catch (e) {
+      setFailure({ text: (e as Error).message || "Something went wrong", chatId, history, image: text });
+    } finally {
+      setImageBusy(false);
+      setSending(false);
+    }
+  }, [user]);
+
   const send = async (override?: string) => {
     const text = (override ?? input).trim().slice(0, MAX_INPUT);
     if (!text || sending || !user) return;
@@ -131,7 +179,8 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
       const um = await addAiMessage(chatId, user.id, "user", text);
       const history = [...msgs, um];
       setMsgs(history);
-      await runAi(chatId, history);
+      if (isImageRequest(text)) await runImage(chatId, history, text);
+      else await runAi(chatId, history);
     } catch (e) {
       setSending(false);
       setInput(text);
@@ -205,6 +254,15 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
           )}
 
           {msgs.map((m) => {
+            const img = m.role === "assistant" ? parseAiImage(m.content) : null;
+            if (img) {
+              return (
+                <div key={m.id} className="flex gap-2.5">
+                  <img src="/icons/icon-192.png" alt="" className="w-7 h-7 rounded-full mt-0.5 shrink-0" />
+                  <AiImage path={img.path} caption={img.caption} labels={s} />
+                </div>
+              );
+            }
             const isTyping = typing?.id === m.id;
             const shown = isTyping ? typing!.tokens.slice(0, typing!.n).join("") : m.content;
             return m.role === "user" ? (
@@ -238,7 +296,7 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
             <div className="flex gap-2.5 items-center text-sm text-muted-foreground">
               <img src="/icons/icon-192.png" alt="" className="w-7 h-7 rounded-full shrink-0" />
               <span className="inline-flex items-center gap-1" role="status">
-                {s.thinking}
+                {imageBusy ? s.drawing : s.thinking}
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse" aria-hidden />
               </span>
             </div>
@@ -248,7 +306,7 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
             <div className="rounded-2xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm" role="alert">
               <div className="text-destructive">{failure.text}</div>
               {failure.chatId && (
-                <button onClick={() => void runAi(failure.chatId, failure.history)} disabled={sending} className="mt-2 rounded-full border border-destructive/50 px-3 py-1 text-xs font-semibold text-destructive press disabled:opacity-50">{s.retry}</button>
+                <button onClick={() => void (failure.image ? runImage(failure.chatId, failure.history, failure.image) : runAi(failure.chatId, failure.history))} disabled={sending} className="mt-2 rounded-full border border-destructive/50 px-3 py-1 text-xs font-semibold text-destructive press disabled:opacity-50">{s.retry}</button>
               )}
             </div>
           )}

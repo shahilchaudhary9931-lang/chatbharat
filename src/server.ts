@@ -73,6 +73,10 @@ export default {
         const { handleAiStream } = await import("./lib/ai-stream.server");
         return await handleAiStream(request);
       }
+      if (new URL(request.url).pathname === "/api/ai-image") {
+        const { handleAiImage } = await import("./lib/ai-image.server");
+        return await handleAiImage(request, env);
+      }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);

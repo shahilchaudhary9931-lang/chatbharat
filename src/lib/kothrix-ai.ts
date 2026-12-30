@@ -1,4 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
+import { AI_IMAGE_MARK, parseAiImage } from "@/lib/ai-shared";
+import { removeImages } from "@/lib/ai-image";
 
 // ai_chats / ai_messages are not in the generated types yet
 const db = supabase as any;
@@ -19,6 +21,10 @@ export async function createAiChat(userId: string, title: string): Promise<AiCha
 }
 
 export async function deleteAiChat(id: string): Promise<void> {
+  // pictures live in storage, so remove those files too
+  const { data: imgs } = await db.from("ai_messages").select("content").eq("chat_id", id).like("content", `${AI_IMAGE_MARK}%`);
+  const paths = ((imgs ?? []) as { content: string }[]).map((m) => parseAiImage(m.content)?.path).filter((p): p is string => !!p);
+  try { await removeImages(paths); } catch { /* the chat is deleted anyway */ }
   const { error } = await db.from("ai_chats").delete().eq("id", id);
   if (error) throw new Error(error.message);
 }

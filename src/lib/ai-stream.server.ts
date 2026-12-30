@@ -1,31 +1,24 @@
-import { createClient } from "@supabase/supabase-js";
+import { authUser, jsonError } from "./ai-auth.server";
 import { AI_HOURLY_LIMIT, AI_MAX_TOKENS, AI_SYSTEM_PROMPT, aiInputSchema } from "./ai-shared";
 
-const json = (status: number, error: string) =>
-  new Response(JSON.stringify({ error }), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const json = jsonError;
 
 /** POST /api/ai-stream — same job as the kothrixAiReply server function, but the answer is sent back as plain text while it is being written. */
 export async function handleAiStream(request: Request): Promise<Response> {
   if (request.method !== "POST") return json(405, "Method not allowed");
 
-  const url = process.env["SUPABASE_URL"]?.replace(/\s+/g, "");
-  const anon = process.env["SUPABASE_PUBLISHABLE_KEY"]?.replace(/\s+/g, "");
   const apiKey = process.env["OPENROUTER_API_KEY"];
-  if (!url || !anon) return json(500, "The server is not configured.");
   if (!apiKey) return json(503, "AI is not set up yet (the server has no OpenRouter key).");
-
-  const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!token) return json(401, "Please sign in again.");
-  const supabase = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${token}` } } });
-  const { data: u, error: authErr } = await supabase.auth.getUser(token);
-  if (authErr || !u.user) return json(401, "Please sign in again.");
+  const auth = await authUser(request);
+  if (auth instanceof Response) return auth;
+  const { supabase, userId } = auth;
 
   let body: ReturnType<typeof aiInputSchema.parse>;
   try { body = aiInputSchema.parse(await request.json()); } catch { return json(400, "Bad request."); }
 
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count } = await supabase.from("ai_messages" as never).select("id", { count: "exact", head: true })
-    .eq("user_id" as never, u.user.id).eq("role" as never, "user").gte("created_at" as never, since);
+    .eq("user_id" as never, userId).eq("role" as never, "user").gte("created_at" as never, since);
   if ((count ?? 0) > AI_HOURLY_LIMIT) return json(429, "Too many AI messages this hour. Please try again a bit later.");
 
   const ctrl = new AbortController();
