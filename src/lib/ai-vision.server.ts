@@ -17,10 +17,13 @@ function replyText(r: unknown): string {
   return typeof c === "string" ? c.trim() : "";
 }
 
-async function askVision(ai: AiBinding, question: string, dataUrl: string): Promise<string> {
+type Turn = { role: "user" | "assistant"; content: string };
+
+async function askVision(ai: AiBinding, question: string, dataUrl: string, history: Turn[]): Promise<string> {
   const messages = [
-    { role: "system", content: AI_SYSTEM_PROMPT },
-    { role: "user", content: [{ type: "text", text: question }, { type: "image_url", image_url: { url: dataUrl } }] },
+    { role: "system", content: AI_SYSTEM_PROMPT + " When the user attaches a photo you can see it: look at it carefully and answer about what is really in the picture." },
+    ...history,
+    { role: "user", content: [{ type: "text", text: `The photo is attached to this message. Look at it and answer in the user's language.\nUser: ${question}` }, { type: "image_url", image_url: { url: dataUrl } }] },
   ];
   let lastErr: unknown = null;
   for (const model of VISION_MODELS) {
@@ -56,10 +59,17 @@ export async function handleAiVision(request: Request, env: unknown): Promise<Re
 
   let path = "";
   let question = "";
+  let history: Turn[] = [];
   try {
-    const b = (await request.json()) as { path?: unknown; question?: unknown };
+    const b = (await request.json()) as { path?: unknown; question?: unknown; history?: unknown };
     path = String(b.path ?? "");
     question = String(b.question ?? "").trim().slice(0, 1500);
+    if (Array.isArray(b.history)) {
+      history = (b.history as { role?: unknown; content?: unknown }[])
+        .filter((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string" && m.content.trim())
+        .slice(-6)
+        .map((m) => ({ role: m.role as "user" | "assistant", content: String(m.content).slice(0, 1500) }));
+    }
   } catch { return jsonError(400, "Bad request."); }
   if (!path.startsWith(`${userId}/`) || path.includes("..")) return jsonError(400, "Bad request.");
   if (!question) question = "Describe this image.";
@@ -75,7 +85,7 @@ export async function handleAiVision(request: Request, env: unknown): Promise<Re
   const bytes = new Uint8Array(await blob.arrayBuffer());
 
   try {
-    const reply = await askVision(ai, question, `data:image/jpeg;base64,${toBase64(bytes)}`);
+    const reply = await askVision(ai, question, `data:image/jpeg;base64,${toBase64(bytes)}`, history);
     return new Response(JSON.stringify({ reply: reply.slice(0, 8000) }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";

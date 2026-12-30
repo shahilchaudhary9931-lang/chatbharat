@@ -187,7 +187,7 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
     setLookBusy(true);
     setFailure(null);
     try {
-      const reply = await askAboutPhoto(path, question);
+      const reply = await askAboutPhoto(path, question, toPayload(history.slice(0, -1)).slice(-6));
       const am = await addAiMessage(chatId, user.id, "assistant", reply);
       setMsgs((l) => [...l, am]);
       const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -245,11 +245,16 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
         picQ = typed.slice(0, 1500);
         content = `${AI_PIC_MARK}${picPath}|${picQ}`;
       }
+      // a photo shared in the last few messages: follow-up questions go to the model that can see it
+      const recentPic = !att
+        ? msgs.slice(-4).reverse().map((m) => (m.role === "user" ? parseAiPic(m.content)?.path : undefined)).find(Boolean) ?? ""
+        : "";
       const um = await addAiMessage(chatId, user.id, "user", content);
       const history = [...msgs, um];
       setMsgs(history);
       if (picPath) await runVision(chatId, history, picPath, picQ || s.photoQ);
       else if (!att && isImageRequest(typed)) await runImage(chatId, history, typed);
+      else if (!att && recentPic) await runVision(chatId, history, recentPic, typed); // follow-up about a photo shared a moment ago
       else await runAi(chatId, history);
     } catch (e) {
       setSending(false);

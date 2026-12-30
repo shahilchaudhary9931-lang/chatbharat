@@ -45,7 +45,7 @@ export async function uploadPhoto(userId: string, blob: Blob): Promise<string> {
   return path;
 }
 
-export async function askAboutPhoto(path: string, question: string): Promise<string> {
+export async function askAboutPhoto(path: string, question: string, history: { role: "user" | "assistant"; content: string }[] = []): Promise<string> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error("Please sign in again.");
@@ -54,7 +54,7 @@ export async function askAboutPhoto(path: string, question: string): Promise<str
     res = await fetch("/api/ai-vision", {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ path, question }),
+      body: JSON.stringify({ path, question, history }),
     });
   } catch {
     throw new Error("Network problem. Please try again.");
