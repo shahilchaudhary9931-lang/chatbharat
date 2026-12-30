@@ -11,10 +11,23 @@ const REWRITE_SYSTEM =
   "The request may be in Hindi, Hinglish or any language. Describe the subject, style and setting in under 60 words. " +
   "Output only the prompt, no quotes, no explanation.";
 
+/** The Workers AI binding: normally passed in as `env`; otherwise read from the Workers runtime module. */
+async function findAiBinding(env: unknown): Promise<AiBinding | null> {
+  const direct = (env as { AI?: AiBinding } | null)?.AI;
+  if (direct) return direct;
+  try {
+    const name = "cloudflare:workers"; // kept in a variable so the bundler does not try to resolve it
+    const mod = (await import(/* @vite-ignore */ name)) as { env?: { AI?: AiBinding } };
+    return mod.env?.AI ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** POST /api/ai-image — makes a picture with Cloudflare Workers AI (FLUX), stores it privately in Supabase Storage and returns its path. */
 export async function handleAiImage(request: Request, env: unknown): Promise<Response> {
   if (request.method !== "POST") return jsonError(405, "Method not allowed");
-  const ai = (env as { AI?: AiBinding } | null)?.AI;
+  const ai = await findAiBinding(env);
   if (!ai) return jsonError(503, "Image AI is not set up yet (the Cloudflare AI binding is missing).");
 
   const auth = await authUser(request);
