@@ -8,6 +8,7 @@ import { kothrixAiReply } from "@/lib/ai.functions";
 import { addAiMessage, createAiChat, deleteAiChat, fetchAiMessages, listAiChats, type AiChat, type AiMsg } from "@/lib/kothrix-ai";
 import { Markdown } from "@/components/ai/Markdown";
 import { copyText } from "@/lib/copy";
+import { AiStreamError, streamAiReply } from "@/lib/ai-stream";
 
 const MAX_INPUT = 4000;
 
@@ -46,6 +47,7 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [typing, setTyping] = useState<Typing | null>(null);
+  const [streamText, setStreamText] = useState<string | null>(null); // answer being received right now
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState("");
@@ -64,7 +66,7 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [msgs, typing?.n, sending, failure]);
+  }, [msgs, typing?.n, sending, failure, streamText]);
 
   // word-by-word reveal of the newest answer
   useEffect(() => {
@@ -79,17 +81,31 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
     if (!user) return;
     setSending(true);
     setFailure(null);
+    setStreamText(null);
     try {
-      const res = await ask({ data: { messages: history.slice(-20).map((m) => ({ role: m.role, content: m.content })) } });
-      const am = await addAiMessage(chatId, user.id, "assistant", res.reply);
+      const payload = history.slice(-12).map((m) => ({ role: m.role, content: m.content }));
+      let reply = "";
+      let streamed = false;
+      try {
+        // words appear while the AI is still writing; if streaming isn't available, the normal request is used
+        reply = await streamAiReply(payload, (t) => setStreamText(t));
+        streamed = true;
+      } catch (e) {
+        if (e instanceof AiStreamError && e.fatal) throw e;
+        setStreamText(null);
+        reply = (await ask({ data: { messages: payload } })).reply;
+      }
+      const am = await addAiMessage(chatId, user.id, "assistant", reply);
+      setStreamText(null);
       setMsgs((l) => [...l, am]);
       setChats((l) => {
         const c = l.find((x) => x.id === chatId);
         return c ? [{ ...c, updated_at: new Date().toISOString() }, ...l.filter((x) => x.id !== chatId)] : l;
       });
       const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      if (!reduce) setTyping({ id: am.id, tokens: am.content.split(/(\s+)/), n: 0 });
+      if (!streamed && !reduce) setTyping({ id: am.id, tokens: am.content.split(/(\s+)/), n: 0 });
     } catch (e) {
+      setStreamText(null);
       setFailure({ text: (e as Error).message || "Something went wrong", chatId, history });
     } finally {
       setSending(false);
@@ -208,7 +224,17 @@ export function KothrixAI({ onClose }: { onClose: () => void }) {
             );
           })}
 
-          {sending && (
+          {streamText && (
+            <div className="flex gap-2.5">
+              <img src="/icons/icon-192.png" alt="" className="w-7 h-7 rounded-full mt-0.5 shrink-0" />
+              <div className="min-w-0 flex-1" dir="auto">
+                <Markdown text={streamText} />
+                <span className="inline-block w-2 h-4 ml-0.5 align-middle bg-primary animate-pulse" aria-hidden />
+              </div>
+            </div>
+          )}
+
+          {sending && !streamText && (
             <div className="flex gap-2.5 items-center text-sm text-muted-foreground">
               <img src="/icons/icon-192.png" alt="" className="w-7 h-7 rounded-full shrink-0" />
               <span className="inline-flex items-center gap-1" role="status">
