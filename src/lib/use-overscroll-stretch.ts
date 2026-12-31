@@ -112,6 +112,23 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
     let samples: { t: number; y: number }[] = [];
     const onTouchOn = (e: TouchEvent) => { if (mine(e)) touching = true; };
     const onTouchOff = () => { touching = false; };
+    // Chats: a hard flick into the top/bottom gives one quick "jolt" — the messages stretch away from the edge, overshoot a little, and settle
+    let joltAnims: Animation[] = [];
+    const jolt = (el: HTMLElement, atTopEdge: boolean, speed: number) => {
+      const list = Array.from(el.children).filter((c): c is HTMLElement => c instanceof HTMLElement && !c.matches("header, nav, [data-fixed]") && getComputedStyle(c).position !== "fixed");
+      if (list.length === 0 || typeof list[0].animate !== "function") return;
+      joltAnims.forEach((a) => a.cancel()); joltAnims = [];
+      const first = list[0], lastEl = list[list.length - 1];
+      const amp = Math.min(0.16, 0.07 + speed * 0.035); // harder flick, bigger jolt
+      for (const c of list) {
+        const oy = atTopEdge ? first.offsetTop - c.offsetTop : lastEl.offsetTop + lastEl.offsetHeight - c.offsetTop;
+        c.style.transformOrigin = `50% ${oy}px`;
+        joltAnims.push(c.animate(
+          [{ scale: "1 1" }, { scale: `1 ${1 + amp}`, offset: 0.3 }, { scale: `1 ${1 - amp * 0.22}`, offset: 0.62 }, { scale: `1 ${1 + amp * 0.07}`, offset: 0.82 }, { scale: "1 1" }],
+          { duration: 560, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)" },
+        ));
+      }
+    };
     const onScroll = (e: Event) => {
       const el = ref.current;
       if (!el || e.target !== (page ? document : el)) return;
@@ -123,10 +140,11 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       const dt = now - first.t, dy = top - first.y;
       if (dt <= 0) return;
       const speed = Math.abs(dy) / dt; // px per ms
-      if (speed < 0.3) return;
+      if (speed < (inner ? 0.12 : 0.3)) return;
       const hitTop = dy < 0 && atTop(el), hitBottom = dy > 0 && atBottom(el);
       if (!hitTop && !hitBottom) return;
       lastKick = now; samples = [];
+      if (inner) { jolt(el, hitTop, speed); return; }
       active = el; raw = 0; holding = false;
       v = (hitTop ? 1 : -1) * Math.min(40, Math.max(12, speed * 40));
       kick();
