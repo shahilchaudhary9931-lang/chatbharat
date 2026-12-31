@@ -320,7 +320,26 @@
 .anim-soft-sec:nth-of-type(5) { --sd: 440ms; }
 .anim-soft-sec:nth-of-type(n+6) { --sd: 520ms; }
 @media (prefers-reduced-motion: reduce) {
-  .anim-soft > *, .anim-soft-title, .anim-soft-pop { animation: none !important; }
+  .anim-soft > *, .anim-scroll > *, .anim-soft-title, .anim-soft-pop { animation: none !important; }
+}
+
+
+/* Soft scroll reveal: rows and cards ease in as they scroll into view (older browsers just show them) */
+@keyframes soft-scroll { from { opacity: 0; transform: translateY(18px) scale(0.98); } to { opacity: 1; transform: none; } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .anim-soft > * {
+      animation: soft-rise 460ms cubic-bezier(0.22, 0.61, 0.36, 1) both, soft-scroll linear both;
+      animation-delay: calc(var(--sd, 0ms) + var(--i, 0ms)), 0s;
+      animation-timeline: auto, view();
+      animation-range: normal, entry 0% entry 55%;
+    }
+    .anim-scroll > * {
+      animation: soft-scroll linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
 }
 
 /* Respect reduced motion */

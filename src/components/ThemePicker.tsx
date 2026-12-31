@@ -136,7 +136,7 @@ export function ThemePicker({ onClose }: { onClose: () => void }) {
       {groups.map((g) => (
         <section key={g.key} className="px-4 pt-5 anim-soft-pop" style={{ "--sd": `${120 + groups.indexOf(g) * 120}ms` } as CSSProperties}>
           <h2 className="text-[11px] uppercase tracking-wider font-semibold text-muted-foreground mb-3">{g.title}</h2>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 anim-scroll">
             {THEMES.filter((t) => t.group === g.key).map((t) => (
               <Card key={t.id} t={t} active={colorTheme === t.id} onPick={() => setColorTheme(t.id)} />
             ))}
