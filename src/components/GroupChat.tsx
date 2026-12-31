@@ -811,8 +811,8 @@ export function GroupChat({ groupId }: { groupId: string }) {
         );
       })()}
 
-      <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto overscroll-none px-3 py-3" style={{ scrollBehavior: "smooth", WebkitOverflowScrolling: "touch" }}>
-        <div ref={innerRef} className="reveal-list space-y-1.5" style={{ willChange: "transform" }}>
+      <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto overscroll-none px-3 py-3" style={{ WebkitOverflowScrolling: "touch" }}>
+        <div ref={innerRef} className="reveal-list space-y-1.5">
         {group && aboutText && group.about_show && !bannerHidden && (
           <div className="mb-2 rounded-2xl border border-border bg-card/90 px-3 py-2 text-xs flex items-start gap-2 shadow-sm anim-pop">
             <Ic e="📢" size={16} />

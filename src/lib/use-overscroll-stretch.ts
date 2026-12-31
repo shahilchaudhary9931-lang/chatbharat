@@ -93,9 +93,9 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       if (raw !== 0 && Math.sign(d) !== Math.sign(raw)) {
         const before = raw; raw += d * 1.2;
         if (Math.sign(raw) !== Math.sign(before)) raw = 0;
-        holding = raw !== 0; active = el; kick(); if (e.cancelable) e.preventDefault(); return;
+        holding = raw !== 0; active = el; kick(); if (!inner && e.cancelable) e.preventDefault(); return;
       }
-      if (pull(el, d) && e.cancelable) e.preventDefault();
+      if (pull(el, d) && !inner && e.cancelable) e.preventDefault();
     };
     const onEnd = () => { if (raw !== 0 || x !== 0) release(); };
     const onWheel = (e: WheelEvent) => {
@@ -108,10 +108,15 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
     };
 
     // Fast fling that runs into the top/bottom: the stretch kicks in by itself, no finger needed
-    let touching = false, lastKick = 0;
+    let touching = false, lastKick = 0, startTouchY = 0, endTouchY = 0, swipedAt = -1e9;
     let samples: { t: number; y: number }[] = [];
-    const onTouchOn = (e: TouchEvent) => { if (mine(e)) touching = true; };
-    const onTouchOff = () => { touching = false; };
+    const onTouchOn = (e: TouchEvent) => { swipedAt = -1e9; if (mine(e)) { touching = true; startTouchY = endTouchY = e.touches[0].clientY; } };
+    const onTouchOff = (e: TouchEvent) => {
+      if (!touching) return;
+      touching = false;
+      endTouchY = e.changedTouches?.[0]?.clientY ?? endTouchY;
+      if (Math.abs(endTouchY - startTouchY) > 24) swipedAt = performance.now();
+    };
     // Chats: a hard flick into the top/bottom gives one quick "jolt" — the messages stretch away from the edge, overshoot a little, and settle
     let joltAnims: Animation[] = [];
     const jolt = (el: HTMLElement, atTopEdge: boolean, speed: number) => {
@@ -141,6 +146,7 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       if (dt <= 0) return;
       const speed = Math.abs(dy) / dt; // px per ms
       if (speed < (inner ? 0.12 : 0.3)) return;
+      if (inner && now - swipedAt > 1800) return; // new message / "jump to bottom" auto-scroll: no jolt
       const hitTop = dy < 0 && atTop(el), hitBottom = dy > 0 && atBottom(el);
       if (!hitTop && !hitBottom) return;
       lastKick = now; samples = [];
@@ -157,7 +163,7 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
     // flingOnly: never touch the finger drag itself (so normal/fast scrolling stays native); only react when a fling hits an end
     if (!flingOnly) {
       window.addEventListener("touchstart", onStart, { passive: true, capture: true });
-      window.addEventListener("touchmove", onMove, { passive: false, capture: true });
+      window.addEventListener("touchmove", onMove, { passive: inner, capture: true }); // chats: passive, so scrolling is never blocked
       window.addEventListener("touchend", onEnd, true);
       window.addEventListener("touchcancel", onEnd, true);
       window.addEventListener("wheel", onWheel, { passive: false, capture: true });
