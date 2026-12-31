@@ -26,10 +26,11 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
           if (x === 0) { if (inner) { c.style.scale = ""; c.style.translate = ""; } else c.style.transform = ""; c.style.willChange = ""; continue; }
           const top = x >= 0;
           const oy = top ? first.offsetTop - c.offsetTop : last.offsetTop + last.offsetHeight - c.offsetTop;
-          c.style.willChange = inner ? "scale" : "transform";
+          c.style.willChange = inner ? "translate" : "transform";
           c.style.transformOrigin = `50% ${oy}px`;
-          if (inner) { // chats: WhatsApp / Android-12 style stretch — the content stretches away from the edge you hit, then springs back
-            c.style.scale = `1 ${1 + Math.min(Math.abs(x) * 3, 0.13)}`;
+          if (inner) { // chats: soft lift past the end, then spring back
+            // the list follows the finger (about half its speed) instead of barely stretching, which felt like a wall
+            c.style.translate = `0 ${(Math.sign(x) * Math.min(180, Math.abs(x) * 2300)).toFixed(1)}px`;
           }
           else c.style.transform = `scaleY(${1 + Math.min(Math.abs(x), 0.04)})`;
         }
