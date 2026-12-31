@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { THEMES, type ThemeDef } from "@/lib/themes";
 import { useTheme } from "@/lib/theme";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { WallpaperPicker } from "@/components/WallpaperPicker";
 
 function Card({ t, active, onPick }: { t: ThemeDef; active: boolean; onPick: () => void }) {
@@ -97,6 +98,8 @@ function WheelSheet({ onClose }: { onClose: () => void }) {
 
 export function ThemePicker({ onClose }: { onClose: () => void }) {
   const { colorTheme, setColorTheme, dark, setDark } = useTheme();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(sheetRef, { bounce: false }); // soft stretch at the top/bottom
   const [wheel, setWheel] = useState(false);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -107,7 +110,7 @@ export function ThemePicker({ onClose }: { onClose: () => void }) {
 
   // Portal to <body>: the page wrapper keeps a transform, which makes position:fixed scroll with the page (header jumped up)
   const ui = (
-    <div className="fixed inset-0 z-50 bg-background overflow-y-auto overscroll-contain anim-page">
+    <div ref={sheetRef} className="fixed inset-0 z-50 bg-background overflow-y-auto overscroll-contain anim-page">
       <header
         className="px-3 py-3 flex items-center gap-3 sticky top-0 z-10"
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}

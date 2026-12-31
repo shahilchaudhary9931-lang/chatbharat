@@ -1,6 +1,7 @@
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { Ic } from "@/components/AppIcon";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { SettingsHeader, Section, SettingsRow } from "@/components/SettingsShell";
 import { useSecurity } from "@/lib/privacy-store";
@@ -22,6 +23,8 @@ export const Route = createFileRoute("/settings/app-lock")({
 });
 
 function AppLockPage() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // soft bounce at the top/bottom
   const [s, update] = useSecurity();
   const [pinPrompt, setPinPrompt] = useState(false);
   const [pin, setPin] = useState("");
@@ -111,7 +114,7 @@ function AppLockPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-12">
+    <div ref={pageRef} className="min-h-screen bg-background pb-12">
       <SettingsHeader title="App lock" back="/settings" />
       <div className="px-6 py-6 text-center">
         <div className="w-14 h-14 rounded-full mx-auto flex items-center justify-center text-2xl"

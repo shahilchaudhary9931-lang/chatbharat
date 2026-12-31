@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { createFileRoute } from "@tanstack/react-router";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
 import { useSessions } from "@/lib/privacy-store";
@@ -21,9 +23,11 @@ function fmt(ts: number) {
 }
 
 function SessionsPage() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // soft bounce at the top/bottom
   const { list, end, endAllOther } = useSessions();
   return (
-    <div className="min-h-screen bg-background pb-12">
+    <div ref={pageRef} className="min-h-screen bg-background pb-12">
       <SettingsHeader title="Active sessions" back="/settings" />
       <div className="px-5 py-4 flex items-center justify-between">
         <div className="text-xs text-muted-foreground max-w-[60%]">

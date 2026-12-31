@@ -1,6 +1,7 @@
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { IconBadge, Ic } from "@/components/AppIcon";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { SettingsHeader, Section } from "@/components/SettingsShell";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -32,6 +33,8 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
 }
 
 function AdvancedSettings() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // soft bounce at the top/bottom
   const { lang } = useI18n();
   const hi = lang === "hi";
   const [master, setMaster] = useState(true);
@@ -79,7 +82,7 @@ function AdvancedSettings() {
   ];
 
   return (
-    <div className="min-h-screen bg-background pb-10">
+    <div ref={pageRef} className="min-h-screen bg-background pb-10">
       <SettingsHeader title={hi ? "एडवांस सेटिंग्स" : "Advanced settings"} back="/settings" />
       <Section title={hi ? "आवाज़ें" : "Sounds"}>
         <div className="flex items-center gap-4 py-3.5 px-4 border-b border-border/60">

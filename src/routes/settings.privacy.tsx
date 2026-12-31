@@ -1,5 +1,6 @@
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { SettingsHeader, SettingsRow, Section, Toggle, Pill } from "@/components/SettingsShell";
 import { usePrivacy, type Audience, type PrivacySettings } from "@/lib/privacy-store";
 import { Ic } from "@/components/AppIcon";
@@ -26,6 +27,8 @@ const audiences: { v: Audience; label: string }[] = [
 ];
 
 function PrivacyPage() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // soft bounce at the top/bottom
   const [p, update] = usePrivacy();
   const [saved, setSaved] = useState(false);
   const patch = (x: Parameters<typeof update>[0]) => {
@@ -57,7 +60,7 @@ function PrivacyPage() {
 
 
   return (
-    <div className="min-h-screen bg-background pb-12">
+    <div ref={pageRef} className="min-h-screen bg-background pb-12">
       <SettingsHeader title="Privacy" back="/settings" />
 
       {saved && (

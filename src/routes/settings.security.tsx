@@ -1,5 +1,6 @@
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
 import { useSecurity } from "@/lib/privacy-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,6 +23,8 @@ export const Route = createFileRoute("/settings/security")({
 });
 
 function SecurityPage() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // soft bounce at the top/bottom
   const [s] = useSecurity();
   const navigate = useNavigate();
   const { signOut, user } = useAuth();
@@ -52,7 +55,7 @@ function SecurityPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-12">
+    <div ref={pageRef} className="min-h-screen bg-background pb-12">
       <SettingsHeader title="Security" back="/settings" />
 
       <div className="px-6 py-8 text-center bg-card border-b border-border">

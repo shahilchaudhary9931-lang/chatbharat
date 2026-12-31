@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
 
@@ -23,8 +25,10 @@ const tips = [
 ];
 
 function SafetyPage() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // soft bounce at the top/bottom
   return (
-    <div className="min-h-screen bg-background pb-12">
+    <div ref={pageRef} className="min-h-screen bg-background pb-12">
       <SettingsHeader title="Safety center" back="/settings" />
       <div className="px-6 py-6 text-center bg-card border-b border-border">
         <div className="w-14 h-14 rounded-full mx-auto flex items-center justify-center text-2xl"

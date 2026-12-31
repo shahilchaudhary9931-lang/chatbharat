@@ -1,3 +1,4 @@
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { IconBadge } from "@/components/AppIcon";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PhotoCropper } from "@/components/PhotoCropper";
@@ -29,6 +30,8 @@ export const Route = createFileRoute("/profile")({
 });
 
 function Profile() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // soft bounce at the top/bottom
   const { t, lang, setLang } = useI18n();
   const { dark, setDark } = useTheme();
   const navigate = useNavigate();
@@ -150,7 +153,7 @@ function Profile() {
   const saveLabel = lang === "hi" ? "सेव करें" : "Save";
 
   return (
-    <div className="min-h-screen bg-background pb-10">
+    <div ref={pageRef} className="min-h-screen bg-background pb-10">
       <header
         className="px-3 py-3 flex items-center gap-3 sticky top-0 z-20"
         style={{ background: "var(--color-header)", color: "var(--color-header-foreground)" }}

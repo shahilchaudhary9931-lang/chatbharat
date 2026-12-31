@@ -1,6 +1,7 @@
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { IconBadge } from "@/components/AppIcon";
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { SettingsHeader, Section } from "@/components/SettingsShell";
 import { Avatar } from "@/components/Avatar";
@@ -26,6 +27,8 @@ export const Route = createFileRoute("/settings/blocked")({
 interface Person { id: string; username: string | null; avatar_url: string | null }
 
 function BlockedPage() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // soft bounce at the top/bottom
   const { user } = useAuth();
   const search = useServerFn(searchProfilesByUsername);
   const [list, setList] = useState<Person[]>([]);
@@ -72,7 +75,7 @@ function BlockedPage() {
   const blockedIds = new Set(list.map((b) => b.id));
 
   return (
-    <div className="min-h-screen bg-background pb-12">
+    <div ref={pageRef} className="min-h-screen bg-background pb-12">
       <SettingsHeader title="Blocked users" back="/settings/privacy" />
       <div className="px-5 py-4 text-xs text-muted-foreground">
         Blocked users can't call you or send you messages. Search them by their username.

@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { createFileRoute } from "@tanstack/react-router";
 import { SettingsHeader, SettingsRow, Section } from "@/components/SettingsShell";
 import { useDevices } from "@/lib/privacy-store";
@@ -25,9 +27,11 @@ function timeAgo(ts: number) {
 }
 
 function DevicesPage() {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useOverscrollStretch(pageRef, { page: true }); // soft bounce at the top/bottom
   const { list, revoke, trust } = useDevices();
   return (
-    <div className="min-h-screen bg-background pb-12">
+    <div ref={pageRef} className="min-h-screen bg-background pb-12">
       <SettingsHeader title="Linked devices" back="/settings" />
       <div className="px-5 py-4 text-xs text-muted-foreground">
         Use kothrix on up to 4 linked devices. Messages stay end-to-end encrypted across all of them.
