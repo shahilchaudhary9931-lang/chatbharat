@@ -39,7 +39,7 @@ type Attach = { kind: "image"; blob: Blob; preview: string; name: string } | { k
 
 /** What the text model sees: picture answers are replaced by a short note */
 const toPayload = (history: AiMsg[]) =>
-  history.slice(-12).map((m) => {
+  history.slice(-16).map((m) => {
     const img = m.role === "assistant" ? parseAiImage(m.content) : null;
     if (img) return { role: m.role, content: `[An image was generated for: ${img.caption || "the user's request"}]` };
     const pic = m.role === "user" ? parseAiPic(m.content) : null;

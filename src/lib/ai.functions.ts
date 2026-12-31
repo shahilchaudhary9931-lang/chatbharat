@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-import { AI_HOURLY_LIMIT, AI_MAX_TOKENS, AI_SYSTEM_PROMPT, aiInputSchema } from "@/lib/ai-shared";
+import { AI_HOURLY_LIMIT, AI_MAX_TOKENS, AI_SYSTEM_PROMPT, aiInputSchema, modelPick } from "@/lib/ai-shared";
 
 /** Asks the AI model (OpenRouter) for the next reply. History is stored by the client in Supabase; this only relays the recent messages. */
 export const kothrixAiReply = createServerFn({ method: "POST" })
@@ -11,7 +11,6 @@ export const kothrixAiReply = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const apiKey = process.env["OPENROUTER_API_KEY"];
     if (!apiKey) throw new Error("AI is not set up yet (the server has no OpenRouter key).");
-    const model = process.env["OPENROUTER_MODEL"] || "openrouter/free";
 
     // simple per-user rate limit, counted from the user's own saved messages (RLS lets them read only their own)
     const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -36,9 +35,9 @@ export const kothrixAiReply = createServerFn({ method: "POST" })
           "x-title": "kothrix",
         },
         body: JSON.stringify({
-          model,
+          ...modelPick(),
           max_tokens: AI_MAX_TOKENS,
-          reasoning: { effort: "low" },
+          reasoning: { effort: "medium" },
           temperature: 0.7,
           messages: [{ role: "system", content: AI_SYSTEM_PROMPT }, ...data.messages],
         }),

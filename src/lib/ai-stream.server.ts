@@ -1,4 +1,5 @@
 import { authUser, jsonError } from "./ai-auth.server";
+import { modelPick } from "./ai-shared";
 import { AI_HOURLY_LIMIT, AI_MAX_TOKENS, AI_SYSTEM_PROMPT, aiInputSchema } from "./ai-shared";
 
 const json = jsonError;
@@ -30,11 +31,11 @@ export async function handleAiStream(request: Request): Promise<Response> {
       signal: ctrl.signal,
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", "x-title": "kothrix" },
       body: JSON.stringify({
-        model: process.env["OPENROUTER_MODEL"] || "openrouter/free",
+        ...modelPick(),
         stream: true,
         max_tokens: AI_MAX_TOKENS,
         temperature: 0.7,
-        reasoning: { effort: "low" },
+        reasoning: { effort: "medium" },
         messages: [{ role: "system", content: AI_SYSTEM_PROMPT }, ...body.messages],
       }),
     });
