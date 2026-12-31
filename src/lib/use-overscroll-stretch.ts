@@ -23,12 +23,15 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
         if (kids.length === 0) return;
         const first = kids[0], last = kids[kids.length - 1];
         for (const c of kids) {
-          if (x === 0) { if (inner) c.style.scale = ""; else c.style.transform = ""; c.style.willChange = ""; continue; }
+          if (x === 0) { if (inner) { c.style.scale = ""; c.style.translate = ""; } else c.style.transform = ""; c.style.willChange = ""; continue; }
           const top = x >= 0;
           const oy = top ? first.offsetTop - c.offsetTop : last.offsetTop + last.offsetHeight - c.offsetTop;
           c.style.willChange = inner ? "scale" : "transform";
           c.style.transformOrigin = `50% ${oy}px`;
-          if (inner) c.style.scale = `1 ${1 + Math.min(Math.abs(x), 0.04)}`;
+          if (inner) { // chats: clearly visible pull — content follows the finger a little and stretches
+            c.style.scale = `1 ${1 + Math.min(Math.abs(x), 0.09)}`;
+            c.style.translate = `0 ${(Math.sign(x) * Math.min(34, Math.abs(x) * 700)).toFixed(1)}px`;
+          }
           else c.style.transform = `scaleY(${1 + Math.min(Math.abs(x), 0.04)})`;
         }
         return;
