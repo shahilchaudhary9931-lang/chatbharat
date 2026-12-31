@@ -6,8 +6,9 @@ import { useEffect, type RefObject } from "react";
  * rubber-band resistance, then springs back crisply on release.
  * Listeners are delegated on window, so the container may mount later than the hook.
  */
-export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: { flingOnly?: boolean; page?: boolean; bounce?: boolean } = {}) {
-  const flingOnly = !!opts.flingOnly, page = !!opts.page, bounce = opts.bounce !== false; // bounce: whole list moves like iPhone (+ slight stretch)
+export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: { flingOnly?: boolean; page?: boolean; bounce?: boolean; kids?: boolean } = {}) {
+  const flingOnly = !!opts.flingOnly, page = !!opts.page, inner = !!opts.kids, // kids: stretch only the content inside this scroller (same feel as the pages), via the CSS `scale` property so scroll-reveal animations keep working
+     bounce = opts.bounce !== false; // bounce: whole list moves like iPhone (+ slight stretch)
   useEffect(() => {
     const MAX = 0.1, RANGE = 420, K = 260, C = 30;
     let raw = 0, x = 0, v = 0, holding = false, raf = 0, last = 0, lastY = 0, releaseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -16,18 +17,19 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
     const damp = (r: number) => Math.sign(r) * MAX * (1 - Math.exp(-Math.abs(r) / RANGE));
     const apply = () => {
       const el = active ?? ref.current; if (!el) return;
-      if (page) {
+      if (page || inner) {
         // Pages: stretch only the content, the header and bottom bar stay put
         const kids = Array.from(el.children).filter((c): c is HTMLElement => c instanceof HTMLElement && !c.matches("header, nav, [data-fixed]") && getComputedStyle(c).position !== "fixed");
         if (kids.length === 0) return;
         const first = kids[0], last = kids[kids.length - 1];
         for (const c of kids) {
-          if (x === 0) { c.style.transform = ""; c.style.willChange = ""; continue; }
+          if (x === 0) { if (inner) c.style.scale = ""; else c.style.transform = ""; c.style.willChange = ""; continue; }
           const top = x >= 0;
           const oy = top ? first.offsetTop - c.offsetTop : last.offsetTop + last.offsetHeight - c.offsetTop;
-          c.style.willChange = "transform";
+          c.style.willChange = inner ? "scale" : "transform";
           c.style.transformOrigin = `50% ${oy}px`;
-          c.style.transform = `scaleY(${1 + Math.min(Math.abs(x), 0.04)})`;
+          if (inner) c.style.scale = `1 ${1 + Math.min(Math.abs(x), 0.04)}`;
+          else c.style.transform = `scaleY(${1 + Math.min(Math.abs(x), 0.04)})`;
         }
         return;
       }

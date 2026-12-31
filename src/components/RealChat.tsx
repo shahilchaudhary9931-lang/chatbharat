@@ -51,7 +51,7 @@ import { WallpaperPicker } from "@/components/WallpaperPicker";
 import { Linkify } from "@/components/Linkify";
 import { useCall } from "@/lib/call";
 import { stampOf } from "@/lib/stamp";
-import { useScrollBounce } from "@/lib/use-scroll-bounce";
+import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { Button } from "@/components/ui/button";
 import { MessageCardModal } from "@/components/MessageCardModal";
@@ -321,7 +321,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [nameDraft, setNameDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useScrollBounce(scrollerRef); // elastic bounce at top/bottom
+  useOverscrollStretch(scrollerRef, { kids: true }); // same soft stretch as the settings pages
 
   // Lock the document so only the message list scrolls; the header can never be dragged away.
   useEffect(() => {
