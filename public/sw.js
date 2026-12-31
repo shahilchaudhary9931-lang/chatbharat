@@ -1,7 +1,7 @@
 /* Messaging service worker: web push for new chat messages + offline start-up (app shell cache). */
 
-const CACHE = "kothrix-shell-v1";
-const PAGES = "kothrix-pages-v1";
+const CACHE = "kothrix-shell-v2";
+const PAGES = "kothrix-pages-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
