@@ -325,7 +325,8 @@
 
 
 /* Soft scroll reveal: rows and cards ease in as they scroll into view (older browsers just show them) */
-@keyframes soft-scroll { from { opacity: 0; transform: translateY(18px) scale(0.98); } to { opacity: 1; transform: none; } }
+/* uses translate/scale/filter (not opacity/transform) so it does not cancel the opening animation */
+@keyframes soft-scroll { from { translate: 0 18px; scale: 0.98; filter: opacity(0); } to { translate: 0 0; scale: 1; filter: none; } }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .anim-soft > * {
