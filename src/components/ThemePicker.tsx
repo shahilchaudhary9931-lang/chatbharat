@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { THEMES, type ThemeDef } from "@/lib/themes";
 import { useTheme } from "@/lib/theme";
@@ -134,7 +134,7 @@ export function ThemePicker({ onClose }: { onClose: () => void }) {
       </div>
 
       {groups.map((g) => (
-        <section key={g.key} className="px-4 pt-5">
+        <section key={g.key} className="px-4 pt-5 anim-soft-pop" style={{ "--sd": `${120 + groups.indexOf(g) * 120}ms` } as CSSProperties}>
           <h2 className="text-[11px] uppercase tracking-wider font-semibold text-muted-foreground mb-3">{g.title}</h2>
           <div className="grid grid-cols-2 gap-3">
             {THEMES.filter((t) => t.group === g.key).map((t) => (
@@ -145,7 +145,7 @@ export function ThemePicker({ onClose }: { onClose: () => void }) {
         </section>
       ))}
 
-      <section className="px-4 pt-6">
+      <section className="px-4 pt-6 anim-soft-pop" style={{ "--sd": "360ms" } as CSSProperties}>
         <h2 className="text-[11px] uppercase tracking-wider font-semibold text-muted-foreground mb-3">Chat themes</h2>
         <WallpaperPicker />
       </section>

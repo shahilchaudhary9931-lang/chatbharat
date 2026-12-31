@@ -297,6 +297,32 @@
   animation: spin-soft 720ms linear infinite;
 }
 
+
+/* Soft settings motion: each section and its rows fade up gently, one after another */
+@keyframes soft-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes soft-pop { from { opacity: 0; transform: scale(0.94); } }
+.anim-soft > * { animation: soft-rise 460ms cubic-bezier(0.22, 0.61, 0.36, 1) both; animation-delay: calc(var(--sd, 0ms) + var(--i, 0ms)); }
+.anim-soft > *:nth-child(1) { --i: 30ms; }
+.anim-soft > *:nth-child(2) { --i: 75ms; }
+.anim-soft > *:nth-child(3) { --i: 120ms; }
+.anim-soft > *:nth-child(4) { --i: 165ms; }
+.anim-soft > *:nth-child(5) { --i: 210ms; }
+.anim-soft > *:nth-child(6) { --i: 255ms; }
+.anim-soft > *:nth-child(7) { --i: 300ms; }
+.anim-soft > *:nth-child(8) { --i: 345ms; }
+.anim-soft > *:nth-child(n+9) { --i: 390ms; }
+.anim-soft-title { animation: soft-rise 420ms cubic-bezier(0.22, 0.61, 0.36, 1) both; animation-delay: var(--sd, 0ms); }
+.anim-soft-pop { animation: soft-pop 480ms cubic-bezier(0.22, 0.61, 0.36, 1) both; animation-delay: var(--sd, 0ms); }
+.anim-soft-sec:nth-of-type(1) { --sd: 0ms; }
+.anim-soft-sec:nth-of-type(2) { --sd: 110ms; }
+.anim-soft-sec:nth-of-type(3) { --sd: 220ms; }
+.anim-soft-sec:nth-of-type(4) { --sd: 330ms; }
+.anim-soft-sec:nth-of-type(5) { --sd: 440ms; }
+.anim-soft-sec:nth-of-type(n+6) { --sd: 520ms; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-soft > *, .anim-soft-title, .anim-soft-pop { animation: none !important; }
+}
+
 /* Respect reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .anim-page, .anim-slide-right, .anim-slide-up,

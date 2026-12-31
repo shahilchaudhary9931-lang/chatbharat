@@ -220,7 +220,7 @@ function Profile() {
       </div>
 
       {/* Fields */}
-      <section className="px-4 space-y-1">
+      <section className="px-4 space-y-1 anim-soft anim-soft-sec">
         <Row icon="👤" label={t("yourName")}>
           {editName ? (
             <div className="flex gap-2">
@@ -312,7 +312,7 @@ function Profile() {
       <div className="h-3" />
 
       {/* Toggles */}
-      <section className="px-4 space-y-1">
+      <section className="px-4 space-y-1 anim-soft anim-soft-sec">
         <Row icon="🌙" label={t("darkMode")}>
           <Switch checked={dark} onChange={setDark} />
         </Row>

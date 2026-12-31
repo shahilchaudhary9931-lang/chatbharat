@@ -41,9 +41,9 @@ export function SettingsRow({
 
 export function Section({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className="mt-2">
-      {title && <div className="px-4 pt-4 pb-1 text-[11px] uppercase tracking-wider font-semibold text-muted-foreground">{title}</div>}
-      <div className="bg-card">{children}</div>
+    <section className="mt-2 anim-soft-sec">
+      {title && <div className="px-4 pt-4 pb-1 text-[11px] uppercase tracking-wider font-semibold text-muted-foreground anim-soft-title">{title}</div>}
+      <div className="bg-card anim-soft">{children}</div>
     </section>
   );
 }
