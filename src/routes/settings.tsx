@@ -44,7 +44,7 @@ function SettingsHub() {
       <Section title="Safety">
         <Link to="/settings/safety"><SettingsRow icon="🛟" title="Safety center" subtitle="Spam, abuse, reports" right={<Chev/>} /></Link>
       </Section>
-      <p className="px-4 pt-6 text-center text-[11px] text-muted-foreground/70">kothrix · build 31 Dec · 6</p>
+      <p className="px-4 pt-6 text-center text-[11px] text-muted-foreground/70">kothrix · build 31 Dec · 7</p>
     </div>
   );
 }

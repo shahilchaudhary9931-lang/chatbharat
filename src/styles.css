@@ -274,6 +274,16 @@
 .anim-bubble-out { transform-origin: 100% 100%; animation: bubble-in-out 300ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both; }
 .anim-bubble-in  { transform-origin: 0% 100%; animation: bubble-in-in  300ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both; }
 
+/* New chat message entrance. Fill is "backwards" (not "both") so the finished animation never locks the bubble's transform. */
+@keyframes kothrix-msg-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.msg-enter { animation: kothrix-msg-in 150ms cubic-bezier(0.22, 1, 0.36, 1) backwards; will-change: transform, opacity; }
+.msg-enter-own { transform-origin: bottom right; }
+.msg-enter-peer { transform-origin: bottom left; }
+@media (prefers-reduced-motion: reduce) { .msg-enter { animation: none; } }
+
 /* Shimmer skeleton */
 @keyframes shimmer {
   0% { background-position: -200% 0; }

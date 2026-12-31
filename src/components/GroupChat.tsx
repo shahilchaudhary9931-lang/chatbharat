@@ -836,7 +836,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           return (
             <div key={m.id} id={`gmsg-${m.id}`} className={`flex flex-col rounded-xl transition-colors duration-500 ${hlId === m.id ? "bg-primary/15" : ""} ${fromMe ? "items-end" : "items-start"}`}>
               <div
-                className={`relative select-none [-webkit-touch-callout:none] ${!fromMe && mentionsName(m.message_text, myName) ? "ring-2 ring-primary/50" : ""} max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? (fromMe ? "anim-bubble-out" : "anim-bubble-in") : ""}`}
+                className={`relative select-none [-webkit-touch-callout:none] ${!fromMe && mentionsName(m.message_text, myName) ? "ring-2 ring-primary/50" : ""} max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${fromMe ? "rounded-br-sm" : "rounded-bl-sm"} ${Date.now() - new Date(m.created_at).getTime() < 4000 ? (fromMe ? "msg-enter msg-enter-own" : "msg-enter msg-enter-peer") : ""}`}
                 style={{
                   background: fromMe ? "var(--color-bubble-out)" : "var(--color-bubble-in)",
                   color: "var(--color-foreground)",
