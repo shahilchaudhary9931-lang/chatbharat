@@ -143,59 +143,6 @@ export function GroupChat({ groupId }: { groupId: string }) {
   useOverscrollStretch(mainRef, { kids: true }); // same soft stretch as the settings pages
   const innerRef = useRef<HTMLDivElement>(null);
 
-  // Soft elastic stretch at the top/bottom of the message list, springing back smoothly.
-  useEffect(() => {
-    const el = mainRef.current;
-    const inner = innerRef.current;
-    if (!el || !inner) return;
-    let startY = 0;
-    let pull = 0;
-    let active = false;
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const apply = (y: number, animate: boolean) => {
-      inner.style.transition = animate ? "transform 380ms cubic-bezier(.22,1,.36,1)" : "none";
-      inner.style.transform = y ? `translateY(${y}px)` : "";
-    };
-    const onStart = (e: TouchEvent) => {
-      startY = e.touches[0].clientY;
-      pull = 0;
-      active = true;
-      inner.style.transition = "none";
-    };
-    const onMove = (e: TouchEvent) => {
-      if (!active || reduce) return;
-      const dy = e.touches[0].clientY - startY;
-      const atTop = el.scrollTop <= 0;
-      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-      if ((atTop && dy > 0) || (atBottom && dy < 0)) {
-        // rubber-band: the further you drag, the harder it resists
-        const sign = dy > 0 ? 1 : -1;
-        pull = sign * Math.min(26, Math.pow(Math.abs(dy), 0.7) * 0.9);
-        if (e.cancelable) e.preventDefault();
-        apply(pull, false);
-      } else if (pull !== 0) {
-        pull = 0;
-        apply(0, true);
-      }
-    };
-    const onEnd = () => {
-      active = false;
-      if (pull !== 0) {
-        pull = 0;
-        apply(0, true);
-      }
-    };
-    el.addEventListener("touchstart", onStart, { passive: true });
-    el.addEventListener("touchmove", onMove, { passive: false });
-    el.addEventListener("touchend", onEnd, { passive: true });
-    el.addEventListener("touchcancel", onEnd, { passive: true });
-    return () => {
-      el.removeEventListener("touchstart", onStart);
-      el.removeEventListener("touchmove", onMove);
-      el.removeEventListener("touchend", onEnd);
-      el.removeEventListener("touchcancel", onEnd);
-    };
-  }, [ready]);
 
   const flash = (t: string) => {
     setToast(t);

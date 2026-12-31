@@ -29,8 +29,8 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
           c.style.willChange = inner ? "scale" : "transform";
           c.style.transformOrigin = `50% ${oy}px`;
           if (inner) { // chats: clearly visible pull — content follows the finger a little and stretches
-            c.style.scale = `1 ${1 + Math.min(Math.abs(x), 0.09)}`;
-            c.style.translate = `0 ${(Math.sign(x) * Math.min(34, Math.abs(x) * 700)).toFixed(1)}px`;
+            c.style.scale = `1 ${1 + Math.min(Math.abs(x) * 2.5, 0.08)}`;
+            c.style.translate = `0 ${(Math.sign(x) * Math.min(56, Math.abs(x) * 2000)).toFixed(1)}px`;
           }
           else c.style.transform = `scaleY(${1 + Math.min(Math.abs(x), 0.04)})`;
         }
