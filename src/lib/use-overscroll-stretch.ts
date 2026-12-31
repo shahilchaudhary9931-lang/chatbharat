@@ -115,7 +115,7 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       if (!touching) return;
       touching = false;
       endTouchY = e.changedTouches?.[0]?.clientY ?? endTouchY;
-      if (Math.abs(endTouchY - startTouchY) > 24) swipedAt = performance.now();
+      if (Math.abs(endTouchY - startTouchY) > 8) swipedAt = performance.now();
     };
     // Chats: a hard flick into the top/bottom gives one quick "jolt" — the messages stretch away from the edge, overshoot a little, and settle
     let joltAnims: Animation[] = [];
@@ -124,7 +124,7 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       if (list.length === 0 || typeof list[0].animate !== "function") return;
       joltAnims.forEach((a) => a.cancel()); joltAnims = [];
       const first = list[0], lastEl = list[list.length - 1];
-      const amp = Math.min(0.16, 0.07 + speed * 0.035); // harder flick, bigger jolt
+      const amp = Math.min(0.16, 0.008 + speed * 0.06); // gentle scroll = gentle effect, hard flick = big jolt
       for (const c of list) {
         const oy = atTopEdge ? first.offsetTop - c.offsetTop : lastEl.offsetTop + lastEl.offsetHeight - c.offsetTop;
         c.style.transformOrigin = `50% ${oy}px`;
@@ -145,7 +145,7 @@ export function useOverscrollStretch(ref: RefObject<HTMLElement | null>, opts: {
       const dt = now - first.t, dy = top - first.y;
       if (dt <= 0) return;
       const speed = Math.abs(dy) / dt; // px per ms
-      if (speed < (inner ? 0.12 : 0.3)) return;
+      if (speed < (inner ? 0.03 : 0.3)) return;
       if (inner && now - swipedAt > 1800) return; // new message / "jump to bottom" auto-scroll: no jolt
       const hitTop = dy < 0 && atTop(el), hitBottom = dy > 0 && atBottom(el);
       if (!hitTop && !hitBottom) return;
