@@ -10,6 +10,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import { isPollText, POLL_PREFIX } from "@/lib/group-poll";
+import { signedAttachmentUrl } from "@/lib/chat-db";
 import { LOCKED_TEXT, myKeys, open, pairKey, seal, type MyKeys } from "@/lib/e2ee";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -169,4 +170,23 @@ export async function openGroupFile(groupId: string, epoch: number, data: ArrayB
   } catch {
     return null;
   }
+}
+
+const blobUrls = new Map<string, string>();
+/** A URL the screen can show: encrypted files are downloaded and opened on this phone. */
+export async function groupAttachmentUrl(groupId: string, path: string): Promise<string | null> {
+  const epoch = groupFileEpoch(path);
+  if (epoch === null) return signedAttachmentUrl(path);
+  const me = await myKeys();
+  if (!me) return null;
+  const id = `${me.userId}|${path}`;
+  const hit = blobUrls.get(id);
+  if (hit) return hit;
+  const signed = await signedAttachmentUrl(path);
+  const res = signed ? await fetch(signed).catch(() => null) : null;
+  const blob = res?.ok ? await openGroupFile(groupId, epoch, await res.arrayBuffer().catch(() => new ArrayBuffer(0))) : null;
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  blobUrls.set(id, url);
+  return url;
 }

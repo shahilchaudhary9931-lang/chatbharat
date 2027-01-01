@@ -21,8 +21,11 @@ import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
 import { Linkify } from "@/components/Linkify";
 import { MediaGallery } from "@/components/MediaGallery";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
-import { attachmentUrl, mergeThread, signedAttachmentUrl } from "@/lib/chat-db";
-import { groupFileEpoch, groupSealErrorText, openGroupFile, openGroupMessage, sealGroupText, uploadGroupFile } from "@/lib/group-e2ee";
+import { mergeThread } from "@/lib/chat-db";
+import { MediaComposer } from "@/components/media/MediaComposer";
+import { MediaViewer } from "@/components/media/MediaViewer";
+import { compressChatImage } from "@/lib/image-compression";
+import { groupAttachmentUrl, groupSealErrorText, openGroupMessage, sealGroupText, uploadGroupFile } from "@/lib/group-e2ee";
 import { useE2ee } from "@/lib/e2ee";
 import { GroupAboutEditor } from "@/components/GroupAboutEditor";
 import { GroupStories } from "@/components/GroupStories";
@@ -39,14 +42,14 @@ import { GameLauncher } from "@/components/games/GameLauncher";
 import { MessageCardModal } from "@/components/MessageCardModal";
 import { SpoilerBlock } from "@/components/chat-extras/Spoiler";
 import { isSpoilerOpen, isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/spoiler";
-import { BarChart3, EyeOff, Pencil, X as XIcon } from "lucide-react";
+import { BarChart3, Download, EyeOff, Paperclip, Pencil, X as XIcon } from "lucide-react";
 import { AnswerBadge, PollBody, PollSheet, TurnIntoPollChip } from "@/components/chat-extras/Poll";
 import { buildPollText, detectPollDraft, isPollText, pollPreview, useGroupAnswers, useGroupPollVotes, type PollData } from "@/lib/group-poll";
 import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHistory";
 import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
 import { tick } from "@/lib/feedback";
 import {
-  addGroupMembers, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
+  addGroupMembers, attachmentLabel, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
   fetchGroupReactions, setGroupReaction, removeGroupReaction, fetchHiddenIds, hideGroupMessage, updateGroupProfile, photoToDataUrl, setMemberRole, MAX_GROUP_ADMINS, getGroupInviteToken, resetGroupInviteToken,
   type GroupInfo, type GroupMessage, type GroupReaction, fetchGroupPins, fetchGroupReads, groupReadAt, pinGroupMessage, touchGroupRead, unpinGroupMessage, type GroupPin, type GroupRead,} from "@/lib/group-db";
@@ -68,21 +71,48 @@ function Sheet({ onClose, children }: { onClose: () => void; children: ReactNode
 
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
-function GroupVoice({ path, groupId }: { path: string; groupId: string }) {
+function GroupAttachment({ m, hi, keys, longPressed }: { m: GroupMessage; hi: boolean; keys: string; longPressed: () => boolean }) {
+  const path = m.attachment_path as string;
+  const type = m.attachment_type ?? "";
   const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [viewer, setViewer] = useState(false);
   useEffect(() => {
-    const epoch = groupFileEpoch(path);
-    if (epoch === null) { void attachmentUrl(path).then(setUrl); return; }
-    let made = "", alive = true;
-    void (async () => {
-      const signed = await signedAttachmentUrl(path);
-      const res = signed ? await fetch(signed).catch(() => null) : null;
-      const blob = res?.ok ? await openGroupFile(groupId, epoch, await res.arrayBuffer()) : null;
-      if (blob && alive) setUrl((made = URL.createObjectURL(blob)));
-    })();
-    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
-  }, [path, groupId]);
-  return <VoicePlayer src={url} />;
+    let alive = true;
+    setFailed(false);
+    void groupAttachmentUrl(m.group_id, path).catch(() => null).then((u) => { if (!alive) return; setUrl(u); setFailed(!u); });
+    return () => { alive = false; };
+  }, [path, m.group_id, keys]);
+  if (type.startsWith("audio/")) return <VoicePlayer src={url} />;
+  if (failed) return <div className="text-xs italic text-muted-foreground mb-1">{hi ? "फ़ाइल नहीं खुली" : "Couldn't open this file"}</div>;
+  const isImg = type.startsWith("image/");
+  if (isImg || type.startsWith("video/")) {
+    if (!url) return <div className="w-56 h-40 rounded-xl bg-muted animate-pulse mb-1" />;
+    return (
+      <>
+        <button type="button" onClick={(e) => { e.stopPropagation(); if (!longPressed()) setViewer(true); }} className="relative block mb-1 w-full">
+          {isImg ? (
+            <img src={url} alt={m.attachment_name ?? "photo"} className="rounded-xl max-h-72 w-full object-cover" />
+          ) : (
+            <>
+              <video src={url} preload="metadata" muted playsInline className="rounded-xl max-h-72 w-full object-cover bg-black" />
+              <span className="absolute inset-0 flex items-center justify-center">
+                <span className="w-14 h-14 rounded-full bg-black/55 flex items-center justify-center text-white text-2xl pl-1">▶</span>
+              </span>
+            </>
+          )}
+        </button>
+        {viewer && <MediaViewer kind={isImg ? "image" : "video"} src={url} name={m.attachment_name} hi={hi} onClose={() => setViewer(false)} />}
+      </>
+    );
+  }
+  return (
+    <a href={url ?? undefined} target="_blank" rel="noreferrer" download={m.attachment_name ?? undefined} className="flex items-center gap-2 rounded-xl bg-muted/70 px-3 py-2 mb-1 min-w-48">
+      <span className="text-2xl">{type === "application/pdf" ? "📕" : "📄"}</span>
+      <span className="text-xs font-medium truncate flex-1">{m.attachment_name}</span>
+      <Download size={16} strokeWidth={2} />
+    </a>
+  );
 }
 
 export function GroupChat({ groupId }: { groupId: string }) {
@@ -132,6 +162,9 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const [editing, setEditing] = useState<GroupMessage | null>(null);
   const [editHist, setEditHist] = useState<MsgEdit[] | null>(null);
   const savedDraft = useRef("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pendingMedia, setPendingMedia] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
   const [pollInit, setPollInit] = useState<PollData | null>(null);
   const { votes: pollVotes, castVote } = useGroupPollVotes(groupId, ready && !!user, user?.id);
@@ -446,30 +479,60 @@ export function GroupChat({ groupId }: { groupId: string }) {
     if (data) setMessages((prev) => prev.map((x) => (x.id === msg.id ? data : x)));
   };
 
-  const sendVoice = async (file: File) => {
+  /** Uploads the file (encrypted), then sends the message that points to it. */
+  const sendFile = async (file: File, name: string, type: string, caption: string) => {
     if (!user) return;
-    let path: string;
-    try { path = await uploadGroupFile(user.id, groupId, file); }
-    catch (err) {
-      flash((hi ? "वॉइस अपलोड नहीं हुआ: " : "Voice upload failed: ") + ((err as { message?: string })?.message ?? ""));
-      throw err;
-    }
+    const path = await uploadGroupFile(user.id, groupId, file);
     const msg: GroupMessage = {
       id: crypto.randomUUID(),
       group_id: groupId,
       sender_id: user.id,
-      message_text: "",
+      message_text: caption,
       created_at: new Date().toISOString(),
       reply_to_id: replyTo?.id ?? null,
       attachment_path: path,
-      attachment_name: file.name,
-      attachment_type: file.type || "audio/webm",
+      attachment_name: name,
+      attachment_type: type,
       deliveryState: "sending",
     };
     setReplyTo(null);
     setMessages((prev) => [...prev, msg]);
     playSound("sent");
     void transmit(msg);
+    toBottom();
+  };
+
+  const sendVoice = async (file: File) => {
+    try { await sendFile(file, file.name, file.type || "audio/webm", ""); }
+    catch (err) {
+      flash((hi ? "वॉइस अपलोड नहीं हुआ: " : "Voice upload failed: ") + ((err as { message?: string })?.message ?? ""));
+      throw err;
+    }
+  };
+
+  const sendMedia = async (file: File, caption: string) => {
+    setUploading(true);
+    try {
+      const isImg = file.type.startsWith("image/");
+      const isVid = file.type.startsWith("video/");
+      const upload = isImg ? await compressChatImage(file) : file;
+      if (upload.size > (isVid ? 40 : 20) * 1024 * 1024) { flash(hi ? "फ़ाइल बहुत बड़ी है (वीडियो 40MB, बाकी 20MB तक)" : "File is too big (video 40MB, others 20MB)"); return; }
+      if (caption.length > 4000) { flash(hi ? "संदेश बहुत लंबा है" : "Message is too long"); return; }
+      await sendFile(upload, isImg ? "photo" : isVid ? "video" : file.name, upload.type || file.type || "application/octet-stream", caption && spoilerOn ? withSpoiler(caption, true) : caption);
+      if (caption) setSpoilerOn(false);
+      setPendingMedia(null);
+    } catch (err) {
+      flash((hi ? "अपलोड नहीं हुआ: " : "Upload failed: ") + ((err as { message?: string })?.message ?? ""));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  /** Photos and videos open the preview (caption, edit) first; other files go straight out. */
+  const onPickFile = (file?: File) => {
+    if (!file) return;
+    if (file.type.startsWith("image/") || file.type.startsWith("video/")) setPendingMedia(file);
+    else void sendMedia(file, "");
   };
 
   const startEdit = (m: GroupMessage) => {
@@ -884,11 +947,11 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   return (
                     <div className="mb-1 rounded-lg border-l-4 border-primary bg-black/5 px-2 py-1 text-xs">
                       <div className="font-semibold text-primary">{q ? (q.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(q.sender_id)) : ""}</div>
-                      <div className="truncate text-muted-foreground">{q ? (isSpoilerText(q.message_text) ? "🫥 Spoiler message" : isPollText(q.message_text) ? pollPreview(q.message_text) : q.message_text || (q.attachment_path ? "🎤 Voice message" : "")) : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
+                      <div className="truncate text-muted-foreground">{q ? (isSpoilerText(q.message_text) ? "🫥 Spoiler message" : isPollText(q.message_text) ? pollPreview(q.message_text) : q.message_text || (q.attachment_path ? attachmentLabel(q.attachment_type) : "")) : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
                     </div>
                   );
                 })()}
-                {m.attachment_path && m.attachment_type?.startsWith("audio/") && <GroupVoice path={m.attachment_path} groupId={groupId} />}
+                {m.attachment_path && <GroupAttachment m={m} hi={hi} keys={e2eeState} longPressed={() => { const l = gLong.current; gLong.current = false; return l; }} />}
                 {answers.has(m.id) && (
                   <AnswerBadge hi={hi} onTap={() => { const qid = answers.get(m.id); if (qid) scrollToMsg(qid); }} />
                 )}
@@ -975,7 +1038,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
           <div className="mb-1 flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2 anim-slide-up">
             <div className="flex-1 min-w-0 border-l-4 border-primary pl-2">
               <div className="text-xs font-semibold text-primary">{replyTo.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(replyTo.sender_id)}</div>
-              <div className="text-xs truncate text-muted-foreground">{isSpoilerText(replyTo.message_text) ? "🫥 Spoiler message" : isPollText(replyTo.message_text) ? pollPreview(replyTo.message_text) : replyTo.message_text || (replyTo.attachment_path ? "🎤 Voice message" : "")}</div>
+              <div className="text-xs truncate text-muted-foreground">{isSpoilerText(replyTo.message_text) ? "🫥 Spoiler message" : isPollText(replyTo.message_text) ? pollPreview(replyTo.message_text) : replyTo.message_text || (replyTo.attachment_path ? attachmentLabel(replyTo.attachment_type) : "")}</div>
             </div>
             <button onClick={() => setReplyTo(null)} className="p-1 text-muted-foreground" aria-label="cancel">✕</button>
           </div>
@@ -1006,7 +1069,25 @@ export function GroupChat({ groupId }: { groupId: string }) {
               onChange={(e) => { setDraft(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 96)}px`; }}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); toBottom(); } }}
               placeholder={spoilerOn ? (hi ? "स्पॉइलर संदेश…" : "Spoiler message…") : (hi ? "संदेश लिखें" : "Type a message")}
-              className="flex-1 bg-transparent outline-none text-sm resize-none max-h-24 overflow-y-auto leading-5"
+              className="flex-1 min-w-0 bg-transparent outline-none text-sm resize-none max-h-24 overflow-y-auto leading-5"
+            />
+            {!editing && (
+              <button
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => fileRef.current?.click()}
+                disabled={uploading}
+                className="ml-2 text-muted-foreground press disabled:opacity-50"
+                aria-label={hi ? "फ़ाइल भेजें" : "Attach file"}
+              >
+                {uploading ? <span className="block w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" /> : <Paperclip size={20} strokeWidth={1.9} />}
+              </button>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              className="hidden"
+              accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
+              onChange={(e) => { onPickFile(e.target.files?.[0]); e.target.value = ""; }}
             />
             <button
               onPointerDown={(e) => e.preventDefault()}
@@ -1042,6 +1123,16 @@ export function GroupChat({ groupId }: { groupId: string }) {
           )}
         </div>
       </div>
+
+      {pendingMedia && (
+        <MediaComposer
+          file={pendingMedia}
+          initialCaption={draft.trim()}
+          hi={hi}
+          onCancel={() => setPendingMedia(null)}
+          onSend={async (f, c) => { setDraft(""); await sendMedia(f, c); }}
+        />
+      )}
 
       <EditHistoryModal edits={editHist} hi={hi} onClose={() => setEditHist(null)} />
 
@@ -1190,7 +1281,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
 
       {user && <GameLauncher roomKey={`grp-${groupId}`} myId={user.id} myName={profile?.username ?? "Player"} open={gamesOpen} onOpenChange={setGamesOpen} hi={hi} />}
 
-      {showGallery && group && <MediaGallery title={group.name} messages={visibleMessages} hi={hi} onClose={() => setShowGallery(false)} />}
+      {showGallery && group && <MediaGallery groupId={groupId} title={group.name} messages={visibleMessages} hi={hi} onClose={() => setShowGallery(false)} />}
 
       {showInfo && group && !adding && !confirm && (
         <Sheet onClose={() => setShowInfo(false)}>

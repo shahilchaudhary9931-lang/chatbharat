@@ -59,6 +59,10 @@ export interface GroupInvite {
 
 export const MAX_GROUP_MEMBERS = 50;
 
+/** One-line label for a message that is only a file. */
+export const attachmentLabel = (type?: string | null) =>
+  type?.startsWith("image/") ? "📷 Photo" : type?.startsWith("video/") ? "🎥 Video" : type?.startsWith("audio/") ? "🎤 Voice message" : "📎 File";
+
 const MSG_COLS_BASE = "id, group_id, sender_id, message_text, created_at, reply_to_id";
 const MSG_COLS_V2 = MSG_COLS_BASE + ", attachment_path, attachment_name, attachment_type";
 // Falls back to the old column list if 18_group_voice.sql has not been run yet.
@@ -144,7 +148,7 @@ export async function fetchMyGroups(userId: string): Promise<GroupConversation[]
       groupId: g.id,
       name: g.name,
       avatar: g.avatar_url ?? null,
-      lastMessage: m ? `${who}: ${isLockText(m.message_text) ? "📍 Location-locked message" : isSpoilerText(m.message_text) ? "🫥 Spoiler message" : isPollText(m.message_text) ? pollPreview(m.message_text) : m.message_text || (m.attachment_path ? "🎤 Voice message" : "")}` : "",
+      lastMessage: m ? `${who}: ${isLockText(m.message_text) ? "📍 Location-locked message" : isSpoilerText(m.message_text) ? "🫥 Spoiler message" : isPollText(m.message_text) ? pollPreview(m.message_text) : m.message_text || (m.attachment_path ? attachmentLabel(m.attachment_type) : "")}` : "",
       lastAt: m?.created_at ?? createdAt.get(g.id) ?? new Date(0).toISOString(),
       unread: unread.get(g.id) ?? 0,
     };
