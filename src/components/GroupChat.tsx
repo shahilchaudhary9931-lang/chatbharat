@@ -871,6 +871,14 @@ export function GroupChat({ groupId }: { groupId: string }) {
             <>
               <div className="fixed inset-0 z-20" onClick={() => setMenuOpen(false)} />
               <div className="absolute right-0 top-11 w-56 rounded-xl bg-card text-foreground border border-border shadow-xl overflow-hidden anim-pop z-30">
+                {!editing && (
+                  <button onClick={() => { setMenuOpen(false); fileRef.current?.click(); }} disabled={uploading} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60 flex items-center gap-2.5 disabled:opacity-50">
+                    <Paperclip size={18} strokeWidth={2} className="text-primary shrink-0" />{hi ? "फ़ोटो, वीडियो या फ़ाइल" : "Photo, video or file"}
+                  </button>
+                )}
+                <button onClick={() => { setMenuOpen(false); openPoll(pollDraft); }} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60 flex items-center gap-2.5">
+                  <BarChart3 size={18} strokeWidth={2} className="text-primary shrink-0" />{hi ? "पोल बनाएँ" : "Create poll"}
+                </button>
                 <button onClick={() => { setMenuOpen(false); setLockOpen(true); }} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60 flex items-center gap-2.5">
                   <Ic e="📍" size={18} className="text-primary shrink-0" />{hi ? "लोकेशन-लॉक संदेश" : "Location-locked message"}
                 </button>
@@ -1016,6 +1024,11 @@ export function GroupChat({ groupId }: { groupId: string }) {
         {unseenMentions.length > 0 && <MentionJump count={unseenMentions.length} dir={jumpDir} onTap={() => scrollToMsg(unseenMentions[0].id)} />}
       </main>
 
+      {uploading && (
+        <div className="flex items-center justify-center gap-2 pb-1 text-xs text-muted-foreground">
+          <span className="block w-3.5 h-3.5 border-2 border-primary border-t-transparent rounded-full animate-spin" />{hi ? "अपलोड हो रहा है…" : "Uploading…"}
+        </div>
+      )}
       <OfflineBar online={online} pending={pendingCount} flushing={flushing} hi={hi} />
       {toast && (
         <div className="text-center text-xs text-destructive pb-1 px-3">{toast}</div>
@@ -1071,17 +1084,6 @@ export function GroupChat({ groupId }: { groupId: string }) {
               placeholder={spoilerOn ? (hi ? "स्पॉइलर संदेश…" : "Spoiler message…") : (hi ? "संदेश लिखें" : "Type a message")}
               className="flex-1 min-w-0 bg-transparent outline-none text-sm resize-none max-h-24 overflow-y-auto leading-5"
             />
-            {!editing && (
-              <button
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading}
-                className="ml-2 text-muted-foreground press disabled:opacity-50"
-                aria-label={hi ? "फ़ाइल भेजें" : "Attach file"}
-              >
-                {uploading ? <span className="block w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" /> : <Paperclip size={20} strokeWidth={1.9} />}
-              </button>
-            )}
             <input
               ref={fileRef}
               type="file"
@@ -1089,14 +1091,6 @@ export function GroupChat({ groupId }: { groupId: string }) {
               accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
               onChange={(e) => { onPickFile(e.target.files?.[0]); e.target.value = ""; }}
             />
-            <button
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => openPoll(pollDraft)}
-              className="ml-2 text-muted-foreground press"
-              aria-label={hi ? "पोल" : "Poll"}
-            >
-              <BarChart3 size={20} strokeWidth={1.9} />
-            </button>
             <button
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => setSpoilerOn((v) => !v)}
