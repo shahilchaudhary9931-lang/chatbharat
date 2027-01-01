@@ -70,16 +70,22 @@ async function sendKey(groupId: string, retry = true): Promise<{ key: CryptoKey;
   pubs.set(me.userId, me.pubJwk);
   if (ids.length > 1 && pubs.size < 2) return { error: "nobody" };
 
-  const last = await db.from("group_keys").select(COLS).eq("group_id", groupId).order("epoch", { ascending: false }).limit(60);
+  // who holds the newest key (SQL 35 function; before it is run, the table itself is readable by members)
+  let last = await db.rpc("group_key_state", { p_group: groupId });
+  if (last.error) last = await db.from("group_keys").select("epoch, user_id, recipient_x").eq("group_id", groupId).order("epoch", { ascending: false }).limit(60);
   if (last.error) return { error: missing(last.error) ? "no_sql" : "net" };
-  const rows = last.data as Row[];
-  const epoch = rows[0]?.epoch ?? 0;
+  const rows = last.data as Pick<Row, "epoch" | "user_id" | "recipient_x">[];
+  const epoch = rows.reduce((m, r) => Math.max(m, r.epoch), 0);
   const now = rows.filter((r) => r.epoch === epoch);
   const same = now.length === pubs.size && now.every((r) => pubs.get(r.user_id)?.x === r.recipient_x);
-  const mine = now.find((r) => r.user_id === me.userId);
-  if (same && mine && pubs.get(mine.sender_id)?.x === mine.sender_pub.x) {
-    const k = await unwrap(me, groupId, mine);
-    if (k) return { key: k.key, epoch };
+  if (same) {
+    const own = await db.from("group_keys").select(COLS).eq("group_id", groupId).eq("epoch", epoch).eq("user_id", me.userId).maybeSingle();
+    if (own.error) return { error: "net" };
+    const mine = own.data as Row | null;
+    if (mine && pubs.get(mine.sender_id)?.x === mine.sender_pub.x) {
+      const k = await unwrap(me, groupId, mine);
+      if (k) return { key: k.key, epoch };
+    }
   }
 
   const next = epoch + 1;
