@@ -320,7 +320,13 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { // the message box is a textarea (no password / card / address bar above the keyboard); it grows with the text
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+  }, [draft]);
   useOverscrollStretch(scrollerRef, { kids: true }); // same soft stretch as the settings pages
 
   // Lock the document so only the message list scrolls; the header can never be dragged away.
@@ -1163,14 +1169,16 @@ export function RealChat({ peerId }: { peerId: string }) {
           )}
           <div className="relative flex items-end gap-2">
             <div className="flex-1 flex items-center bg-card rounded-full px-3 py-2 shadow-sm border border-border gap-2">
-              <input
+              <textarea
+                rows={1}
+                autoComplete="off"
                 ref={inputRef}
                 enterKeyHint="send"
                 value={draft}
                 onChange={(e) => onDraftChange(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void send(); requestAnimationFrame(() => scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: "smooth" })); } }}
                 placeholder={onceOn ? (hi ? "एक बार देखने वाला संदेश…" : "View once message…") : L.placeholder}
-                className="flex-1 bg-transparent outline-none text-sm"
+                className="flex-1 min-w-0 bg-transparent outline-none text-sm resize-none max-h-24 overflow-y-auto leading-5"
               />
               <button
                 onPointerDown={(e) => e.preventDefault()}
