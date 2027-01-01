@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { openViewOnce, parseOnce, type OnceType, type OpenOnceResult } from "@/lib/view-once";
 import { tick } from "@/lib/feedback";
+import { canEncryptTo } from "@/lib/e2ee";
 import { ZoomableImage } from "@/components/media/ZoomableImage";
 
 /** WhatsApp-style "1" in a circle. */
@@ -26,7 +27,7 @@ const LABEL: Record<OnceType, [string, string, string]> = {
 };
 
 /** The placeholder bubble. Receiver: tap to open ONCE. Sender: sees only the status. */
-export function OnceBody({ id, text, fromMe, hi }: { id: string; text: string; fromMe: boolean; hi: boolean }) {
+export function OnceBody({ id, text, fromMe, hi, senderId }: { id: string; text: string; fromMe: boolean; hi: boolean; senderId: string }) {
   const info = parseOnce(text);
   const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,7 +61,9 @@ export function OnceBody({ id, text, fromMe, hi }: { id: string; text: string; f
     setBusy(true);
     setErr("");
     tick();
-    const r = await openViewOnce(id);
+    // it opens only once, so first make sure this phone can decrypt it
+    if (!(await canEncryptTo(senderId))) { setBusy(false); setErr(hi ? "पहले अपना chat password डालें" : "Enter your chat password first"); return; }
+    const r = await openViewOnce(id, senderId);
     setBusy(false);
     if (r.status === "ok") { setContent(r); setOpened(true); return; }
     if (r.status === "opened" || r.status === "gone") { setOpened(true); return; }
@@ -79,7 +82,7 @@ export function OnceBody({ id, text, fromMe, hi }: { id: string; text: string; f
         <OnceIcon size={20} active />{busy ? (hi ? "खुल रहा है…" : "Opening…") : (hi ? hin : en)}
       </button>
       {err && <div className="mt-1 text-[11px] text-destructive">{err}</div>}
-      {content && <OnceViewer content={content} hi={hi} onClose={() => setContent(null)} />}
+      {content && <OnceViewer content={content} hi={hi} onClose={() => { if (content.url?.startsWith("blob:")) URL.revokeObjectURL(content.url); setContent(null); }} />}
     </>
   );
 }

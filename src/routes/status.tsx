@@ -9,6 +9,7 @@ import {
   fetchStatusFeed, signStatusUrls, postStatus, deleteStatus, purgeMyExpired, fetchMyViewers,
   MAX_STATUS_BYTES, type StatusRow, type StatusViewer as Viewer,
 } from "@/lib/status-db";
+import { isSealedStatus, openStatusMedia } from "@/lib/status-e2ee";
 
 export const Route = createFileRoute("/status")({
   head: () => ({
@@ -60,6 +61,9 @@ function StatusPage() {
       fetchMyViewers(mineNewestFirst.map((m) => m.id)),
     ]);
     setUrls(signed);
+    for (const m of mineNewestFirst.filter((x) => isSealedStatus(x.media_path))) {
+      void openStatusMedia(m).then((u) => { if (u) setUrls((prev) => ({ ...prev, [m.media_path]: u })); });
+    }
     setViewers(v);
   };
 

@@ -196,7 +196,7 @@ const MessageRow = memo(function MessageRow({
               </div>
             )}
             {isOnceText(m.message_text) ? (
-              <OnceBody id={m.id} text={m.message_text} fromMe={fromMe} hi={hi} />
+              <OnceBody id={m.id} text={m.message_text} fromMe={fromMe} hi={hi} senderId={m.sender_id} />
             ) : isSpoilerText(m.message_text) ? (
               <SpoilerBlock id={m.id} hide={!fromMe} hi={hi}>
                 {(open) => (
@@ -656,6 +656,12 @@ export function RealChat({ peerId }: { peerId: string }) {
   /** View-once send: the chat row is only a placeholder; the real text / file stays on the server until opened once. */
   const dispatchOnce = async (type: OnceType, a: { body?: string; path?: string; mime?: string }): Promise<boolean> => {
     if (!user || blocked) return false;
+    // the text / caption is encrypted before it leaves the phone
+    if (a.body) {
+      const sealedBody = await encryptDm(peerId, a.body).catch(() => null);
+      if (!sealedBody) { flash(cantSeal(a.body)); return false; }
+      a = { ...a, body: sealedBody };
+    }
     const id = crypto.randomUUID();
     const reply = replyTo;
     const placeholder: ChatMessage = {
@@ -670,7 +676,7 @@ export function RealChat({ peerId }: { peerId: string }) {
     const err = await sendViewOnce({ id, to: peerId, type, ...a, replyTo: reply?.id ?? null });
     if (err) {
       setMessages((prev) => prev.filter((x) => x.id !== id));
-      flash(`${L.cantSend}: ${/function|schema cache/i.test(err) ? "SQL 28 not run" : err.slice(0, 80)}`);
+      flash(`${L.cantSend}: ${/function|schema cache/i.test(err) ? "SQL 28 not run" : /bad body/i.test(err) ? "run SQL 37" : err.slice(0, 80)}`);
       return false;
     }
     setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, deliveryState: undefined } : x)));
@@ -690,7 +696,7 @@ export function RealChat({ peerId }: { peerId: string }) {
     if (onceOn) {
       setDraft("");
       setOnceOn(false);
-      void dispatchOnce("text", { body: text });
+      void dispatchOnce("text", { body: text }).then((ok) => { if (!ok) { setDraft(text); setOnceOn(true); } });
       return;
     }
     const reply = replyTo;
@@ -764,16 +770,16 @@ export function RealChat({ peerId }: { peerId: string }) {
       const isImg = file.type.startsWith("image/");
       const uploadFile = isImg ? await compressChatImage(file) : file;
       if (uploadFile.size > (file.type.startsWith("video/") ? 40 : 20) * 1024 * 1024) { flash(L.tooBig); return; }
-      // view-once stays server-managed (unencrypted); normal photos / videos / files only go out encrypted
-      if (!onceOn && (!(await canEncryptTo(peerId)) || captionText.length > E2EE_MAX_PLAIN)) { flash(cantSeal(captionText)); return; }
-      const path = await uploadAttachment(user.id, uploadFile, onceOn ? undefined : peerId);
+      // photos / videos / files only go out encrypted (view once too)
+      if ((!(await canEncryptTo(peerId)) || captionText.length > E2EE_MAX_PLAIN)) { flash(cantSeal(captionText)); return; }
+      const path = await uploadAttachment(user.id, uploadFile, peerId);
+      if (!isE2eePath(path)) { flash(cantSeal("")); return; }
       if (onceOn && isImg) {
         setOnceOn(false);
         await dispatchOnce("image", { path, mime: uploadFile.type || file.type, body: captionText });
         setPendingMedia(null);
         return;
       }
-      if (!isE2eePath(path)) { flash(cantSeal("")); return; }
       const reply = replyTo;
       setReplyTo(null);
       const sealedFile = isE2eePath(path);
@@ -804,9 +810,9 @@ export function RealChat({ peerId }: { peerId: string }) {
   const sendVoice = async (file: File) => {
     if (!user || blocked) return;
     try {
-      if (!onceOn && !(await canEncryptTo(peerId))) { flash(cantSeal("")); throw new Error("not encrypted"); }
-      const path = await uploadAttachment(user.id, file, onceOn ? undefined : peerId);
-      if (!onceOn && !isE2eePath(path)) { flash(cantSeal("")); throw new Error("not encrypted"); }
+      if (!(await canEncryptTo(peerId))) { flash(cantSeal("")); throw new Error("not encrypted"); }
+      const path = await uploadAttachment(user.id, file, peerId);
+      if (!isE2eePath(path)) { flash(cantSeal("")); throw new Error("not encrypted"); }
       if (onceOn) {
         setOnceOn(false);
         const ok = await dispatchOnce("audio", { path, mime: file.type || "audio/webm" });

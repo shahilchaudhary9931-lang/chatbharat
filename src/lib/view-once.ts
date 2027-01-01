@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { decryptDm, decryptFile, isE2eePath, isE2eeText, LOCKED_TEXT } from "@/lib/e2ee";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -42,7 +43,7 @@ export type OpenOnceResult =
   | { status: "sender"; type: OnceType; opened: boolean };
 
 /** Asks the server to open it. The receiver gets the content exactly once; later calls return "opened". */
-export async function openViewOnce(id: string): Promise<OpenOnceResult> {
+export async function openViewOnce(id: string, senderId: string): Promise<OpenOnceResult> {
   const { data, error } = await db.rpc("open_view_once", { p_id: id });
   if (error || !data) return { status: "error" };
   const r = data as { status: string; type?: OnceType; body?: string | null; path?: string | null; opened?: boolean };
@@ -56,5 +57,16 @@ export async function openViewOnce(id: string): Promise<OpenOnceResult> {
       if (!url) await new Promise((res) => setTimeout(res, 250));
     }
   }
-  return { status: "ok", type: r.type as OnceType, body: r.body ?? null, url };
+  // open the encrypted parts on this phone (the server only ever had ciphertext)
+  if (url && isE2eePath(r.path)) {
+    let blob: Blob | null = null;
+    for (let i = 0; i < 3 && !blob; i++) {
+      const res = await fetch(url).catch(() => null);
+      blob = res?.ok ? await decryptFile(senderId, await res.arrayBuffer().catch(() => new ArrayBuffer(0))) : null;
+    }
+    url = blob ? URL.createObjectURL(blob) : null;
+  }
+  let body = r.body ?? null;
+  if (body && isE2eeText(body)) body = (await decryptDm(senderId, body)) ?? LOCKED_TEXT;
+  return { status: "ok", type: r.type as OnceType, body, url };
 }

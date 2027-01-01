@@ -4,6 +4,7 @@ import { Avatar } from "@/components/Avatar";
 import { useAuth } from "@/lib/auth";
 import { sendDbMessage } from "@/lib/chat-db";
 import { encryptDm } from "@/lib/e2ee";
+import { isSealedStatus, openStatusMedia } from "@/lib/status-e2ee";
 import { timeAgo, type StatusRow, type StatusViewer as Viewer } from "@/lib/status-db";
 
 const IMAGE_MS = 5000;
@@ -33,7 +34,18 @@ export function StatusViewer({ name, avatar, items, urls, startIndex = 0, hi, vi
   const [burst, setBurst] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cur = items[idx];
-  const url = cur ? urls[cur.media_path] : undefined;
+  const sealed = !!cur && isSealedStatus(cur.media_path);
+  const [opened, setOpened] = useState<{ id: string; url: string | null } | null>(null);
+  useEffect(() => {
+    if (!cur || !sealed) return;
+    let alive = true;
+    void openStatusMedia(cur).then((u) => { if (alive) setOpened({ id: cur.id, url: u }); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cur?.id]);
+  const mine = cur && opened?.id === cur.id ? opened : null;
+  const url = !cur ? undefined : sealed ? (mine?.url ?? undefined) : urls[cur.media_path];
+  const cantOpen = !!mine && !mine.url;
 
   const next = () => {
     if (idx < items.length - 1) setIdx(idx + 1);
@@ -124,7 +136,7 @@ export function StatusViewer({ name, avatar, items, urls, startIndex = 0, hi, vi
         onPointerCancel={() => setPaused(false)}
       >
         {!url ? (
-          <div className="text-white/70 text-sm">{hi ? "लोड हो रहा है…" : "Loading…"}</div>
+          <div className="text-white/70 text-sm">{cantOpen ? (hi ? "ये स्टेटस नहीं खुल सका" : "Couldn't open this status") : hi ? "लोड हो रहा है…" : "Loading…"}</div>
         ) : cur.kind === "image" ? (
           <img src={url} alt="" className="max-h-full max-w-full object-contain" />
         ) : (

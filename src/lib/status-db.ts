@@ -3,6 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { compressChatImage } from "@/lib/image-compression";
 import { fetchProfilesByIds } from "@/lib/chat-db";
+import { isSealedStatus, openCaption, postSealedStatus } from "@/lib/status-e2ee";
 
 // The generated Database types don't know the status tables yet, so use a loosely typed handle.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -52,7 +53,7 @@ export async function fetchStatusFeed(
     .limit(300);
   if (error) return { mine: [], groups: [], error: error.message as string };
 
-  const rows = ((data ?? []) as StatusRow[]).filter(isLive);
+  const rows = await Promise.all(((data ?? []) as StatusRow[]).filter(isLive).map(openCaption));
   const mine = rows.filter((r) => r.user_id === myId);
   const others = rows.filter((r) => r.user_id !== myId);
   if (others.length === 0) return { mine, groups: [], error: "" };
@@ -87,6 +88,7 @@ export async function fetchStatusFeed(
 /** Signed (temporary) links for status media, keyed by media_path. */
 export async function signStatusUrls(paths: string[]): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
+  paths = paths.filter((p) => !isSealedStatus(p)); // encrypted ones are opened one by one when shown
   if (paths.length === 0) return out;
   const { data } = await supabase.storage.from(STATUS_BUCKET).createSignedUrls(paths, 3600);
   for (const row of data ?? []) {
@@ -103,19 +105,7 @@ export async function postStatus(
   groupId?: string,
 ): Promise<{ error: string }> {
   const upload = kind === "image" ? await compressChatImage(file) : file;
-  const safe = upload.name.replace(/[^\w.\-]+/g, "_").slice(-60) || "status";
-  const path = `${userId}/${crypto.randomUUID()}-${safe}`;
-  const { error: upErr } = await supabase.storage
-    .from(STATUS_BUCKET)
-    .upload(path, upload, { contentType: upload.type || undefined, upsert: false });
-  if (upErr) return { error: upErr.message };
-
-  const { error } = await db.from("statuses").insert({ kind, caption: caption.slice(0, 300), media_path: path, ...(groupId ? { group_id: groupId } : {}) });
-  if (error) {
-    void supabase.storage.from(STATUS_BUCKET).remove([path]);
-    return { error: error.message as string };
-  }
-  return { error: "" };
+  return postSealedStatus(userId, upload, kind, caption, groupId);
 }
 
 /** Live stories posted inside one group, grouped per poster (oldest first inside each). */
@@ -126,7 +116,7 @@ export async function fetchGroupStories(groupId: string, myId: string): Promise<
     .eq("group_id", groupId)
     .order("created_at", { ascending: true })
     .limit(200);
-  const rows = ((data ?? []) as StatusRow[]).filter(isLive);
+  const rows = await Promise.all(((data ?? []) as StatusRow[]).filter(isLive).map(openCaption));
   if (rows.length === 0) return [];
   const ids = Array.from(new Set(rows.map((r) => r.user_id)));
   const [profMap, { data: seen }] = await Promise.all([
@@ -160,7 +150,7 @@ export async function fetchAllGroupStories(groupIds: string[], myId: string): Pr
     .in("group_id", groupIds)
     .order("created_at", { ascending: true })
     .limit(300);
-  const rows = ((data ?? []) as (StatusRow & { group_id: string })[]).filter(isLive);
+  const rows = await Promise.all(((data ?? []) as (StatusRow & { group_id: string })[]).filter(isLive).map(openCaption));
   if (rows.length === 0) return out;
   const ids = Array.from(new Set(rows.map((r) => r.user_id)));
   const [profMap, { data: seen }] = await Promise.all([
