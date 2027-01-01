@@ -61,6 +61,36 @@ function waitIce(pc: RTCPeerConnection): Promise<void> {
   });
 }
 
+// ---------- video quality ----------
+// "ideal" values: a phone that can't do 720p gives its closest size (e.g. 480p) instead of failing.
+const camera = (facing: "user" | "environment"): MediaTrackConstraints => ({
+  facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 },
+});
+// Steps we move between as the network gets worse / better. `short` = the shorter side of the picture.
+const TIERS = [
+  { short: 720, bitrate: 1_800_000, fps: 30 },
+  { short: 480, bitrate: 800_000, fps: 24 },
+  { short: 270, bitrate: 300_000, fps: 20 },
+];
+const RELAY_MAX_BITRATE = 900_000; // relayed (TURN) calls use the server's data quota
+
+function tuneVideo(pc: RTCPeerConnection, tier: number, relay: boolean) {
+  const sender = pc.getSenders().find((x) => x.track?.kind === "video");
+  if (!sender?.track) return;
+  try {
+    const t = TIERS[tier];
+    const size = sender.track.getSettings();
+    const short = Math.min(size.width ?? t.short, size.height ?? t.short);
+    const prm = sender.getParameters();
+    if (!prm.encodings || prm.encodings.length === 0) prm.encodings = [{}];
+    prm.encodings[0].maxBitrate = relay ? Math.min(t.bitrate, RELAY_MAX_BITRATE) : t.bitrate;
+    prm.encodings[0].maxFramerate = t.fps;
+    prm.encodings[0].scaleResolutionDownBy = Math.max(1, short / t.short);
+    (prm as any).degradationPreference = "balanced";
+    void sender.setParameters(prm).catch(() => {});
+  } catch { /* not supported */ }
+}
+
 function subscribe(ch: RealtimeChannel): Promise<boolean> {
   return new Promise((resolve) => {
     ch.subscribe((s) => {
@@ -85,7 +115,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [seconds, setSeconds] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [needsTap, setNeedsTap] = useState(false);
-  const [stats, setStats] = useState<{ sent: number; recv: number; remote: boolean; micLvl: number; hearLvl: number; route: string } | null>(null);
+  const [stats, setStats] = useState<{ sent: number; recv: number; remote: boolean; micLvl: number; hearLvl: number; route: string; video: string } | null>(null);
   const [altAudio, setAltAudio] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
@@ -100,6 +130,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const connectedAt = useRef(0);
   const peak = useRef({ mic: 0, hear: 0, t: 0 });
   const weak = useRef(0);
+  const good = useRef(0);
+  const tier = useRef(0); // index into TIERS
+  const relay = useRef(false);
+  const flipping = useRef(false);
   const cancelled = useRef<Set<string>>(new Set()); // calls the caller hung up before I even started ringing
 
   const phaseRef = useRef<Phase>("idle");
@@ -229,6 +263,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setInfo(null); setMuted(false); setSeconds(0);
     setLocalStream(null); setRemoteStream(null); setCamOff(false); setVeil(false); setRemoteVeil(false); setSwapped(false);
     facingRef.current = "user";
+    weak.current = 0; good.current = 0; tier.current = 0; relay.current = false;
     setPhase("idle");
   }, []);
 
@@ -258,22 +293,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (!connectedAt.current) connectedAt.current = Date.now();
         if (ringTimer.current) { clearTimeout(ringTimer.current); ringTimer.current = null; }
         setPhase("active");
-        // Keep video light so it survives mobile data: cap bitrate/framerate, protect the voice
+        // start sharp; protect the voice
+        tuneVideo(pc, tier.current, relay.current);
         pc.getSenders().forEach((sd) => {
-          const k = sd.track?.kind;
-          if (!k) return;
+          if (sd.track?.kind !== "audio") return;
           try {
             const prm = sd.getParameters();
             if (!prm.encodings || prm.encodings.length === 0) prm.encodings = [{}];
-            if (k === "video") {
-              prm.encodings[0].maxBitrate = 450_000;
-              prm.encodings[0].maxFramerate = 20;
-              (prm as any).degradationPreference = "maintain-framerate";
-            } else {
-              prm.encodings[0].maxBitrate = 32_000;
-              (prm.encodings[0] as any).priority = "high";
-              (prm.encodings[0] as any).networkPriority = "high";
-            }
+            prm.encodings[0].maxBitrate = 32_000;
+            (prm.encodings[0] as any).priority = "high";
+            (prm.encodings[0] as any).networkPriority = "high";
             void sd.setParameters(prm).catch(() => {});
           } catch { /* not supported */ }
         });
@@ -289,8 +318,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
     try {
       const st = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: video ? { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } } : false,
+        video: video ? camera("user") : false,
       });
+      st.getVideoTracks().forEach((t) => { t.contentHint = "motion"; });
       if (video) setLocalStream(st);
       return st;
     } catch {
@@ -332,6 +362,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const ci: CallInfo = { callId, peerId, peerName, video };
       infoRef.current = ci; setInfo(ci); setPhase("calling");
       const stream = await getMic(video);
+      if (infoRef.current?.callId !== callId) { stream?.getTracks().forEach((t) => t.stop()); setLocalStream(null); return; }
       if (!stream) return cleanup();
       streamRef.current = stream;
       try {
@@ -372,6 +403,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (ringTimer.current) { clearTimeout(ringTimer.current); ringTimer.current = null; }
     setPhase("connecting");
     const stream = await getMic(ci.video);
+    if (infoRef.current?.callId !== ci.callId) { stream?.getTracks().forEach((t) => t.stop()); setLocalStream(null); return; }
     if (!stream) {
       const l = await joinLine(ci.callId);
       void l?.send({ type: "broadcast", event: "decline", payload: {} });
@@ -430,22 +462,36 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const flipCam = async () => {
     const pc = pcRef.current;
-    const old = streamRef.current?.getVideoTracks()[0];
-    if (!pc || !old) return;
-    const want = facingRef.current === "user" ? "environment" : "user";
+    const st = streamRef.current;
+    const old = st?.getVideoTracks()[0];
+    if (!pc || !st || !old || flipping.current) return;
+    flipping.current = true;
+    const prev = facingRef.current;
+    const want = prev === "user" ? "environment" : "user";
+    const sender = pc.getSenders().find((x) => x.track === old) ?? pc.getSenders().find((x) => x.track?.kind === "video");
+    const use = async (facing: "user" | "environment"): Promise<boolean> => {
+      const ns = await navigator.mediaDevices.getUserMedia({ video: camera(facing) });
+      const nt = ns.getVideoTracks()[0];
+      if (pcRef.current !== pc) { nt.stop(); return false; } // the call ended while the camera was opening
+      nt.contentHint = "motion";
+      nt.enabled = !camOff;
+      try { await sender?.replaceTrack(nt); } // same sender: no new track, no renegotiation
+      catch (e) { nt.stop(); throw e; }
+      st.removeTrack(old); st.addTrack(nt);
+      const got = nt.getSettings().facingMode;
+      facingRef.current = got === "user" || got === "environment" ? got : facing;
+      setLocalStream(new MediaStream(st.getTracks())); // new object so the preview refreshes
+      tuneVideo(pc, tier.current, relay.current);
+      return true;
+    };
     try {
       old.stop(); // some phones can't open two cameras at once
-      const ns = await navigator.mediaDevices.getUserMedia({ video: { facingMode: want, width: { ideal: 640 }, height: { ideal: 480 } } });
-      const nt = ns.getVideoTracks()[0];
-      nt.enabled = !camOff;
-      const sender = pc.getSenders().find((x) => x.track?.kind === "video" || x.track === old);
-      await sender?.replaceTrack(nt);
-      const st = streamRef.current!;
-      st.removeTrack(old); st.addTrack(nt);
-      facingRef.current = want;
-      setLocalStream(new MediaStream(st.getTracks())); // new object so the preview refreshes
+      await use(want);
     } catch {
       flash("Couldn't switch the camera.");
+      await use(prev).catch(() => {}); // bring the previous camera back
+    } finally {
+      flipping.current = false;
     }
   };
 
@@ -514,6 +560,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       try {
         let sent = 0, recv = 0, micLvl = 0, hearLvl = 0, route = "?";
         let vLoss = 0, vRtt = 0;
+        let up = "", down = "";
         const rep = await pc.getStats();
         const byId = new Map<string, any>();
         rep.forEach((r) => byId.set(r.id, r));
@@ -521,6 +568,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
           if (r.type === "outbound-rtp" && r.kind === "audio") sent += r.bytesSent ?? 0;
           if (r.type === "inbound-rtp" && r.kind === "audio") { recv += r.bytesReceived ?? 0; hearLvl = Math.max(hearLvl, r.audioLevel ?? 0); }
           if (r.type === "remote-inbound-rtp" && r.kind === "video") { vLoss = Math.max(vLoss, r.fractionLost ?? 0); vRtt = Math.max(vRtt, r.roundTripTime ?? 0); }
+          if (r.type === "outbound-rtp" && r.kind === "video" && r.frameHeight) up = `${Math.min(r.frameWidth, r.frameHeight)}p ${Math.round(r.framesPerSecond ?? 0)}fps ${String(byId.get(r.codecId)?.mimeType ?? "").replace("video/", "")}`;
+          if (r.type === "inbound-rtp" && r.kind === "video" && r.frameHeight) down = `${Math.min(r.frameWidth, r.frameHeight)}p ${Math.round(r.framesPerSecond ?? 0)}fps`;
           if (r.type === "media-source" && r.kind === "audio") micLvl = Math.max(micLvl, r.audioLevel ?? 0);
           if (r.type === "candidate-pair" && (r.selected || (r.nominated && r.state === "succeeded"))) {
             const l = byId.get(r.localCandidateId)?.candidateType;
@@ -528,13 +577,20 @@ export function CallProvider({ children }: { children: ReactNode }) {
             if (l || rm) route = l === "relay" || rm === "relay" ? "relay" : "direct";
           }
         });
-        // Weak network: pause my camera (voice keeps going) instead of letting the whole call drop
-        if (infoRef.current?.video && phaseRef.current === "active") {
-          weak.current = vLoss > 0.12 || vRtt > 1.0 ? weak.current + 1 : 0;
-          if (weak.current >= 4) {
-            weak.current = 0;
-            const vt = streamRef.current?.getVideoTracks()[0];
-            if (vt?.enabled) { vt.enabled = false; setCamOff(true); flash("Weak network: your video is paused. Tap Camera to retry."); }
+        // Adaptive video: lower the quality first; pause the camera only if even the lowest step can't get through
+        const isRelay = route === "relay";
+        if (isRelay !== relay.current) { relay.current = isRelay; tuneVideo(pc, tier.current, isRelay); }
+        const vt = streamRef.current?.getVideoTracks()[0];
+        if (infoRef.current?.video && phaseRef.current === "active" && vt?.enabled) {
+          const bad = vLoss > 0.06 || vRtt > 0.6;
+          weak.current = bad ? weak.current + 1 : 0;
+          good.current = !bad && vLoss < 0.02 && vRtt < 0.35 ? good.current + 1 : 0;
+          if (weak.current >= 4 && tier.current < TIERS.length - 1) {
+            weak.current = 0; tier.current += 1; tuneVideo(pc, tier.current, relay.current);
+          } else if (weak.current >= 6 && (vLoss > 0.12 || vRtt > 1.0)) {
+            weak.current = 0; vt.enabled = false; setCamOff(true); flash("Weak network: your video is paused. Tap Camera to retry.");
+          } else if (good.current >= 12 && tier.current > 0) {
+            good.current = 0; tier.current -= 1; tuneVideo(pc, tier.current, relay.current);
           }
         }
         // keep the loudest level of the last ~4 seconds so a pause in speech doesn't read as "silent"
@@ -542,7 +598,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (now - peak.current.t > 4000) peak.current = { mic: 0, hear: 0, t: now };
         peak.current.mic = Math.max(peak.current.mic, micLvl);
         peak.current.hear = Math.max(peak.current.hear, hearLvl);
-        setStats({ sent: Math.round(sent / 1024), recv: Math.round(recv / 1024), remote: gotRemote.current, micLvl: peak.current.mic, hearLvl: peak.current.hear, route });
+        setStats({ sent: Math.round(sent / 1024), recv: Math.round(recv / 1024), remote: gotRemote.current, micLvl: peak.current.mic, hearLvl: peak.current.hear, route, video: up || down ? `↑ ${up || "–"} · ↓ ${down || "–"} · ${route}` : "" });
         if (audioRef.current && audioRef.current.paused && gotRemote.current) setNeedsTap(true);
       } catch { /* ignore */ }
     }, 1000);
@@ -571,7 +627,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       {phase !== "idle" && phase !== "incoming" && info?.video && (
         <div className="fixed inset-0 z-[90] bg-black text-white anim-page overflow-hidden">
           {/* big picture: the other person (or me, if swapped) */}
-          <VideoEl stream={swapped ? localStream : remoteStream} mirror={swapped && facingRef.current === "user"} muted={swapped}
+          <VideoEl stream={swapped ? localStream : remoteStream} mirror={swapped && facingRef.current === "user"}
             className={`absolute inset-0 w-full h-full object-cover transition-[filter] duration-300 ${(swapped ? veil : remoteVeil) ? "blur-2xl" : ""}`} />
           {!(swapped ? localStream : remoteStream) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3" style={{ background: "linear-gradient(180deg, #1f2937 0%, #0b1220 100%)" }}>
@@ -585,6 +641,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
             <div>
               <h2 className="text-lg font-semibold">{name}</h2>
               <p className="text-xs opacity-80">{status}</p>
+              {stats?.video && <p className="text-[10px] opacity-60">{stats.video}</p>}
             </div>
             <button onClick={toggleVeil} className="px-3 py-1.5 rounded-full bg-white/15 backdrop-blur text-xs font-medium press">
               {veil ? "Show my face" : "Hide my face"}
@@ -592,7 +649,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           </div>
           {/* small picture: tap to swap */}
           <button onClick={() => setSwapped((v) => !v)} className="absolute right-3 top-24 w-24 h-36 rounded-2xl overflow-hidden border border-white/30 shadow-xl bg-black press" aria-label="Swap video">
-            <VideoEl stream={swapped ? remoteStream : localStream} mirror={!swapped && facingRef.current === "user"} muted
+            <VideoEl stream={swapped ? remoteStream : localStream} mirror={!swapped && facingRef.current === "user"}
               className={`w-full h-full object-cover ${(swapped ? remoteVeil : veil) ? "blur-xl" : ""} ${!swapped && camOff ? "opacity-0" : ""}`} />
             {!swapped && camOff && <span className="absolute inset-0 flex items-center justify-center text-[11px] opacity-80">Camera off</span>}
           </button>
@@ -675,7 +732,7 @@ const MicIcon = ({ off }: { off: boolean }) => (
   <svg {...ic}><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4" />{off && <path d="M3 3l18 18" />}</svg>
 );
 
-function VideoEl({ stream, mirror, muted, className }: { stream: MediaStream | null; mirror?: boolean; muted?: boolean; className?: string }) {
+function VideoEl({ stream, mirror, className }: { stream: MediaStream | null; mirror?: boolean; className?: string }) {
   return (
     <video
       ref={(el) => {
@@ -684,7 +741,7 @@ function VideoEl({ stream, mirror, muted, className }: { stream: MediaStream | n
           if (stream) void el.play().catch(() => {});
         }
       }}
-      autoPlay playsInline muted={muted ?? true} className={className}
+      autoPlay playsInline muted className={className} // sound comes from the <audio> element; a second copy here would echo
       style={mirror ? { transform: "scaleX(-1)" } : undefined}
     />
   );
