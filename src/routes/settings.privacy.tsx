@@ -5,6 +5,8 @@ import { SettingsHeader, SettingsRow, Section, Toggle, Pill } from "@/components
 import { usePrivacy, type Audience, type PrivacySettings } from "@/lib/privacy-store";
 import { Ic } from "@/components/AppIcon";
 import { syncPrivacyToServer } from "@/lib/privacy-sync";
+import { SecretLocker } from "@/components/SecretLocker";
+import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/settings/privacy")({
   head: () => ({
@@ -31,6 +33,8 @@ function PrivacyPage() {
   useOverscrollStretch(pageRef, { page: true }); // soft bounce at the top/bottom
   const [p, update] = usePrivacy();
   const [saved, setSaved] = useState(false);
+  const { user } = useAuth();
+  const [lockerOpen, setLockerOpen] = useState(false);
   const patch = (x: Parameters<typeof update>[0]) => {
     update(x);
     setSaved(true);
@@ -116,6 +120,10 @@ function PrivacyPage() {
         </div>
       </Section>
 
+      <Section title="Secret Locker">
+        <SettingsRow icon="🔒" title="Secret Locker" subtitle="Hide photos and videos behind a separate PIN" onClick={() => setLockerOpen(true)} right={<span className="text-muted-foreground">›</span>} />
+      </Section>
+      {lockerOpen && user && <SecretLocker userId={user.id} onClose={() => setLockerOpen(false)} />}
       <Section title="App lock">
         <Link to="/settings/app-lock"><SettingsRow icon="🔐" title="App lock" subtitle="Fingerprint, Face, PIN" right={<span className="text-muted-foreground">›</span>} /></Link>
       </Section>

@@ -89,7 +89,7 @@ export function E2eeSheet({ userId, onClose }: { userId: string; onClose: () => 
         {msg && <div className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${msg.ok ? "bg-primary/15" : "bg-destructive/10 text-destructive"}`}>{msg.text}</div>}
 
         <p className="text-[11px] text-muted-foreground mt-4 leading-snug">
-          Always on: 1-to-1 and group messages, photos, videos, files and voice. Not encrypted: view-once, location-locked messages, status and AI chat.
+          Always on: 1-to-1 and group messages, photos, videos, files, voice, view-once, status and Secret Locker. Not encrypted: location-locked messages and AI chat.
         </p>
 
         <div className="flex gap-2 mt-4 justify-end">

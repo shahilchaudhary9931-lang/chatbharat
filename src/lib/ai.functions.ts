@@ -60,5 +60,5 @@ export const kothrixAiReply = createServerFn({ method: "POST" })
     const raw = json?.choices?.[0]?.message?.content;
     const reply = typeof raw === "string" ? raw.trim() : "";
     if (!reply) throw new Error("The AI sent an empty answer. Please try again.");
-    return { reply: reply.slice(0, 8000), model: json?.model ?? model };
+    return { reply: reply.slice(0, 8000), model: json?.model ?? "" };
   });
