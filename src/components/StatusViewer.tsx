@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Avatar } from "@/components/Avatar";
 import { useAuth } from "@/lib/auth";
 import { sendDbMessage } from "@/lib/chat-db";
+import { encryptDm } from "@/lib/e2ee";
 import { timeAgo, type StatusRow, type StatusViewer as Viewer } from "@/lib/status-db";
 
 const IMAGE_MS = 5000;
@@ -62,7 +63,8 @@ export function StatusViewer({ name, avatar, items, urls, startIndex = 0, hi, vi
     if (!user || !text.trim()) return;
     if (isEmoji) { setBurst(text); setTimeout(() => setBurst(null), 1100); }
     const label = hi ? "स्टेटस पर" : "On your status";
-    const { error } = await sendDbMessage(user.id, cur.user_id, `↩️ ${label}${cur.caption ? ` “${cur.caption.slice(0, 40)}”` : ""}: ${text.trim()}`);
+    const wire = await encryptDm(cur.user_id, `↩️ ${label}${cur.caption ? ` “${cur.caption.slice(0, 40)}”` : ""}: ${text.trim()}`).catch(() => null);
+    const { error } = wire ? await sendDbMessage(user.id, cur.user_id, wire) : { error: new Error("not encrypted") };
     setNote(error ? (hi ? "भेज नहीं पाए" : "Couldn't send") : (hi ? "भेज दिया ✓" : "Sent ✓"));
     setTimeout(() => setNote(null), 1600);
     if (!error && !isEmoji) setDraft("");

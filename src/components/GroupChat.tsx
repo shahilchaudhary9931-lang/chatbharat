@@ -21,7 +21,9 @@ import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
 import { Linkify } from "@/components/Linkify";
 import { MediaGallery } from "@/components/MediaGallery";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
-import { attachmentUrl, mergeThread, uploadAttachment } from "@/lib/chat-db";
+import { attachmentUrl, mergeThread, signedAttachmentUrl } from "@/lib/chat-db";
+import { groupFileEpoch, groupSealErrorText, openGroupFile, openGroupMessage, sealGroupText, uploadGroupFile } from "@/lib/group-e2ee";
+import { useE2ee } from "@/lib/e2ee";
 import { GroupAboutEditor } from "@/components/GroupAboutEditor";
 import { GroupStories } from "@/components/GroupStories";
 import { ShareCardModal } from "@/components/ShareCard";
@@ -66,9 +68,20 @@ function Sheet({ onClose, children }: { onClose: () => void; children: ReactNode
 
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
-function GroupVoice({ path }: { path: string }) {
+function GroupVoice({ path, groupId }: { path: string; groupId: string }) {
   const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => { void attachmentUrl(path).then(setUrl); }, [path]);
+  useEffect(() => {
+    const epoch = groupFileEpoch(path);
+    if (epoch === null) { void attachmentUrl(path).then(setUrl); return; }
+    let made = "", alive = true;
+    void (async () => {
+      const signed = await signedAttachmentUrl(path);
+      const res = signed ? await fetch(signed).catch(() => null) : null;
+      const blob = res?.ok ? await openGroupFile(groupId, epoch, await res.arrayBuffer()) : null;
+      if (blob && alive) setUrl((made = URL.createObjectURL(blob)));
+    })();
+    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
+  }, [path, groupId]);
   return <VoicePlayer src={url} />;
 }
 
@@ -243,7 +256,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
         (payload) => {
           const m = payload.new as GroupMessage;
           if (m.sender_id !== user?.id) playSound("received");
-          setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => (x.id === m.id ? m : x)) : [...prev, m]));
+          void openGroupMessage(m).then((om) => setMessages((prev) => (prev.some((x) => x.id === om.id) ? prev.map((x) => (x.id === om.id ? om : x)) : [...prev, om])));
           markGroupRead(groupId);
         },
       )
@@ -252,7 +265,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
         { event: "UPDATE", schema: "public", table: "group_messages", filter: `group_id=eq.${groupId}` },
         (payload) => {
           const m = payload.new as GroupMessage;
-          setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, message_text: m.message_text } : x)));
+          void openGroupMessage(m).then((om) => setMessages((prev) => prev.map((x) => (x.id === om.id ? { ...x, message_text: om.message_text } : x))));
         },
       )
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "group_messages" }, (payload) => {
@@ -411,6 +424,10 @@ export function GroupChat({ groupId }: { groupId: string }) {
     setPins(await fetchGroupPins(groupId));
   };
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  const e2eeState = useE2ee(user?.id);
+  useEffect(() => { // keys arrived (password entered): re-open locked messages
+    if (e2eeState === "ready") void fetchGroupThread(groupId).then((t) => setMessages((prev) => (prev.length ? t.concat(prev.filter((x) => x.deliveryState)) : prev))).catch(() => {});
+  }, [e2eeState, groupId]);
   const me = group?.members.find((m) => m.user_id === user?.id);
   const isAdmin = me?.role === "admin";
   const activeCount = group?.members.filter((m) => m.status === "active").length ?? 0;
@@ -423,7 +440,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
         return;
       }
       setMessages((prev) => prev.map((x) => (x.id === msg.id ? { ...x, deliveryState: "failed" } : x)));
-      flash((hi ? "भेज नहीं सके: " : "Couldn't send: ") + error);
+      flash((hi ? "भेज नहीं सके: " : "Couldn't send: ") + groupSealErrorText(String(error), hi));
       return;
     }
     if (data) setMessages((prev) => prev.map((x) => (x.id === msg.id ? data : x)));
@@ -432,7 +449,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const sendVoice = async (file: File) => {
     if (!user) return;
     let path: string;
-    try { path = await uploadAttachment(user.id, file); }
+    try { path = await uploadGroupFile(user.id, groupId, file); }
     catch (err) {
       flash((hi ? "वॉइस अपलोड नहीं हुआ: " : "Voice upload failed: ") + ((err as { message?: string })?.message ?? ""));
       throw err;
@@ -479,7 +496,10 @@ export function GroupChat({ groupId }: { groupId: string }) {
     setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, message_text: newText } : x)));
     setEditing(null);
     setDraft(savedDraft.current);
-    const err = await editMessage("group", target.id, newText);
+    const sealed = await sealGroupText(groupId, newText);
+    const err = "wire" in sealed ? await editMessage("group", target.id, sealed.wire)
+      : sealed.error === "no_sql" ? await editMessage("group", target.id, newText)
+      : `error:${groupSealErrorText(sealed.error, hi)}`;
     if (err) {
       setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, message_text: oldText } : x)));
       flash(editErrorText(err, hi));
@@ -868,7 +888,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                     </div>
                   );
                 })()}
-                {m.attachment_path && m.attachment_type?.startsWith("audio/") && <GroupVoice path={m.attachment_path} />}
+                {m.attachment_path && m.attachment_type?.startsWith("audio/") && <GroupVoice path={m.attachment_path} groupId={groupId} />}
                 {answers.has(m.id) && (
                   <AnswerBadge hi={hi} onTap={() => { const qid = answers.get(m.id); if (qid) scrollToMsg(qid); }} />
                 )}

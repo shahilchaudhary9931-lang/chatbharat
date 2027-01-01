@@ -94,7 +94,7 @@ function SecurityPage() {
         <SettingsRow
           icon="🔏"
           title="End-to-end encryption"
-          subtitle={e2ee === "ready" ? "On · 1-to-1 text" : e2ee === "locked" ? "Locked · enter passphrase" : e2ee === "none" ? "Off · tap to turn on" : e2ee === "unsupported" ? "Not available" : "…"}
+          subtitle={e2ee === "ready" ? "Always on" : e2ee === "locked" ? "Enter your chat password" : e2ee === "none" ? "Create your chat password" : e2ee === "unsupported" ? "Check your internet" : "…"}
           onClick={() => setShowE2ee(true)}
           right={<span className="text-muted-foreground">›</span>}
         />

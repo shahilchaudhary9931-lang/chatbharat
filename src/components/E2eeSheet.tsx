@@ -62,7 +62,7 @@ export function E2eeSheet({ userId, onClose }: { userId: string; onClose: () => 
 
         {status === "ready" && !reset && (
           <>
-            <p className="text-sm mt-3">Encryption is on for this phone. When both people have it on, 1-to-1 messages, photos and videos are sent encrypted.</p>
+            <p className="text-sm mt-3">Encryption is always on. Messages go out only when they can be encrypted.</p>
             <p className="text-xs text-muted-foreground mt-2">On a new phone, log in and enter this same passphrase, otherwise old encrypted messages will not open.</p>
             <button onClick={() => setReset(true)} className="mt-4 text-xs font-semibold text-destructive underline">Create new keys (old encrypted messages will not open)</button>
           </>
@@ -89,7 +89,7 @@ export function E2eeSheet({ userId, onClose }: { userId: string; onClose: () => 
         {msg && <div className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${msg.ok ? "bg-primary/15" : "bg-destructive/10 text-destructive"}`}>{msg.text}</div>}
 
         <p className="text-[11px] text-muted-foreground mt-4 leading-snug">
-          Currently encrypted: 1-to-1 text, photos, videos and files. Not yet encrypted: voice messages, groups, view-once, polls and location-lock.
+          Always on: 1-to-1 and group messages, photos, videos, files and voice. Not encrypted: view-once, location-locked messages, status and AI chat.
         </p>
 
         <div className="flex gap-2 mt-4 justify-end">

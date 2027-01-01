@@ -67,7 +67,7 @@ import { isOnceText, ONCE_PREFIX, sendViewOnce, type OnceType } from "@/lib/view
 import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHistory";
 import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
 import { tick } from "@/lib/feedback";
-import { decryptMessage, encryptDm, isE2eePath, E2EE_MAX_PLAIN, peerKeyChanged, acceptPeerKey, useE2ee } from "@/lib/e2ee";
+import { canEncryptTo, getE2eeStatus, decryptMessage, encryptDm, isE2eePath, E2EE_MAX_PLAIN, peerKeyChanged, acceptPeerKey, useE2ee } from "@/lib/e2ee";
 import { compressChatImage } from "@/lib/image-compression";
 
 type ChatMessage = DbMessage & { deliveryState?: "sending" | "failed" };
@@ -562,17 +562,28 @@ export function RealChat({ peerId }: { peerId: string }) {
     }
   };
 
+  const cantSeal = (text: string): string => {
+    if (text.length > E2EE_MAX_PLAIN) return hi ? `संदेश बहुत लंबा है (${E2EE_MAX_PLAIN} अक्षर तक)` : `Message is too long (max ${E2EE_MAX_PLAIN} characters)`;
+    if (getE2eeStatus() !== "ready") return hi ? "Encryption तैयार नहीं, internet देखें या chat password डालें" : "Encryption not ready: check internet or enter your chat password";
+    return hi ? "सामने वाले ने अभी नया ऐप नहीं खोला, इसलिए नहीं भेजा" : "Not sent: they haven't opened the new app yet";
+  };
+
   const transmitText = async (message: ChatMessage) => {
     if (!user) return;
     // A request stuck on a weak connection must not leave "sending" spinning forever: after 20 s it becomes
     // "Not sent" with a Retry button. Same id, so if it did go through, the retry can't make a duplicate.
     const stalled = new Promise<{ data: null; error: { message: string } }>((r) => setTimeout(() => r({ data: null, error: { message: "timeout" } }), 20000));
-    // End-to-end encrypt plain text when both of us have keys; otherwise it goes the old (unencrypted) way.
+    // Text only leaves the phone encrypted. If that isn't possible it is not sent.
     let wire = message.message_text;
     let sealed = false;
-    if (!message.attachment_path && message.message_text.length <= E2EE_MAX_PLAIN) {
+    if (!message.attachment_path) {
       const c = await encryptDm(peerId, message.message_text).catch(() => null);
-      if (c) { wire = c; sealed = true; }
+      if (!c) {
+        setMessages((prev) => prev.map((item) => (item.id === message.id ? { ...item, deliveryState: "failed" } : item)));
+        flash(cantSeal(message.message_text));
+        return;
+      }
+      wire = c; sealed = true;
     }
     const { data: sentRow, error } = await Promise.race([
       sendDbMessage(user.id, peerId, wire, { id: message.id, reply_to_id: message.reply_to_id }),
@@ -625,11 +636,11 @@ export function RealChat({ peerId }: { peerId: string }) {
     setEditing(null);
     setDraft(savedDraft.current);
     let wireText = newText;
-    if (target.e2ee && newText.length <= E2EE_MAX_PLAIN) {
+    if (newText) {
       const c = await encryptDm(peerId, newText).catch(() => null);
       if (!c) {
         setMessages((prev) => prev.map((x) => (x.id === target.id ? { ...x, message_text: oldText } : x)));
-        return flash(hi ? "Encryption abhi available nahi, edit nahi hua" : "Encryption unavailable, edit not saved");
+        return flash(cantSeal(newText));
       }
       wireText = c;
     }
@@ -753,7 +764,8 @@ export function RealChat({ peerId }: { peerId: string }) {
       const isImg = file.type.startsWith("image/");
       const uploadFile = isImg ? await compressChatImage(file) : file;
       if (uploadFile.size > (file.type.startsWith("video/") ? 40 : 20) * 1024 * 1024) { flash(L.tooBig); return; }
-      // view-once stays server-managed (unencrypted); normal photos / videos / files are end-to-end encrypted when both sides have keys
+      // view-once stays server-managed (unencrypted); normal photos / videos / files only go out encrypted
+      if (!onceOn && (!(await canEncryptTo(peerId)) || captionText.length > E2EE_MAX_PLAIN)) { flash(cantSeal(captionText)); return; }
       const path = await uploadAttachment(user.id, uploadFile, onceOn ? undefined : peerId);
       if (onceOn && isImg) {
         setOnceOn(false);
@@ -761,11 +773,16 @@ export function RealChat({ peerId }: { peerId: string }) {
         setPendingMedia(null);
         return;
       }
+      if (!isE2eePath(path)) { flash(cantSeal("")); return; }
       const reply = replyTo;
       setReplyTo(null);
       const sealedFile = isE2eePath(path);
       let wireCaption = captionText;
-      if (sealedFile && captionText && captionText.length <= E2EE_MAX_PLAIN) wireCaption = (await encryptDm(peerId, captionText).catch(() => null)) ?? captionText;
+      if (sealedFile && captionText && captionText.length <= E2EE_MAX_PLAIN) {
+        const c = await encryptDm(peerId, captionText).catch(() => null);
+        if (!c) { flash(cantSeal(captionText)); return; }
+        wireCaption = c;
+      }
       const { data: sentRow, error } = await sendDbMessage(user.id, peerId, wireCaption, {
         reply_to_id: reply?.id ?? null,
         attachment_path: path,
@@ -787,7 +804,9 @@ export function RealChat({ peerId }: { peerId: string }) {
   const sendVoice = async (file: File) => {
     if (!user || blocked) return;
     try {
-      const path = await uploadAttachment(user.id, file);
+      if (!onceOn && !(await canEncryptTo(peerId))) { flash(cantSeal("")); throw new Error("not encrypted"); }
+      const path = await uploadAttachment(user.id, file, onceOn ? undefined : peerId);
+      if (!onceOn && !isE2eePath(path)) { flash(cantSeal("")); throw new Error("not encrypted"); }
       if (onceOn) {
         setOnceOn(false);
         const ok = await dispatchOnce("audio", { path, mime: file.type || "audio/webm" });

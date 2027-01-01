@@ -3,6 +3,7 @@ import { isLockText } from "@/lib/location-lock";
 import { isSpoilerText } from "@/lib/spoiler";
 import { isPollText, pollPreview } from "@/lib/group-poll";
 import { supabase } from "@/integrations/supabase/client";
+import { openGroupMessage, sealGroupText } from "@/lib/group-e2ee";
 import { fetchProfilesByIds, type MiniProfile } from "@/lib/chat-db";
 
 // The generated Database types don't know the group tables yet, so use a loosely typed handle.
@@ -130,6 +131,8 @@ export async function fetchMyGroups(userId: string): Promise<GroupConversation[]
     }
   }
 
+  for (const [gid, m] of last) last.set(gid, await openGroupMessage(m));
+
   const senders = await fetchProfilesByIds(Array.from(last.values()).map((m) => m.sender_id));
   const { data: created } = await db.from("groups").select("id, created_at").in("id", ids);
   const createdAt = new Map(((created ?? []) as { id: string; created_at: string }[]).map((g) => [g.id, g.created_at]));
@@ -207,7 +210,7 @@ export async function fetchGroupThread(groupId: string): Promise<GroupMessage[]>
     .eq("group_id", groupId)
     .order("created_at", { ascending: false })
     .limit(500));
-  return ((data ?? []) as GroupMessage[]).reverse();
+  return Promise.all(((data ?? []) as GroupMessage[]).reverse().map(openGroupMessage));
 }
 
 export async function sendGroupMessage(
@@ -217,16 +220,24 @@ export async function sendGroupMessage(
   replyToId?: string | null,
   attachment?: { path: string; name: string; type: string } | null,
 ) {
+  // Only ciphertext goes to the server. (Before SQL 34 is run there are no group keys yet: send as before.)
+  let wire = text;
+  if (text) {
+    const sealed = await sealGroupText(groupId, text);
+    if ("wire" in sealed) wire = sealed.wire;
+    else if (sealed.error !== "no_sql") return { data: null, error: sealed.error as string };
+  }
   const { data, error } = await withCols((cols) => db
     .from("group_messages")
     .insert({
-      id, group_id: groupId, message_text: text,
+      id, group_id: groupId, message_text: wire,
       ...(replyToId ? { reply_to_id: replyToId } : {}),
       ...(attachment ? { attachment_path: attachment.path, attachment_name: attachment.name, attachment_type: attachment.type } : {}),
     })
     .select(cols)
     .maybeSingle());
-  return { data: (data ?? null) as GroupMessage | null, error: error ? (error.message as string) : "" };
+  // the screen keeps the readable text
+  return { data: data ? ({ ...(data as GroupMessage), message_text: text }) : null, error: error ? (error.message as string) : "" };
 }
 
 export async function deleteGroupMessage(id: string) {

@@ -21,6 +21,7 @@ import { AppLockGate } from "@/components/AppLockGate";
 import { CallProvider } from "@/lib/call";
 import { AuthProvider } from "@/lib/auth";
 import { MessageNotifier } from "@/components/MessageNotifier";
+import { E2eeGate } from "@/components/E2eeGate";
 import { InstallAppPrompt } from "@/components/InstallAppPrompt";
 
 function NotFoundComponent() {
@@ -134,6 +135,7 @@ function RootComponent() {
             </div>
             <UsernameGate />
             <AppLockGate />
+            <E2eeGate />
             <MessageNotifier />
             <InstallAppPrompt />
           </div>

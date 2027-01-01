@@ -229,7 +229,7 @@ export async function attachmentUrl(path: string, peerId?: string): Promise<stri
   if (isE2eePath(path)) return peerId ? decryptedUrl(path, peerId) : null;
   return signedAttachmentUrl(path);
 }
-async function signedAttachmentUrl(path: string): Promise<string | null> {
+export async function signedAttachmentUrl(path: string): Promise<string | null> {
   const now = Date.now();
   const cached = urlCache.get(path);
   if (cached && cached.expiresAt > now + 30_000) return cached.url;

@@ -96,9 +96,10 @@ export function initE2ee(userId: string): Promise<void> {
         return setStatus("locked"); // key was replaced elsewhere: needs the passphrase of the new key
       }
       const { data, error } = await db.from("e2ee_public").select("user_id").eq("user_id", userId).maybeSingle();
-      if (error) return setStatus("unsupported"); // tables missing (SQL 30 not run): chats keep working unencrypted
+      if (error) { initFor = null; return setStatus("unsupported"); } // network or missing tables: try again on the next call
       setStatus(data ? "locked" : "none");
     } catch {
+      initFor = null;
       setStatus("unsupported");
     }
   })();
@@ -331,4 +332,32 @@ export async function forgetLocalKeys(userId: string): Promise<void> {
   } catch { /* ignore */ }
   ctx = null; peerCache.clear(); initFor = null;
   setStatus("locked");
+}
+
+// ---------- building blocks for group keys (group-e2ee.ts) ----------
+export interface MyKeys { userId: string; priv: CryptoKey; pubJwk: JsonWebKey }
+export async function myKeys(): Promise<MyKeys | null> {
+  await settled;
+  return status === "ready" ? ctx : null;
+}
+
+/** Key shared by my private key and another public key, used only to lock group keys. */
+export async function pairKey(priv: CryptoKey, pub: JsonWebKey): Promise<CryptoKey> {
+  const other = await crypto.subtle.importKey("jwk", canon(pub) as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const bits = await crypto.subtle.deriveBits({ name: "ECDH", public: other }, priv, 256);
+  const hk = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: enc.encode("kothrix-e2ee-group-wrap-v1") },
+    hk, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"],
+  );
+}
+
+export async function seal(key: CryptoKey, data: Uint8Array, aad?: string): Promise<{ iv: string; ct: string }> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, ...(aad ? { additionalData: enc.encode(aad) } : {}) }, key, data as BufferSource);
+  return { iv: b64(iv), ct: b64(ct) };
+}
+export async function open(key: CryptoKey, iv: string, ct: string, aad?: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: unb64(iv) as BufferSource, ...(aad ? { additionalData: enc.encode(aad) } : {}) }, key, unb64(ct) as BufferSource));
 }
