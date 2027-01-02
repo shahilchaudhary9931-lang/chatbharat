@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { markContact } from "@/lib/contacts";
 import { useSafetySettings } from "@/lib/safety-settings";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -9,8 +10,8 @@ interface ChatContext { show_card: boolean; report_count?: number; created_at?: 
 const NEW_ACCOUNT_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** Safety card for a first message from someone who is not a contact and has not been replied to (SQL 39). */
-export function ContextCard({ myId, peerId, name, hasIncoming, hasReplied, hasLink, hi, onBlock, onReport, onError }: {
-  myId: string; peerId: string; name: string; hasIncoming: boolean; hasReplied: boolean; hasLink: boolean; hi: boolean;
+export function ContextCard({ myId, peerId, name, hasIncoming, hasReplied, hi, onBlock, onReport, onError }: {
+  myId: string; peerId: string; name: string; hasIncoming: boolean; hasReplied: boolean; hi: boolean;
   onBlock: () => void; onReport: () => void; onError: (text: string) => void;
 }) {
   const [info, setInfo] = useState<{ peer: string; ctx: ChatContext } | null>(null);
@@ -38,6 +39,7 @@ export function ContextCard({ myId, peerId, name, hasIncoming, hasReplied, hasLi
     const { error } = await db.from("user_contacts").insert({ contact_id: peerId });
     setBusy(false);
     if (error && error.code !== "23505") return onError(hi ? "कॉन्टैक्ट नहीं जुड़ा" : "Couldn't add contact");
+    markContact(myId, peerId);
     setInfo({ peer: peerId, ctx: { ...ctx, show_card: false } });
   };
 
@@ -52,11 +54,6 @@ export function ContextCard({ myId, peerId, name, hasIncoming, hasReplied, hasLi
       {(reported || fresh) && (
         <div role="alert" className="mt-2 rounded-lg bg-destructive/10 text-destructive text-xs font-semibold px-2.5 py-1.5">
           ⚠️ {[reported && (hi ? "कई लोगों ने रिपोर्ट किया है" : "Reported by several people"), fresh && (hi ? "नया अकाउंट (3 दिन से कम)" : "New account (less than 3 days old)")].filter(Boolean).join(" · ")}
-        </div>
-      )}
-      {settings.report_spam_links && hasLink && (
-        <div role="alert" className="mt-2 rounded-lg bg-destructive/10 text-destructive text-xs font-semibold px-2.5 py-1.5">
-          🔗 {hi ? "अनजान व्यक्ति ने link भेजा है — सोच-समझकर खोलें" : "Link from someone you don't know — think before opening"}
         </div>
       )}
       <div className="mt-2.5 flex gap-2">

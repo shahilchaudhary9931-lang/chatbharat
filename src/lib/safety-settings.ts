@@ -6,7 +6,7 @@ const db = supabase as any;
 
 export interface SafetySettings {
   report_spam_links: boolean;
-  detect_abuse: boolean;
+  detect_abusive_behavior: boolean;
   report_suspicious: boolean;
   warn_spam_accounts: boolean;
 }
@@ -14,14 +14,24 @@ export type SafetyKey = keyof SafetySettings;
 
 export const SAFETY_DEFAULTS: SafetySettings = {
   report_spam_links: true,
-  detect_abuse: false,
+  detect_abusive_behavior: false,
   report_suspicious: false,
   warn_spam_accounts: true,
 };
 
-/** Per-account safety settings stored in user_safety_settings (SQL 40). */
+// last known choice on this phone, so filters apply before the server answers (and offline)
+const cacheKey = (id: string) => `kothrix_safety_${id}`;
+function readCache(id: string | undefined): SafetySettings {
+  try { return { ...SAFETY_DEFAULTS, ...JSON.parse((id && localStorage.getItem(cacheKey(id))) || "{}") }; }
+  catch { return SAFETY_DEFAULTS; }
+}
+function writeCache(id: string, s: SafetySettings) {
+  try { localStorage.setItem(cacheKey(id), JSON.stringify(s)); } catch { /* storage full or blocked */ }
+}
+
+/** Per-account safety settings stored in user_safety_settings (SQL 41). */
 export function useSafetySettings(userId: string | undefined) {
-  const [settings, setSettings] = useState<SafetySettings>(SAFETY_DEFAULTS);
+  const [settings, setSettings] = useState<SafetySettings>(() => readCache(userId));
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saving, setSaving] = useState<Partial<Record<SafetyKey, boolean>>>({});
   const inFlight = useRef(new Set<SafetyKey>());
@@ -29,12 +39,15 @@ export function useSafetySettings(userId: string | undefined) {
   const load = useCallback(async () => {
     if (!userId) return;
     setStatus("loading");
+    setSettings(readCache(userId));
     try {
       const { data, error } = await db.from("user_safety_settings")
-        .select("report_spam_links,detect_abuse,report_suspicious,warn_spam_accounts")
+        .select("report_spam_links,detect_abusive_behavior,report_suspicious,warn_spam_accounts")
         .eq("user_id", userId).maybeSingle();
       if (error) return setStatus("error");
-      setSettings({ ...SAFETY_DEFAULTS, ...(data ?? {}) });
+      const next = { ...SAFETY_DEFAULTS, ...(data ?? {}) };
+      setSettings(next);
+      writeCache(userId, next);
       setStatus("ready");
     } catch {
       setStatus("error");
@@ -55,6 +68,7 @@ export function useSafetySettings(userId: string | undefined) {
       ok = !error;
     } catch { ok = false; }
     if (!ok) setSettings((s) => ({ ...s, [key]: !value }));
+    else writeCache(userId, { ...readCache(userId), [key]: value });
     inFlight.current.delete(key);
     setSaving((s) => ({ ...s, [key]: false }));
     return ok;

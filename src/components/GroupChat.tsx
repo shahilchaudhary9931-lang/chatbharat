@@ -4,7 +4,7 @@ import { readPrivacy } from "@/lib/privacy-store";
 import { NewMessagesChip, OfflineBar, RetryPill } from "@/components/chat-extras/Reliability";
 import { useOnline } from "@/lib/use-online";
 import { useStickyBottom } from "@/lib/use-sticky-bottom";
-import { MessageExtras, ReactBurst } from "@/components/chat-extras/MessageExtras";
+import { ReactBurst } from "@/components/chat-extras/MessageExtras";
 import { getDraftText, setDraftText } from "@/lib/drafts";
 import { getQuickEmoji, useTapGesture } from "@/lib/use-tap-gesture";
 import { Ic } from "@/components/AppIcon";
@@ -18,7 +18,6 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { Avatar } from "@/components/Avatar";
 import { MemberPicker, type PickProfile } from "@/components/MemberPicker";
-import { Linkify } from "@/components/Linkify";
 import { MediaGallery } from "@/components/MediaGallery";
 import { VoicePlayer, VoiceRecorder } from "@/components/VoiceNote";
 import { mergeThread } from "@/lib/chat-db";
@@ -40,6 +39,10 @@ import { useChatWallpaper } from "@/lib/chat-wallpaper";
 import { hueFor } from "@/lib/call-log";
 import { GameLauncher } from "@/components/games/GameLauncher";
 import { MessageCardModal } from "@/components/MessageCardModal";
+import { SafeMessage, type SafetyContext } from "@/components/safety/SafeMessage";
+import { useContactIds } from "@/lib/contacts";
+import { useSafetySettings } from "@/lib/safety-settings";
+import { checkMessage } from "@/lib/safetyFilters";
 import { SpoilerBlock } from "@/components/chat-extras/Spoiler";
 import { isSpoilerOpen, isSpoilerText, stripSpoiler, withSpoiler } from "@/lib/spoiler";
 import { BarChart3, Download, EyeOff, Paperclip, Pencil, X as XIcon } from "lucide-react";
@@ -125,6 +128,9 @@ export function GroupChat({ groupId }: { groupId: string }) {
 
   const [group, setGroup] = useState<GroupInfo | null>(null);
   const [messages, setMessages] = useState<GroupMessage[]>([]);
+  const { settings: safetySettings } = useSafetySettings(user?.id);
+  const contacts = useContactIds(user?.id);
+  const safety: SafetyContext = { myId: user?.id ?? "", contacts, settings: safetySettings };
   const [ready, setReady] = useState(false);
   const [missing, setMissing] = useState(false);
   const [draft, setDraft] = useState(() => getDraftText(`grp:${groupId}`));
@@ -955,7 +961,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   return (
                     <div className="mb-1 rounded-lg border-l-4 border-primary bg-black/5 px-2 py-1 text-xs">
                       <div className="font-semibold text-primary">{q ? (q.sender_id === user?.id ? (hi ? "आप" : "You") : nameOf(q.sender_id)) : ""}</div>
-                      <div className="truncate text-muted-foreground">{q ? (isSpoilerText(q.message_text) ? "🫥 Spoiler message" : isPollText(q.message_text) ? pollPreview(q.message_text) : q.message_text || (q.attachment_path ? attachmentLabel(q.attachment_type) : "")) : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
+                      <div className="truncate text-muted-foreground">{q ? ((safety.settings.detect_abusive_behavior && checkMessage(q.message_text, { fromMe: q.sender_id === user?.id, unknownSender: false, reportSpamLinks: false, detectAbusive: true }).hide) ? (hi ? "छुपा हुआ संदेश" : "Hidden message") : isSpoilerText(q.message_text) ? "🫥 Spoiler message" : isPollText(q.message_text) ? pollPreview(q.message_text) : q.message_text || (q.attachment_path ? attachmentLabel(q.attachment_type) : "")) : (hi ? "संदेश उपलब्ध नहीं" : "Message unavailable")}</div>
                     </div>
                   );
                 })()}
@@ -975,19 +981,15 @@ export function GroupChat({ groupId }: { groupId: string }) {
                   <SpoilerBlock id={m.id} hide={!fromMe} hi={hi}>
                     {(open) => (
                       <>
-                        <span className="whitespace-pre-wrap break-words"><Linkify text={stripSpoiler(m.message_text)} /></span>
-                        {open && stripSpoiler(m.message_text) && <MessageExtras text={stripSpoiler(m.message_text)} hi={hi} />}
+                        <SafeMessage id={m.id} text={stripSpoiler(m.message_text)} senderId={m.sender_id} safety={safety} hi={hi} extras={open} />
                       </>
                     )}
                   </SpoilerBlock>
                 ) : isLockText(m.message_text) ? (
                   <LockedBody kind="group" id={m.id} text={m.message_text} hi={hi} />
                 ) : m.message_text && (
-                  <span className="whitespace-pre-wrap break-words">
-                    <Linkify text={m.message_text} />
-                  </span>
+                  <SafeMessage id={m.id} text={m.message_text} senderId={m.sender_id} safety={safety} hi={hi} />
                 )}
-                {!isLockText(m.message_text) && !isSpoilerText(m.message_text) && !isPollText(m.message_text) && m.message_text && <MessageExtras text={m.message_text} hi={hi} />}
                 {burstId === m.id && <ReactBurst emoji={getQuickEmoji()} />}
                 <span className="ml-2 float-right text-[10px] text-muted-foreground mt-1.5">
                   {!!edits.get(m.id)?.length && <><EditedBadge hi={hi} onOpen={() => { if (isSpoilerText(m.message_text) && !fromMe && !isSpoilerOpen(m.id)) return; setEditHist(edits.get(m.id) ?? null); }} /> · </>}

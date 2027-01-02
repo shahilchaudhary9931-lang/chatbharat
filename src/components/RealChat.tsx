@@ -1,8 +1,12 @@
 import { NewMessagesChip, OfflineBar, RetryPill } from "@/components/chat-extras/Reliability";
+import { SafeMessage, type SafetyContext } from "@/components/safety/SafeMessage";
+import { useContactIds } from "@/lib/contacts";
+import { useSafetySettings } from "@/lib/safety-settings";
+import { checkMessage } from "@/lib/safetyFilters";
 import { ContextCard } from "@/components/ContextCard";
 import { useOnline } from "@/lib/use-online";
 import { useStickyBottom } from "@/lib/use-sticky-bottom";
-import { MessageExtras, ReactBurst } from "@/components/chat-extras/MessageExtras";
+import { ReactBurst } from "@/components/chat-extras/MessageExtras";
 import { getDraftText, setDraftText } from "@/lib/drafts";
 import { getQuickEmoji, useTapGesture } from "@/lib/use-tap-gesture";
 import { Ic } from "@/components/AppIcon";
@@ -49,7 +53,6 @@ import { useIsOnline } from "@/lib/presence";
 import { readPrivacy } from "@/lib/privacy-store";
 import { useChatWallpaper } from "@/lib/chat-wallpaper";
 import { WallpaperPicker } from "@/components/WallpaperPicker";
-import { Linkify } from "@/components/Linkify";
 import { useCall } from "@/lib/call";
 import { stampOf } from "@/lib/stamp";
 import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
@@ -162,12 +165,13 @@ type RowProps = {
   edits?: MsgEdit[];
   onShowEdits: (e: MsgEdit[]) => void;
   hi: boolean;
+  safety: SafetyContext;
 };
 
 // One chat bubble. Memoised so typing in the composer doesn't re-render every message.
 const MessageRow = memo(function MessageRow({
   m, fromMe, quoted, quotedMine, shownName, highlighted, pinned, rxEmoji, rxCount, receipts, animate, L,
-  onPress, onCancel, onActions, onRetry, onTap, burst, edits, onShowEdits, hi,
+  onPress, onCancel, onActions, onRetry, onTap, burst, edits, onShowEdits, hi, safety,
 }: RowProps) {
   return (
     <div id={`msg-${m.id}`} className={`flex rounded-xl transition-colors duration-500 ${highlighted ? "bg-primary/15" : ""} ${fromMe ? "justify-end" : "justify-start"}`}>
@@ -193,7 +197,7 @@ const MessageRow = memo(function MessageRow({
             {quoted && (
               <div className="mb-1 rounded-lg bg-black/5 border-l-4 border-primary px-2 py-1 text-xs">
                 <div className="font-semibold text-primary">{quotedMine ? L.you : shownName}</div>
-                <div className="truncate text-muted-foreground">{previewOf(quoted)}</div>
+                <div className="truncate text-muted-foreground">{(safety.settings.detect_abusive_behavior && checkMessage(quoted.message_text, { fromMe: quotedMine, unknownSender: false, reportSpamLinks: false, detectAbusive: true }).hide) ? (hi ? "छुपा हुआ संदेश" : "Hidden message") : previewOf(quoted)}</div>
               </div>
             )}
             {isOnceText(m.message_text) ? (
@@ -205,8 +209,7 @@ const MessageRow = memo(function MessageRow({
                     <Attachment m={m} />
                     {stripSpoiler(m.message_text) && (
                       <>
-                        <span className="whitespace-pre-wrap break-words"><Linkify text={stripSpoiler(m.message_text)} /></span>
-                        {open && <MessageExtras text={stripSpoiler(m.message_text)} hi={hi} />}
+                        <SafeMessage id={m.id} text={stripSpoiler(m.message_text)} senderId={m.sender_id} safety={safety} hi={hi} extras={open} />
                       </>
                     )}
                   </>
@@ -217,7 +220,7 @@ const MessageRow = memo(function MessageRow({
                 <Attachment m={m} />
                 {isLockText(m.message_text)
                   ? <LockedBody kind="dm" id={m.id} text={m.message_text} hi={hi} />
-                  : m.message_text && <><span className="whitespace-pre-wrap break-words"><Linkify text={m.message_text} /></span><MessageExtras text={m.message_text} hi={hi} /></>}
+                  : m.message_text && <SafeMessage id={m.id} text={m.message_text} senderId={m.sender_id} safety={safety} hi={hi} />}
               </>
             )}
           </>
@@ -262,6 +265,9 @@ export function RealChat({ peerId }: { peerId: string }) {
   const e2eeState = useE2ee(user?.id);
   useEffect(() => { if (e2eeState === "ready") refetchRef.current(); }, [e2eeState]); // keys arrived: re-open locked messages
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const { settings: safetySettings } = useSafetySettings(user?.id);
+  const contacts = useContactIds(user?.id);
+  const safety = useMemo<SafetyContext>(() => ({ myId: user?.id ?? "", contacts, settings: safetySettings }), [user?.id, contacts, safetySettings]);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [showGallery, setShowGallery] = useState(false);
   const [pins, setPins] = useState<Pin[]>([]);
@@ -1090,7 +1096,6 @@ export function RealChat({ peerId }: { peerId: string }) {
           hi={hi}
           hasIncoming={messages.some((m) => m.sender_id === peerId)}
           hasReplied={messages.some((m) => m.sender_id === user.id && !m.deliveryState)}
-          hasLink={messages.some((m) => m.sender_id === peerId && /https?:\/\/|\bwww\./i.test(m.message_text))}
           onBlock={() => void toggleBlock()}
           onReport={() => setReporting(true)}
           onError={flash}
@@ -1122,6 +1127,7 @@ export function RealChat({ peerId }: { peerId: string }) {
           const rx = reactionsOf(m.id);
           return (
             <MessageRow
+              safety={safety}
               key={m.id}
               hi={hi}
               m={m}

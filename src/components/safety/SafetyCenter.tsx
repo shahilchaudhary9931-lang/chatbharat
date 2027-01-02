@@ -18,18 +18,17 @@ type Open = null | SafetyKey | "blocked" | "report" | "guide";
 
 const PROTECTIONS: { key: SafetyKey; icon: typeof Link2; title: string; sub: string; info: string[] }[] = [
   {
-    key: "report_spam_links", icon: Link2, title: "Report spam links", sub: "Link caution for unknown senders",
+    key: "report_spam_links", icon: Link2, title: "Report spam links", sub: "Block links from unknown senders",
     info: [
-      "When on: if someone who is not in your contacts, and whom you haven't replied to, sends a link, the card at the top of the chat warns you.",
+      "When on: a link from someone who is not in your contacts can't be tapped and shows a yellow caution banner.",
       "The check happens on your phone. Links are not scanned for viruses, and nothing is reported automatically. Use Report in that chat to report the person.",
     ],
   },
   {
-    key: "detect_abuse", icon: Frown, title: "Detect abusive behavior", sub: "No automatic filter yet",
+    key: "detect_abusive_behavior", icon: Frown, title: "Detect abusive behavior", sub: "Blur offensive words",
     info: [
-      "Phone filter: not available yet. Server filter: not possible for encrypted chats, because the server cannot read them.",
-      "This switch only saves your preference. It does not block or hide any message today.",
-      "If someone abuses you, open the chat and use Report or Block.",
+      "When on: messages from others that contain words on a built-in Hindi and English list are blurred until you tap them.",
+      "The check happens on your phone. A word list misses many things and can hide harmless messages. It does not report anyone.",
     ],
   },
   {
