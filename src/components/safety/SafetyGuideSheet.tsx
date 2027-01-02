@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, KeyRound, Lock, SearchCheck } from "lucide-react";
+import { ChevronDown, KeyRound, Link2, Lock, SearchCheck, ShieldCheck } from "lucide-react";
 import { Sheet } from "./Sheet";
 
 const SIGNS = [
@@ -16,6 +16,20 @@ const E2EE = [
   "Not encrypted: location-locked messages, Kothrix AI chat, older messages, group names, reactions, profile and group photos.",
   "The server can still see who messaged whom, when, file type, size and document file names.",
   "Use a strong chat password that you don't use anywhere else.",
+];
+
+const LINKS = [
+  "Read the part just before the first single “/”. In sbi.co.in.verify-kyc.top the real site is verify-kyc.top.",
+  "Short links (bit.ly, tinyurl) hide where they go.",
+  "A bank will not ask for your PIN or OTP through a link.",
+  "Don't install APK files sent in chat.",
+];
+
+const BACKUP = [
+  "Your chat password protects the encrypted key backup. Keep it somewhere safe and never share it.",
+  "Without it, old messages can't be opened on a new phone.",
+  "Screenshots and forwarded copies are not protected by kothrix.",
+  "Turn on App lock, and sign out devices you no longer use.",
 ];
 
 const RECOVERY = [
@@ -59,6 +73,8 @@ export function SafetyGuideSheet({ onClose }: { onClose: () => void }) {
           <p className="mt-2 text-xs text-muted-foreground">Lost money to online fraud in India? Call 1930 or visit cybercrime.gov.in.</p>
         </>
       ))}
+      {panel("links", "Spot fake links", Link2, <ul className="list-disc pl-5 space-y-1.5">{LINKS.map((t) => <li key={t}>{t}</li>)}</ul>)}
+      {panel("backup", "Secure your chat backup", ShieldCheck, <ul className="list-disc pl-5 space-y-1.5">{BACKUP.map((t) => <li key={t}>{t}</li>)}</ul>)}
       {panel("e2ee", "Encryption tips", Lock, (
         <ul className="list-disc pl-5 space-y-1.5">{E2EE.map((t) => <li key={t}>{t}</li>)}</ul>
       ))}

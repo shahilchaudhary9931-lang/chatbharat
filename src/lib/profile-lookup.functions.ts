@@ -58,6 +58,16 @@ export const getChatProfile = createServerFn({ method: "POST" })
     }
     if (!profile) return profile;
 
+    // Either side has blocked the other: no "about" or "last seen".
+    const { data: blocks } = await supabaseAdmin
+      .from("user_blocks")
+      .select("blocker_id")
+      .or(
+        `and(blocker_id.eq.${context.userId},blocked_id.eq.${data.profileId}),and(blocker_id.eq.${data.profileId},blocked_id.eq.${context.userId})`,
+      )
+      .limit(1);
+    if (blocks?.length) return { ...profile, about: null, last_seen: null, presenceHidden: true };
+
     // Strangers only get the basics. "About" and "last seen" are shared once the two have chatted.
     const { data: shared } = await supabaseAdmin
       .from("messages")

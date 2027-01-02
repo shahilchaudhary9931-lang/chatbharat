@@ -15,7 +15,7 @@ export type SafetyKey = keyof SafetySettings;
 export const SAFETY_DEFAULTS: SafetySettings = {
   report_spam_links: true,
   detect_abusive_behavior: false,
-  report_suspicious: false,
+  report_suspicious: true,
   warn_spam_accounts: true,
 };
 

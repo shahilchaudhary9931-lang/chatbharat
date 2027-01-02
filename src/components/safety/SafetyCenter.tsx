@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { Section } from "@/components/SettingsShell";
 import { supabase } from "@/integrations/supabase/client";
+import { deviceName } from "@/lib/device";
 import { useAuth } from "@/lib/auth";
 import { useSafetySettings, type SafetyKey } from "@/lib/safety-settings";
 import { useOverscrollStretch } from "@/lib/use-overscroll-stretch";
@@ -18,29 +19,29 @@ type Open = null | SafetyKey | "blocked" | "report" | "guide";
 
 const PROTECTIONS: { key: SafetyKey; icon: typeof Link2; title: string; sub: string; info: string[] }[] = [
   {
-    key: "report_spam_links", icon: Link2, title: "Report spam links", sub: "Block links from unknown senders",
+    key: "report_spam_links", icon: Link2, title: "Report spam links", sub: "Check links from unknown senders",
     info: [
-      "When on: a link from someone who is not in your contacts can't be tapped and shows a yellow caution banner.",
+      "When on: a link from someone who is not in your contacts asks for confirmation before it opens. Risky-looking links get a red warning.",
       "The check happens on your phone. Links are not scanned for viruses, and nothing is reported automatically. Use Report in that chat to report the person.",
     ],
   },
   {
     key: "detect_abusive_behavior", icon: Frown, title: "Detect abusive behavior", sub: "Blur offensive words",
     info: [
-      "When on: messages from others that contain words on a built-in Hindi and English list are blurred until you tap them.",
+      "When on: messages from others that contain words on a built-in Hindi and English list are blurred until you tap them. For non-contacts you also get Report and Block.",
       "The check happens on your phone. A word list misses many things and can hide harmless messages. It does not report anyone.",
     ],
   },
   {
-    key: "report_suspicious", icon: ShieldAlert, title: "Report suspicious activity", sub: "Check your sign-in activity",
+    key: "report_suspicious", icon: ShieldAlert, title: "Report suspicious activity", sub: "New sign-in alerts",
     info: [
-      "This switch saves your preference. Nothing is sent to anyone automatically.",
+      "When on: your other devices show a banner when your account is signed in somewhere new. Nothing is sent to anyone else.",
     ],
   },
   {
     key: "warn_spam_accounts", icon: AlertTriangle, title: "Warnings for spam accounts", sub: "Reported or very new accounts",
     info: [
-      "When on, the card for an unknown sender shows a warning if 3 or more different people have reported them, or the account is less than 3 days old.",
+      "When on, the chat header and the card for an unknown sender show a warning if 3 or more different people have reported them, or the account is less than 3 days old.",
       "A warning is not proof, and no warning does not mean the person is safe.",
     ],
   },
@@ -48,7 +49,7 @@ const PROTECTIONS: { key: SafetyKey; icon: typeof Link2; title: string; sub: str
 
 const rowClass = "flex-1 min-w-0 flex items-center gap-4 py-3.5 pl-4 text-left press active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60";
 
-function RowBody({ icon: Icon, title, sub }: { icon: typeof Link2; title: string; sub?: string }) {
+function RowBody({ icon: Icon, title, sub, active }: { icon: typeof Link2; title: string; sub?: string; active?: boolean }) {
   return (
     <>
       <span className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center" style={{ background: "color-mix(in oklab, var(--color-primary) 15%, transparent)" }}>
@@ -56,6 +57,7 @@ function RowBody({ icon: Icon, title, sub }: { icon: typeof Link2; title: string
       </span>
       <span className="flex-1 min-w-0">
         <span className="block text-[15px] font-medium truncate">{title}</span>
+        {active && <span className="inline-block rounded-full bg-green-600 px-1.5 py-px text-[10px] font-semibold text-white">Active</span>}
         {sub && <span className="block text-xs text-muted-foreground mt-0.5 truncate">{sub}</span>}
       </span>
     </>
@@ -77,7 +79,14 @@ function SessionAudit({ notify }: { notify: (text: string) => void }) {
   const [busy, setBusy] = useState(false);
   const when = (v?: string) => (v ? new Date(v).toLocaleString() : "Not available");
   const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
-  const device = `${/Android/i.test(ua) ? "Android" : /iPhone|iPad/i.test(ua) ? "iPhone/iPad" : /Windows/i.test(ua) ? "Windows" : /Mac/i.test(ua) ? "Mac" : "Unknown device"} · ${/Edg\//.test(ua) ? "Edge" : /Firefox/.test(ua) ? "Firefox" : /Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "Browser"}`;
+  const [logins, setLogins] = useState<{ id: string; user_agent: string; created_at: string }[] | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    void (supabase as any).from("login_history").select("id,user_agent,created_at")
+      .eq("user_id", user?.id).order("created_at", { ascending: false }).limit(10)
+      .then(({ data }: { data: typeof logins }) => setLogins(data));
+  }, [user?.id]);
+  const device = deviceName(ua);
 
   const signOutOthers = async () => {
     setBusy(true);
@@ -103,7 +112,17 @@ function SessionAudit({ notify }: { notify: (text: string) => void }) {
           </div>
         ))}
       </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">A list of your other devices and their locations is not available. If you don't recognise the last sign-in, sign out other devices and change your password.</p>
+      {!!logins?.length && (
+        <>
+          <div className="mt-3 text-xs font-semibold">Recent sign-ins</div>
+          {logins.map((l) => (
+            <div key={l.id} className="flex justify-between gap-3 py-1 text-xs">
+              <span>{deviceName(l.user_agent)}</span><span className="text-muted-foreground">{new Date(l.created_at).toLocaleString()}</span>
+            </div>
+          ))}
+        </>
+      )}
+      <p className="mt-2 text-[11px] text-muted-foreground">If you don't recognise a sign-in, sign out other devices and change your password.</p>
       <button type="button" disabled={busy} onClick={() => (confirm ? void signOutOthers() : setConfirm(true))} className="mt-3 w-full py-2.5 rounded-full border border-destructive text-destructive text-sm font-semibold press active:scale-[0.99] disabled:opacity-50">
         {busy ? "Signing out…" : confirm ? "Tap again to confirm" : "Sign out other devices"}
       </button>
@@ -183,7 +202,7 @@ export function SafetyCenter() {
           {PROTECTIONS.map((p) => (
             <div key={p.key} className="flex items-stretch border-b border-border/60">
               <button type="button" aria-haspopup="dialog" onClick={() => setOpen(p.key)} className={rowClass}>
-                <RowBody icon={p.icon} title={p.title} sub={p.sub} />
+                <RowBody icon={p.icon} title={p.title} sub={p.sub} active={status === "ready" && settings[p.key]} />
               </button>
               {switchButton(p.key, p.title)}
             </div>

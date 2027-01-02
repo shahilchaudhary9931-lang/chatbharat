@@ -1,6 +1,7 @@
 import { NewMessagesChip, OfflineBar, RetryPill } from "@/components/chat-extras/Reliability";
 import { SafeMessage, type SafetyContext } from "@/components/safety/SafeMessage";
 import { useContactIds } from "@/lib/contacts";
+import { useFlaggedAccount } from "@/lib/flagged";
 import { useSafetySettings } from "@/lib/safety-settings";
 import { checkMessage } from "@/lib/safetyFilters";
 import { ContextCard } from "@/components/ContextCard";
@@ -267,7 +268,13 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const { settings: safetySettings } = useSafetySettings(user?.id);
   const contacts = useContactIds(user?.id);
-  const safety = useMemo<SafetyContext>(() => ({ myId: user?.id ?? "", contacts, settings: safetySettings }), [user?.id, contacts, safetySettings]);
+  // stable callbacks for the memoised message rows; filled in below, where the handlers exist
+  const safetyActions = useRef({ report: () => {}, block: () => {} });
+  const safety = useMemo<SafetyContext>(() => ({
+    myId: user?.id ?? "", contacts, settings: safetySettings,
+    onReport: () => safetyActions.current.report(), onBlock: () => safetyActions.current.block(),
+  }), [user?.id, contacts, safetySettings]);
+  const flagged = useFlaggedAccount(peerId);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [showGallery, setShowGallery] = useState(false);
   const [pins, setPins] = useState<Pin[]>([]);
@@ -360,6 +367,8 @@ export function RealChat({ peerId }: { peerId: string }) {
   const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingSent = useRef(0);
   const online = useIsOnline(peerId);
+  const [presenceHidden, setPresenceHidden] = useState(false);
+  useEffect(() => { setPresenceHidden(false); }, [peerId]);
 
   const L = useMemo(
     () => ({
@@ -427,6 +436,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       setPeerAvatar(shownProf?.avatar_url ?? null);
       setPeerAbout(shownProf?.about ?? null);
       setPeerLastSeen(shownProf?.last_seen ?? null);
+      setPresenceHidden(!!(prof as { presenceHidden?: boolean } | null)?.presenceHidden);
       setBlocked(isBlocked);
       setMessages((prev) => mergeThread(prev, thread as ChatMessage[]));
       fetchReactions(thread.map((m) => m.id)).then((r) => active && setReactions(r));
@@ -859,6 +869,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   };
 
   const shownName = displayName(peerId, peerName);
+  safetyActions.current = { report: () => setReporting(true), block: () => { if (!blocked) void toggleBlock(); } };
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
 
   const pinnedMsgs = useMemo(
@@ -993,7 +1004,8 @@ export function RealChat({ peerId }: { peerId: string }) {
   const initialIds = useRef<Set<string> | null>(null);
   if (ready && initialIds.current === null) initialIds.current = new Set(messages.map((m) => m.id));
   const hideSeen = readPrivacy().lastSeen === "nobody";
-  const status = peerTyping ? L.typing : hideSeen ? "" : online ? L.online : lastSeenText(peerLastSeen, hi);
+  const noPresence = blocked || presenceHidden; // either side blocked: no typing, online or last seen
+  const status = noPresence ? "" : peerTyping ? L.typing : hideSeen ? "" : online ? L.online : lastSeenText(peerLastSeen, hi);
 
   return (
     <div
@@ -1014,9 +1026,14 @@ export function RealChat({ peerId }: { peerId: string }) {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
         </button>
         <button onClick={() => setShowInfo(true)} className="flex items-center gap-2 flex-1 min-w-0 text-left">
-          <Avatar name={shownName} hue={200} size={38} src={peerAvatar} online={online} />
+          <Avatar name={shownName} hue={200} size={38} src={peerAvatar} online={online && !noPresence} />
           <div className="flex-1 min-w-0">
-            <div className="font-semibold leading-tight truncate">{shownName}</div>
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold leading-tight truncate">{shownName}</span>
+              {flagged && safetySettings.warn_spam_accounts && (
+                <span className="shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">⚠️ {hi ? "रिपोर्ट किया गया" : "Reported"}</span>
+              )}
+            </div>
             <div className="text-[11px] opacity-80 truncate">{status}</div>
           </div>
         </button>
@@ -1406,7 +1423,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       {showInfo && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 anim-fade" onClick={() => setShowInfo(false)}>
           <div className="w-full max-w-sm m-3 rounded-2xl bg-card border border-border shadow-xl p-5 anim-slide-up flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
-            <Avatar name={shownName} hue={200} size={96} src={peerAvatar} online={online} />
+            <Avatar name={shownName} hue={200} size={96} src={peerAvatar} online={online && !noPresence} />
             <div className="mt-3 flex items-center gap-2 max-w-full">
               <span className="font-semibold text-lg truncate">{shownName}</span>
               <button
