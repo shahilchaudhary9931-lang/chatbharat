@@ -334,8 +334,19 @@ export async function blockUser(peerId: string) {
 export async function unblockUser(peerId: string) {
   return supabase.from("user_blocks").delete().eq("blocked_id", peerId);
 }
-export async function reportUser(peerId: string, reason: string) {
-  return supabase.from("user_reports").insert({ reported_id: peerId, reason });
+export interface ReportedMessage { from: string; at: string; text: string }
+
+/** The messages are sent readable (not encrypted) because the reporter chose to share them. */
+export async function reportUser(peerId: string, reason: string, last5: ReportedMessage[] = []) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const table = () => (supabase as any).from("user_reports");
+  const res = await table().insert({ reported_id: peerId, reason, last_5_messages: last5 });
+  // before SQL 39 the column doesn't exist: still file the report
+  if (res.error && /last_5_messages/.test(res.error.message)) {
+    const plain = await table().insert({ reported_id: peerId, reason });
+    return { error: plain.error, withMessages: false };
+  }
+  return { error: res.error, withMessages: true };
 }
 
 export interface Reaction { message_id: string; user_id: string; emoji: string }

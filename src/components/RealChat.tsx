@@ -1,4 +1,5 @@
 import { NewMessagesChip, OfflineBar, RetryPill } from "@/components/chat-extras/Reliability";
+import { ContextCard } from "@/components/ContextCard";
 import { useOnline } from "@/lib/use-online";
 import { useStickyBottom } from "@/lib/use-sticky-bottom";
 import { MessageExtras, ReactBurst } from "@/components/chat-extras/MessageExtras";
@@ -294,6 +295,7 @@ export function RealChat({ peerId }: { peerId: string }) {
   const [clearing, setClearing] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [askBlock, setAskBlock] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   // Keep the chat pinned to the visible area so the header never scrolls away when the keyboard opens.
@@ -956,8 +958,19 @@ export function RealChat({ peerId }: { peerId: string }) {
 
   const submitReport = async (reason: string) => {
     setReporting(false);
-    await reportUser(peerId, reason);
-    flash(L.reported);
+    // the last 5 messages as they are on this screen (already decrypted on this phone)
+    const last5 = messages
+      .filter((m) => !m.deleted_for_everyone && !m.deliveryState)
+      .slice(-5)
+      .map((m) => {
+        const file = m.attachment_path ? `[${m.attachment_type?.split("/")[0] || "file"}]` : "";
+        const text = isOnceText(m.message_text) ? "[view once]" : isLockText(m.message_text) ? "[location-locked message]" : stripSpoiler(m.message_text);
+        return { from: m.sender_id, at: m.created_at, text: [file, text].filter(Boolean).join(" ").slice(0, 2000) };
+      });
+    const res = await reportUser(peerId, reason, last5);
+    if (res.error) return flash(hi ? "रिपोर्ट नहीं भेजी जा सकी" : "Couldn't send the report");
+    flash(res.withMessages ? L.reported : hi ? "रिपोर्ट भेजी, संदेश नहीं (SQL 39 चलाएँ)" : "Report sent without messages (run SQL 39)");
+    if (!blocked) setAskBlock(true);
   };
 
   const wallpaper = useChatWallpaper();
@@ -1068,6 +1081,20 @@ export function RealChat({ peerId }: { peerId: string }) {
         </div>
       </header>
       <EchoPill mounted={echo.mounted} visible={echo.visible} hi={hi} />
+
+      {user && ready && !blocked && (
+        <ContextCard
+          myId={user.id}
+          peerId={peerId}
+          name={shownName}
+          hi={hi}
+          hasIncoming={messages.some((m) => m.sender_id === peerId)}
+          hasReplied={messages.some((m) => m.sender_id === user.id && !m.deliveryState)}
+          onBlock={() => void toggleBlock()}
+          onReport={() => setReporting(true)}
+          onError={flash}
+        />
+      )}
 
       {pinnedMsgs.length > 0 && (
         <button
@@ -1345,10 +1372,22 @@ export function RealChat({ peerId }: { peerId: string }) {
         </div>
       )}
 
+      {askBlock && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-6" onClick={() => setAskBlock(false)}>
+          <div className="w-full max-w-sm rounded-2xl bg-card text-foreground p-5 shadow-2xl anim-pop" onClick={(e) => e.stopPropagation()}>
+            <div className="font-semibold text-base mb-4">{hi ? "इस व्यक्ति को ब्लॉक भी करें?" : "Also block this person?"}</div>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setAskBlock(false)} className="px-4 py-2 rounded-full text-sm hover:bg-muted/60">{hi ? "नहीं" : "No"}</button>
+              <button onClick={() => { setAskBlock(false); void toggleBlock(); }} className="px-4 py-2 rounded-full text-sm bg-destructive text-destructive-foreground">{L.block}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {reporting && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 anim-fade" onClick={() => setReporting(false)}>
           <div className="w-full max-w-sm m-3 rounded-2xl bg-card border border-border shadow-xl overflow-hidden anim-slide-up" onClick={(e) => e.stopPropagation()}>
             <div className="px-4 py-3 font-semibold text-sm">{L.reportTitle}</div>
+            <div className="px-4 pb-3 -mt-1 text-xs text-muted-foreground">{hi ? "इस चैट के आख़िरी 5 संदेश बिना एन्क्रिप्शन के रिपोर्ट के साथ भेजे जाएँगे।" : "The last 5 messages of this chat will be sent with the report, readable (not encrypted)."}</div>
             {(hi ? ["स्पैम", "उत्पीड़न", "अनुचित सामग्री", "नकली अकाउंट"] : ["Spam", "Harassment", "Inappropriate content", "Fake account"]).map((r) => (
               <button key={r} onClick={() => void submitReport(r)} className="w-full text-left px-4 py-3 text-sm hover:bg-muted/60 border-t border-border">{r}</button>
             ))}
