@@ -1090,6 +1090,7 @@ export function RealChat({ peerId }: { peerId: string }) {
           hi={hi}
           hasIncoming={messages.some((m) => m.sender_id === peerId)}
           hasReplied={messages.some((m) => m.sender_id === user.id && !m.deliveryState)}
+          hasLink={messages.some((m) => m.sender_id === peerId && /https?:\/\/|\bwww\./i.test(m.message_text))}
           onBlock={() => void toggleBlock()}
           onReport={() => setReporting(true)}
           onError={flash}
