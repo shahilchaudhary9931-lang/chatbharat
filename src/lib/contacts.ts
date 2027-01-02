@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { readCache, writeCache } from "@/lib/offline-cache";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -28,10 +29,13 @@ export function useContactIds(userId: string | undefined): ReadonlySet<string> {
   const current = useSyncExternalStore(subscribe, snapshot, snapshot);
   useEffect(() => {
     if (!userId) return;
-    if (owner !== userId) { owner = userId; emit(new Set()); }
+    if (owner !== userId) { owner = userId; emit(new Set(readCache<string[]>(userId, "contacts") ?? [])); }
     void db.from("user_contacts").select("contact_id").eq("user_id", userId)
       .then(({ data }: { data: { contact_id: string }[] | null }) => {
-        if (data && owner === userId) emit(new Set(data.map((r) => r.contact_id)));
+        if (!data || owner !== userId) return;
+        const list = data.map((r) => r.contact_id);
+        writeCache(userId, "contacts", list);
+        emit(new Set(list));
       });
   }, [userId]);
   return current;

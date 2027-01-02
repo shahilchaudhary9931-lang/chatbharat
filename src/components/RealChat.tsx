@@ -1,5 +1,7 @@
-import { NewMessagesChip, OfflineBar, RetryPill } from "@/components/chat-extras/Reliability";
+import { NewMessagesChip, RetryPill } from "@/components/chat-extras/Reliability";
 import { SafeMessage, type SafetyContext } from "@/components/safety/SafeMessage";
+import { Clock } from "lucide-react";
+import { addOutbox, isNetworkError, outboxFor, removeOutbox, sendingNow, setOutboxFailed, OUTBOX_FAILED, OUTBOX_SENT } from "@/lib/outbox";
 import { useContactIds } from "@/lib/contacts";
 import { useFlaggedAccount } from "@/lib/flagged";
 import { useSafetySettings } from "@/lib/safety-settings";
@@ -39,7 +41,7 @@ import {
   previewOf,
   type DbMessage,
 } from "@/lib/chat-db";
-import { mergeThread, cachedThread } from "@/lib/chat-db";
+import { mergeThread, cachedThread, cacheRows, cachedConversations } from "@/lib/chat-db";
 import { readCache, writeCache } from "@/lib/offline-cache";
 import { fetchReactions, setReaction, removeReaction, type Reaction, fetchPins, pinMessage, unpinMessage, type Pin } from "@/lib/chat-db";
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
@@ -75,7 +77,7 @@ import { tick } from "@/lib/feedback";
 import { canEncryptTo, getE2eeStatus, decryptMessage, encryptDm, isE2eePath, E2EE_MAX_PLAIN, peerKeyChanged, acceptPeerKey, useE2ee } from "@/lib/e2ee";
 import { compressChatImage } from "@/lib/image-compression";
 
-type ChatMessage = DbMessage & { deliveryState?: "sending" | "failed" };
+type ChatMessage = DbMessage & { deliveryState?: "sending" | "queued" | "failed" };
 
 function timeOf(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -230,7 +232,9 @@ const MessageRow = memo(function MessageRow({
           {pinned && !m.deleted_for_everyone && <span aria-label="pinned"><Ic e="📌" size={12} /></span>}
           {!!edits?.length && !m.deleted_for_everyone && <><EditedBadge hi={hi} onOpen={() => { if (isSpoilerText(m.message_text) && !fromMe && !isSpoilerOpen(m.id)) return; onShowEdits(edits); }} /><span aria-hidden>·</span></>}
           {stampOf(m.created_at)}
-        {fromMe && !m.deleted_for_everyone && <Ticks status={m.deliveryState === "sending" ? "sent" : m.read_at && receipts ? "seen" : "delivered"} />}
+        {fromMe && !m.deleted_for_everyone && (m.deliveryState === "sending" || m.deliveryState === "queued"
+          ? <Clock size={12} aria-label={hi ? "भेजना बाकी" : "Pending"} />
+          : m.deliveryState !== "failed" && <Ticks status={m.read_at && receipts ? "seen" : "delivered"} />)}
         {m.deliveryState === "failed" && (
           <span className="ml-1 inline-flex items-center gap-1 align-bottom">
             <span className="text-[10px] text-destructive">{L.failed}</span>
@@ -415,11 +419,32 @@ export function RealChat({ peerId }: { peerId: string }) {
     }
     let active = true;
     // show the last known messages immediately (also works offline); fresh ones replace them below
+    // messages still waiting in the outbox stay visible after closing and reopening
+    const withQueued = (list: ChatMessage[]): ChatMessage[] => {
+      const waiting: ChatMessage[] = outboxFor(user.id, "dm", peerId)
+        .filter((q) => !list.some((m) => m.id === q.id))
+        .map((q) => ({
+          id: q.id, sender_id: user.id, receiver_id: peerId, message_text: q.text, created_at: q.createdAt, reply_to_id: q.replyTo,
+          attachment_path: null, attachment_name: null, attachment_type: null, read_at: null, deleted_for_everyone: false,
+          deliveryState: q.failed ? "failed" : "queued",
+        }));
+      return waiting.length ? [...list, ...waiting].sort((a, b) => a.created_at.localeCompare(b.created_at)) : list;
+    };
     void cachedThread(user.id, peerId).then((t) => {
-      if (!active || !t.length) return;
-      setMessages((prev) => (prev.length ? prev : t));
+      if (!active || (!t.length && !withQueued([]).length)) return;
+      setMessages((prev) => withQueued(prev.length ? prev : t));
       setReady(true);
     });
+    const known = cachedConversations(user.id)?.find((c) => c.peerId === peerId);
+    if (known) { setPeerName(known.peerName); setPeerAvatar(known.peerAvatar); }
+    const mark = (state: "failed" | undefined) => (e: Event) => {
+      const id = (e as CustomEvent<{ id: string }>).detail.id;
+      setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, deliveryState: state } : x)));
+    };
+    const onSent = mark(undefined);
+    const onRefused = mark("failed");
+    window.addEventListener(OUTBOX_SENT, onSent);
+    window.addEventListener(OUTBOX_FAILED, onRefused);
     (async () => {
       const [prof, thread, isBlocked] = await Promise.all([
         fetchChatProfile({ data: { profileId: peerId } }).catch(async () => {
@@ -432,13 +457,13 @@ export function RealChat({ peerId }: { peerId: string }) {
       if (!active) return;
       if (prof) writeCache(user.id, `prof:${peerId}`, prof);
       const shownProf = prof ?? readCache<{ username?: string | null; avatar_url?: string | null; about?: string | null; last_seen?: string | null }>(user.id, `prof:${peerId}`);
-      setPeerName(shownProf?.username || "Chat");
-      setPeerAvatar(shownProf?.avatar_url ?? null);
+      setPeerName(shownProf?.username || known?.peerName || "Chat");
+      setPeerAvatar(shownProf?.avatar_url ?? known?.peerAvatar ?? null);
       setPeerAbout(shownProf?.about ?? null);
       setPeerLastSeen(shownProf?.last_seen ?? null);
       setPresenceHidden(!!(prof as { presenceHidden?: boolean } | null)?.presenceHidden);
       setBlocked(isBlocked);
-      setMessages((prev) => mergeThread(prev, thread as ChatMessage[]));
+      setMessages((prev) => withQueued(mergeThread(prev, thread as ChatMessage[])));
       fetchReactions(thread.map((m) => m.id)).then((r) => active && setReactions(r));
       fetchPins(thread.map((m) => m.id)).then((p) => active && setPins(p));
       setReady(true);
@@ -461,6 +486,7 @@ export function RealChat({ peerId }: { peerId: string }) {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
         const raw = payload.new as DbMessage;
         if (!inThread(raw)) return;
+        cacheRows(user.id, peerId, [raw]);
         const m = raw;
         void decryptMessage(user.id, raw).then((dm) => {
           if (!active) return;
@@ -538,6 +564,8 @@ export function RealChat({ peerId }: { peerId: string }) {
       active = false;
       clearInterval(purgeIv);
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener(OUTBOX_SENT, onSent);
+      window.removeEventListener(OUTBOX_FAILED, onRefused);
       void supabase.removeChannel(channel);
       void supabase.removeChannel(tc);
       typingChannel.current = null;
@@ -547,23 +575,8 @@ export function RealChat({ peerId }: { peerId: string }) {
   const lastMine = messages.length > 0 && messages[messages.length - 1].sender_id === user?.id;
   const { newCount, jump: jumpToBottom } = useStickyBottom(scrollerRef, messages.length, lastMine, ready, peerTyping);
 
-  // offline queue: anything that failed while offline goes out again, in order, when the connection returns
-  const [flushing, setFlushing] = useState(false);
-  const msgsRef = useRef<ChatMessage[]>([]);
-  msgsRef.current = messages;
-  const retryRef = useRef<(m: ChatMessage) => void>(() => {});
   const refetchRef = useRef<() => void>(() => {}); // pull anything missed while offline / asleep
-  const netOnline = useOnline(() => {
-    refetchRef.current();
-    const queued = msgsRef.current
-      .filter((m) => m.sender_id === user?.id && m.deliveryState === "failed" && !m.attachment_path)
-      .sort((a, b) => a.created_at.localeCompare(b.created_at));
-    if (!queued.length) return;
-    setFlushing(true);
-    queued.forEach((m, i) => setTimeout(() => retryRef.current(m), i * 250));
-    setTimeout(() => setFlushing(false), queued.length * 250 + 1800);
-  });
-  const pendingCount = messages.filter((m) => m.sender_id === user?.id && (m.deliveryState === "failed" || m.deliveryState === "sending")).length;
+  useOnline(() => refetchRef.current());
 
   const onDraftChange = (v: string) => {
     setDraft(v);
@@ -594,44 +607,57 @@ export function RealChat({ peerId }: { peerId: string }) {
 
   const transmitText = async (message: ChatMessage) => {
     if (!user) return;
-    // A request stuck on a weak connection must not leave "sending" spinning forever: after 20 s it becomes
-    // "Not sent" with a Retry button. Same id, so if it did go through, the retry can't make a duplicate.
-    const stalled = new Promise<{ data: null; error: { message: string } }>((r) => setTimeout(() => r({ data: null, error: { message: "timeout" } }), 20000));
-    // Text only leaves the phone encrypted. If that isn't possible it is not sent.
-    let wire = message.message_text;
-    let sealed = false;
-    if (!message.attachment_path) {
-      const c = await encryptDm(peerId, message.message_text).catch(() => null);
-      if (!c) {
-        setMessages((prev) => prev.map((item) => (item.id === message.id ? { ...item, deliveryState: "failed" } : item)));
-        flash(cantSeal(message.message_text));
+    const queueable = !message.attachment_path;
+    const setState = (deliveryState: ChatMessage["deliveryState"]) =>
+      setMessages((prev) => prev.map((item) => (item.id === message.id ? { ...item, deliveryState } : item)));
+    sendingNow.add(message.id);
+    try {
+      // A request stuck on a weak connection must not leave "sending" spinning forever: after 20 s it becomes
+      // "Not sent" with a Retry button. Same id, so if it did go through, the retry can't make a duplicate.
+      const stalled = new Promise<{ data: null; error: { message: string } }>((r) => setTimeout(() => r({ data: null, error: { message: "timeout" } }), 20000));
+      // Text only leaves the phone encrypted. If that isn't possible it is not sent.
+      let wire = message.message_text;
+      let sealed = false;
+      if (!message.attachment_path) {
+        const c = await encryptDm(peerId, message.message_text).catch(() => null);
+        if (!c) {
+          if (!navigator.onLine) return setState("queued");
+          setOutboxFailed(user.id, message.id, true);
+          setState("failed");
+          flash(cantSeal(message.message_text));
+          return;
+        }
+        wire = c; sealed = true;
+      }
+      const { data: sentRow, error } = await Promise.race([
+        sendDbMessage(user.id, peerId, wire, { id: message.id, reply_to_id: message.reply_to_id }),
+        stalled,
+      ]);
+      // the screen keeps the readable text, the server only ever got the ciphertext
+      const data = sentRow && sealed ? ({ ...(sentRow as DbMessage), message_text: message.message_text, e2ee: true } as DbMessage) : sentRow;
+      if (error) {
+        const dup = (error as { code?: string }).code === "23505" || /duplicate key/i.test(String((error as { message?: string }).message ?? ""));
+        if (dup) {
+          removeOutbox(user.id, message.id);
+          setMessages((prev) => prev.map((item) => (item.id === message.id ? { ...item, deliveryState: undefined } : item)));
+          return;
+        }
+        if (queueable && isNetworkError(error)) return setState("queued"); // goes out by itself later
+        setOutboxFailed(user.id, message.id, true);
+        setState("failed");
+        setSendError(L.cantSend);
+        setTimeout(() => setSendError(null), 2500);
         return;
       }
-      wire = c; sealed = true;
-    }
-    const { data: sentRow, error } = await Promise.race([
-      sendDbMessage(user.id, peerId, wire, { id: message.id, reply_to_id: message.reply_to_id }),
-      stalled,
-    ]);
-    // the screen keeps the readable text, the server only ever got the ciphertext
-    const data = sentRow && sealed ? ({ ...(sentRow as DbMessage), message_text: message.message_text, e2ee: true } as DbMessage) : sentRow;
-    if (error) {
-      const dup = (error as { code?: string }).code === "23505" || /duplicate key/i.test(String((error as { message?: string }).message ?? ""));
-      if (dup) {
-        setMessages((prev) => prev.map((item) => (item.id === message.id ? { ...item, deliveryState: undefined } : item)));
-        return;
+      if (data) {
+        removeOutbox(user.id, message.id);
+        if (sentRow) cacheRows(user.id, peerId, [sentRow as DbMessage]);
+        setMessages((prev) => prev.map((item) => item.id === message.id ? data as DbMessage : item));
+        setSendError(null);
+        void afterSend(data, sealed ? "🔒 New message" : isSpoilerText(message.message_text) ? "🫥 Spoiler message" : message.message_text);
       }
-      setMessages((prev) => prev.map((item) => item.id === message.id && item.deliveryState === "sending"
-        ? { ...item, deliveryState: "failed" }
-        : item));
-      setSendError(L.cantSend);
-      setTimeout(() => setSendError(null), 2500);
-      return;
-    }
-    if (data) {
-      setMessages((prev) => prev.map((item) => item.id === message.id ? data as DbMessage : item));
-      setSendError(null);
-      void afterSend(data, sealed ? "🔒 New message" : isSpoilerText(message.message_text) ? "🫥 Spoiler message" : message.message_text);
+    } finally {
+      sendingNow.delete(message.id);
     }
   };
 
@@ -738,12 +764,14 @@ export function RealChat({ peerId }: { peerId: string }) {
       deleted_for_everyone: false,
       deliveryState: "sending",
     };
+    addOutbox({ id: optimistic.id, userId: user.id, kind: "dm", chatId: peerId, text, replyTo: optimistic.reply_to_id, createdAt: optimistic.created_at });
+    if (!navigator.onLine) optimistic.deliveryState = "queued";
     setMessages((prev) => [...prev, optimistic]);
     playSound("sent");
     setDraft("");
     setOnceOn(false);
     setReplyTo(null);
-    void transmitText(optimistic);
+    if (optimistic.deliveryState === "sending") void transmitText(optimistic);
   };
 
   const sendLock = async (d: LockDraft): Promise<string> => {
@@ -769,11 +797,10 @@ export function RealChat({ peerId }: { peerId: string }) {
     if (!user || message.deliveryState !== "failed" || blocked) return;
     // same id => if the first attempt actually reached the server, the retry can't create a duplicate
     const retry: ChatMessage = { ...message, deliveryState: "sending" };
+    setOutboxFailed(user.id, message.id, false);
     setMessages((prev) => prev.map((item) => (item.id === message.id ? retry : item)));
     void transmitText(retry);
   };
-
-  retryRef.current = retryText;
 
   /** Photos/videos open the full-screen composer first (caption + edit); documents go straight out. */
   const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1189,7 +1216,6 @@ export function RealChat({ peerId }: { peerId: string }) {
       {(e2eeState === "none" || e2eeState === "locked") && messages.some((x) => x.e2ee) && (
         <div className="mx-3 mb-1 rounded-lg bg-muted text-[11px] px-3 py-2">{hi ? "🔒 कुछ संदेश encrypted हैं। Settings › Security › Encryption में passphrase डालो।" : "🔒 Some messages are encrypted. Unlock in Settings › Security › Encryption."}</div>
       )}
-      <OfflineBar online={netOnline} pending={pendingCount} flushing={flushing} hi={hi} />
       {sendError && <div className="text-center text-xs text-destructive pb-1">{sendError}</div>}
 
       <LockComposeSheet open={lockOpen} onClose={() => setLockOpen(false)} onSend={sendLock} hi={hi} />

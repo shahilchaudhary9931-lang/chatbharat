@@ -9,6 +9,7 @@
  *  - Files: iv + AES-GCM(mime + bytes), stored as "...g<epoch>.e2e".
  */
 import { supabase } from "@/integrations/supabase/client";
+import { readCache, writeCache } from "@/lib/offline-cache";
 import { isPollText, POLL_PREFIX } from "@/lib/group-poll";
 import { signedAttachmentUrl } from "@/lib/chat-db";
 import { LOCKED_TEXT, myKeys, open, pairKey, seal, type MyKeys } from "@/lib/e2ee";
@@ -51,9 +52,12 @@ async function epochKey(groupId: string, epoch: number): Promise<CryptoKey | nul
   const id = `${me.userId}|${groupId}|${epoch}`;
   const hit = cache.get(id);
   if (hit) return hit;
-  const { data } = await db.from("group_keys").select(COLS).eq("group_id", groupId).eq("epoch", epoch).eq("user_id", me.userId).maybeSingle();
-  if (!data) return null;
-  const k = await unwrap(me, groupId, data as Row);
+  const saved = `gkey:${groupId}:${epoch}`; // still locked to my private key, so safe to keep for offline reading
+  const res = await db.from("group_keys").select(COLS).eq("group_id", groupId).eq("epoch", epoch).eq("user_id", me.userId).maybeSingle();
+  if (res.data) writeCache(me.userId, saved, res.data);
+  const row = (res.data ?? (res.error ? readCache<Row>(me.userId, saved) : null)) as Row | null;
+  if (!row) return null;
+  const k = await unwrap(me, groupId, row);
   if (k) cache.set(id, k.key);
   return k?.key ?? null;
 }

@@ -40,12 +40,11 @@ self.addEventListener("fetch", (event) => {
           if (res && res.ok && res.type === "basic") cache.put(url.pathname, res.clone());
           return res;
         } catch {
-          return (
-            (await cache.match(url.pathname)) ||
-            (await cache.match("/home")) ||
-            (await cache.match("/")) ||
-            (await fetch(req).catch(() => new Response("Offline", { status: 503, headers: { "content-type": "text/plain" } })))
-          );
+          const saved = await cache.match(url.pathname);
+          if (saved) return saved;
+          // a page that was never saved: open the chat list instead of showing another page's content under this address
+          if (url.pathname !== "/home" && (await cache.match("/home"))) return Response.redirect("/home", 302);
+          return fetch(req).catch(() => new Response("Offline", { status: 503, headers: { "content-type": "text/plain" } }));
         }
       })(),
     );
@@ -73,6 +72,25 @@ self.addEventListener("fetch", (event) => {
       })(),
     );
   }
+});
+
+// The app sends the list of its files so that they work offline even before they were ever used.
+self.addEventListener("message", (event) => {
+  const data = event.data || {};
+  if (data.type !== "warm" || !Array.isArray(data.urls)) return;
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      for (const href of data.urls) {
+        const url = new URL(href, self.location.origin);
+        if (url.origin !== self.location.origin || url.pathname.startsWith("/_serverFn") || url.pathname.startsWith("/api/") || !isAsset(url)) continue;
+        if (await cache.match(url.href)) continue;
+        await cache.add(url.href).catch(() => {});
+      }
+      const pages = await caches.open(PAGES);
+      await pages.add("/home").catch(() => {});
+    })(),
+  );
 });
 
 self.addEventListener("push", (event) => {

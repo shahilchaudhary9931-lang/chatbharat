@@ -160,6 +160,7 @@ function Home() {
     };
     reloadRef.current = () => void load();
     void load();
+    window.addEventListener("online", scheduleLoad);
     // previews of encrypted chats need the key: reload once it becomes available
     let lastE2ee = getE2eeStatus();
     const offE2ee = subscribeE2ee(() => { const n = getE2eeStatus(); if (n !== lastE2ee) { lastE2ee = n; scheduleLoad(); } });
@@ -177,6 +178,7 @@ function Home() {
     return () => {
       active = false;
       offE2ee();
+      window.removeEventListener("online", scheduleLoad);
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       refreshTimer.current = null;
       void supabase.removeChannel(channel);

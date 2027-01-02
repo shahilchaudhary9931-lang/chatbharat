@@ -1,7 +1,7 @@
 import { MentionJump, PinnedStrip, SeenBy } from "@/components/chat-extras/GroupContext";
 import { activeMentionQuery, applyMention, mentionsName } from "@/lib/mentions";
 import { readPrivacy } from "@/lib/privacy-store";
-import { NewMessagesChip, OfflineBar, RetryPill } from "@/components/chat-extras/Reliability";
+import { NewMessagesChip, RetryPill } from "@/components/chat-extras/Reliability";
 import { useOnline } from "@/lib/use-online";
 import { useStickyBottom } from "@/lib/use-sticky-bottom";
 import { ReactBurst } from "@/components/chat-extras/MessageExtras";
@@ -40,6 +40,8 @@ import { hueFor } from "@/lib/call-log";
 import { GameLauncher } from "@/components/games/GameLauncher";
 import { MessageCardModal } from "@/components/MessageCardModal";
 import { SafeMessage, type SafetyContext } from "@/components/safety/SafeMessage";
+import { addOutbox, isNetworkError, outboxFor, removeOutbox, sendingNow, setOutboxFailed, OUTBOX_FAILED, OUTBOX_SENT } from "@/lib/outbox";
+import { readCache, writeCache } from "@/lib/offline-cache";
 import { useContactIds } from "@/lib/contacts";
 import { useSafetySettings } from "@/lib/safety-settings";
 import { checkMessage } from "@/lib/safetyFilters";
@@ -52,7 +54,7 @@ import { EditedBadge, EditHistoryModal } from "@/components/chat-extras/EditHist
 import { canEditMessage, editErrorText, editMessage, useMessageEdits, type MsgEdit } from "@/lib/message-edits";
 import { tick } from "@/lib/feedback";
 import {
-  addGroupMembers, attachmentLabel, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, markGroupRead,
+  addGroupMembers, attachmentLabel, MAX_GROUP_MEMBERS, deleteGroup, deleteGroupMessage, fetchGroup, fetchGroupThread, cachedGroup, cachedGroupThread, cacheGroupRow, markGroupRead,
   removeGroupMember, renameGroup, sendGroupMessage,
   fetchGroupReactions, setGroupReaction, removeGroupReaction, fetchHiddenIds, hideGroupMessage, updateGroupProfile, photoToDataUrl, setMemberRole, MAX_GROUP_ADMINS, getGroupInviteToken, resetGroupInviteToken,
   type GroupInfo, type GroupMessage, type GroupReaction, fetchGroupPins, fetchGroupReads, groupReadAt, pinGroupMessage, touchGroupRead, unpinGroupMessage, type GroupPin, type GroupRead,} from "@/lib/group-db";
@@ -266,6 +268,32 @@ export function GroupChat({ groupId }: { groupId: string }) {
       return;
     }
     let active = true;
+    const withQueued = (list: GroupMessage[]): GroupMessage[] => {
+      const waiting: GroupMessage[] = outboxFor(user.id, "group", groupId)
+        .filter((q) => !list.some((m) => m.id === q.id))
+        .map((q) => ({ id: q.id, group_id: groupId, sender_id: user.id, message_text: q.text, created_at: q.createdAt, reply_to_id: q.replyTo, deliveryState: q.failed ? "failed" : "queued" }));
+      return waiting.length ? [...list, ...waiting].sort((a, b) => a.created_at.localeCompare(b.created_at)) : list;
+    };
+    const mark = (state: "failed" | undefined) => (e: Event) => {
+      const id = (e as CustomEvent<{ id: string }>).detail.id;
+      setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, deliveryState: state } : x)));
+    };
+    const onSent = mark(undefined);
+    const onRefused = mark("failed");
+    window.addEventListener(OUTBOX_SENT, onSent);
+    window.addEventListener(OUTBOX_FAILED, onRefused);
+    // saved copy first (works offline), the server's answer replaces it below
+    const savedInfo = cachedGroup(groupId);
+    if (savedInfo) {
+      setGroup(savedInfo);
+      setNameDraft(savedInfo.name);
+      setHidden(new Set(readCache<string[]>(user.id, `ghidden:${groupId}`) ?? []));
+      void cachedGroupThread(groupId).then((t) => {
+        if (!active) return;
+        setMessages((prev) => withQueued(prev.length ? prev : t));
+        setReady(true);
+      });
+    }
     void (async () => {
       const [g, thread, rx, hid] = await Promise.all([
         fetchGroup(groupId).catch(() => null),
@@ -275,13 +303,13 @@ export function GroupChat({ groupId }: { groupId: string }) {
       ]);
       if (!active) return;
       setReactions(rx);
-      setHidden(new Set(hid));
+      if (navigator.onLine) { setHidden(new Set(hid)); writeCache(user.id, `ghidden:${groupId}`, hid); }
       if (!g) {
-        setMissing(true);
+        if (navigator.onLine) setMissing(true); // offline and never opened: not the same as deleted
       } else {
         setGroup(g);
         setNameDraft(g.name);
-        setMessages(thread);
+        setMessages((prev) => withQueued(mergeThread(prev, thread)));
         markGroupRead(groupId);
       }
       setReady(true);
@@ -295,6 +323,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
         (payload) => {
           const m = payload.new as GroupMessage;
           if (m.sender_id !== user?.id) playSound("received");
+          cacheGroupRow(m);
           void openGroupMessage(m).then((om) => setMessages((prev) => (prev.some((x) => x.id === om.id) ? prev.map((x) => (x.id === om.id ? om : x)) : [...prev, om])));
           markGroupRead(groupId);
         },
@@ -336,13 +365,15 @@ export function GroupChat({ groupId }: { groupId: string }) {
     // Safety net if realtime is slow: refresh when the app comes back to the foreground.
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
-      void fetchGroupThread(groupId).then((t) => active && setMessages((prev) => mergeThread(prev, t as typeof prev))).catch(() => {});
+      void fetchGroupThread(groupId, { strict: true }).then((t) => active && setMessages((prev) => mergeThread(prev, t as typeof prev))).catch(() => {});
     };
     document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       active = false;
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(OUTBOX_SENT, onSent);
+      window.removeEventListener(OUTBOX_FAILED, onRefused);
       void supabase.removeChannel(channel);
     };
   }, [user, loading, groupId, navigate, reloadGroup]);
@@ -351,22 +382,9 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const lastMine = messages.length > 0 && messages[messages.length - 1].sender_id === user?.id;
   const { newCount, jump: jumpToBottom } = useStickyBottom(mainRef, messages.length, lastMine, ready);
 
-  // offline queue: failed sends go out again, in order, when the connection returns
-  const [flushing, setFlushing] = useState(false);
-  const msgsRef = useRef<GroupMessage[]>([]);
-  msgsRef.current = messages;
-  const retryRef = useRef<(m: GroupMessage) => void>(() => {});
-  const online = useOnline(() => {
-    void fetchGroupThread(groupId).then((t) => setMessages((prev) => mergeThread(prev, t as typeof prev))).catch(() => {});
-    const queued = msgsRef.current
-      .filter((m) => m.sender_id === user?.id && m.deliveryState === "failed" && !m.attachment_path)
-      .sort((a, b) => a.created_at.localeCompare(b.created_at));
-    if (!queued.length) return;
-    setFlushing(true);
-    queued.forEach((m, i) => setTimeout(() => retryRef.current(m), i * 250));
-    setTimeout(() => setFlushing(false), queued.length * 250 + 1800);
+  useOnline(() => {
+    void fetchGroupThread(groupId, { strict: true }).then((t) => setMessages((prev) => mergeThread(prev, t as typeof prev))).catch(() => {});
   });
-  const pendingCount = messages.filter((m) => m.sender_id === user?.id && (m.deliveryState === "failed" || m.deliveryState === "sending")).length;
 
   const nameOf = useMemo(() => {
     const map = new Map<string, string>();
@@ -465,23 +483,33 @@ export function GroupChat({ groupId }: { groupId: string }) {
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const e2eeState = useE2ee(user?.id);
   useEffect(() => { // keys arrived (password entered): re-open locked messages
-    if (e2eeState === "ready") void fetchGroupThread(groupId).then((t) => setMessages((prev) => (prev.length ? t.concat(prev.filter((x) => x.deliveryState)) : prev))).catch(() => {});
+    if (e2eeState === "ready") void fetchGroupThread(groupId, { strict: true }).then((t) => setMessages((prev) => (prev.length ? t.concat(prev.filter((x) => x.deliveryState)) : prev))).catch(() => {});
   }, [e2eeState, groupId]);
   const me = group?.members.find((m) => m.user_id === user?.id);
   const isAdmin = me?.role === "admin";
   const activeCount = group?.members.filter((m) => m.status === "active").length ?? 0;
 
   const transmit = async (msg: GroupMessage) => {
+    const mine = user?.id ?? "";
+    sendingNow.add(msg.id);
     const { data, error } = await sendGroupMessage(groupId, msg.id, msg.message_text, msg.reply_to_id, msg.attachment_path ? { path: msg.attachment_path, name: msg.attachment_name ?? "voice.webm", type: msg.attachment_type ?? "audio/webm" } : null);
+    sendingNow.delete(msg.id);
     if (error) {
       if (/duplicate key|23505/i.test(String(error))) {
+        removeOutbox(mine, msg.id);
         setMessages((prev) => prev.map((x) => (x.id === msg.id ? { ...x, deliveryState: undefined } : x)));
         return;
       }
+      if (!msg.attachment_path && isNetworkError(error)) {
+        setMessages((prev) => prev.map((x) => (x.id === msg.id ? { ...x, deliveryState: "queued" } : x)));
+        return;
+      }
+      setOutboxFailed(mine, msg.id, true);
       setMessages((prev) => prev.map((x) => (x.id === msg.id ? { ...x, deliveryState: "failed" } : x)));
       flash((hi ? "भेज नहीं सके: " : "Couldn't send: ") + groupSealErrorText(String(error), hi));
       return;
     }
+    removeOutbox(mine, msg.id);
     if (data) setMessages((prev) => prev.map((x) => (x.id === msg.id ? data : x)));
   };
 
@@ -592,8 +620,9 @@ export function GroupChat({ groupId }: { groupId: string }) {
       message_text: withSpoiler(text, spoilerOn),
       created_at: new Date().toISOString(),
       reply_to_id: replyTo?.id ?? null,
-      deliveryState: "sending",
+      deliveryState: navigator.onLine ? "sending" : "queued",
     };
+    addOutbox({ id: msg.id, userId: user.id, kind: "group", chatId: groupId, text: msg.message_text, replyTo: msg.reply_to_id ?? null, createdAt: msg.created_at });
     setSpoilerOn(false);
     setReplyTo(null);
     setMessages((prev) => [...prev, msg]);
@@ -643,11 +672,11 @@ export function GroupChat({ groupId }: { groupId: string }) {
 
   const retry = (m: GroupMessage) => {
     if (m.deliveryState !== "failed") return;
+    setOutboxFailed(user?.id ?? "", m.id, false);
     if (isLockText(m.message_text)) return;
     setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, deliveryState: "sending" } : x)));
     void transmit(m);
   };
-  retryRef.current = retry;
 
   const toggleReaction = async (messageId: string, emoji: string) => {
     if (!user) return;
@@ -993,7 +1022,7 @@ export function GroupChat({ groupId }: { groupId: string }) {
                 {burstId === m.id && <ReactBurst emoji={getQuickEmoji()} />}
                 <span className="ml-2 float-right text-[10px] text-muted-foreground mt-1.5">
                   {!!edits.get(m.id)?.length && <><EditedBadge hi={hi} onOpen={() => { if (isSpoilerText(m.message_text) && !fromMe && !isSpoilerOpen(m.id)) return; setEditHist(edits.get(m.id) ?? null); }} /> · </>}
-                  {m.deliveryState === "sending"
+                  {m.deliveryState === "sending" || m.deliveryState === "queued"
                     ? "🕓"
                     : m.deliveryState === "failed"
                       ? <RetryPill hi={hi} onRetry={() => retry(m)} />
@@ -1025,8 +1054,6 @@ export function GroupChat({ groupId }: { groupId: string }) {
         <NewMessagesChip count={newCount} onTap={jumpToBottom} hi={hi} />
         {unseenMentions.length > 0 && <MentionJump count={unseenMentions.length} dir={jumpDir} onTap={() => scrollToMsg(unseenMentions[0].id)} />}
       </main>
-
-      <OfflineBar online={online} pending={pendingCount} flushing={flushing} hi={hi} />
       {toast && (
         <div className="text-center text-xs text-destructive pb-1 px-3">{toast}</div>
       )}

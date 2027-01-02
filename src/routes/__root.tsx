@@ -22,6 +22,7 @@ import { CallProvider } from "@/lib/call";
 import { AuthProvider } from "@/lib/auth";
 import { MessageNotifier } from "@/components/MessageNotifier";
 import { E2eeGate } from "@/components/E2eeGate";
+import { OfflineSupport } from "@/components/OfflineSupport";
 import { LoginWatcher } from "@/components/safety/LoginWatcher";
 import { InstallAppPrompt } from "@/components/InstallAppPrompt";
 
@@ -138,6 +139,7 @@ function RootComponent() {
             <AppLockGate />
             <E2eeGate />
             <LoginWatcher />
+            <OfflineSupport />
             <MessageNotifier />
             <InstallAppPrompt />
           </div>

@@ -89,6 +89,16 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
   ]);
   if (error || !msgs) return readCache<Conversation[]>(userId, "convos") ?? []; // offline: last known list
 
+  // save recent messages of every chat, so chats that weren't opened can still be read offline
+  const recent = new Map<string, DbMessage[]>();
+  for (const m of msgs as DbMessage[]) {
+    if (hidden.has(m.id)) continue;
+    const peer = m.sender_id === userId ? m.receiver_id : m.sender_id;
+    const list = recent.get(peer) ?? [];
+    if (list.length < 50) recent.set(peer, [...list, m]);
+  }
+  for (const [peer, rows] of recent) cacheRows(userId, peer, rows);
+
   const byPeer = new Map<string, DbMessage>();
   const unread = new Map<string, number>();
   const clearedPeers = new Map<string, DbMessage>();
@@ -141,6 +151,13 @@ export async function fetchConversations(userId: string): Promise<Conversation[]
 
 /** Last known chat list, for showing something immediately at start-up. */
 export const cachedConversations = (userId: string): Conversation[] | null => readCache<Conversation[]>(userId, "convos");
+
+/** Adds messages (as stored on the server, so still encrypted) to the copy of a chat kept on this phone. */
+export function cacheRows(userId: string, peerId: string, rows: DbMessage[]): void {
+  const byId = new Map((readCache<DbMessage[]>(userId, `thread:${peerId}`) ?? []).map((m) => [m.id, m]));
+  for (const m of rows) byId.set(m.id, m);
+  writeCache(userId, `thread:${peerId}`, [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(-150));
+}
 
 /** Last known messages of a chat (encrypted ones are stored as ciphertext and opened here). */
 export async function cachedThread(userId: string, peerId: string): Promise<DbMessage[]> {

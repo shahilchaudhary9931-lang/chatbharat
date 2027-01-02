@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { initE2ee } from "@/lib/e2ee";
-import { clearAllCaches, clearLocalProfile } from "@/lib/offline-cache";
+import { clearAllCaches, clearLocalProfile, readCache, writeCache } from "@/lib/offline-cache";
 import { clearCallLog } from "@/lib/call-log";
 import { resetLockCache } from "@/lib/location-lock";
 
@@ -26,6 +26,18 @@ interface AuthValue {
   signOut: () => Promise<void>;
 }
 
+/** The login saved on this phone. Without internet Supabase can't refresh it and reports "no session". */
+function storedSession(): Session | null {
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (!/^sb-.+-auth-token$/.test(k)) continue;
+      const v = JSON.parse(localStorage.getItem(k) ?? "null");
+      if (v?.user?.id && v.refresh_token) return v as Session;
+    }
+  } catch { /* storage blocked */ }
+  return null;
+}
+
 const Ctx = createContext<AuthValue>({
   session: null,
   user: null,
@@ -41,6 +53,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const loadProfile = async (userId: string, email?: string | null) => {
+    const saved = readCache<Profile>(userId, "me");
+    if (saved) setProfile((p) => (p?.id === userId ? p : saved));
+    if (!navigator.onLine) return;
     let { data, error: selErr } = await supabase
       .from("profiles")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -49,13 +64,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .maybeSingle();
     if (selErr) {
       // username_chosen column missing (12_username_choice.sql not run yet): load without it
-      ({ data } = await supabase
+      ({ data, error: selErr } = await supabase
         .from("profiles")
         .select("id, username, email, about, avatar_url, phone_number")
         .eq("id", userId)
         .maybeSingle());
     }
+    if (selErr) return; // no connection: keep the saved copy, and never create a new profile row
     if (data) {
+      writeCache(userId, "me", data);
       setProfile(data as Profile);
       void ensureUnique(userId);
       return;
@@ -85,18 +102,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
-      if (s?.user) {
-        setTimeout(() => void loadProfile(s.user.id, s.user.email), 0);
-      } else {
-        setProfile(null);
-      }
-    });
+    const apply = (s: Session | null) => {
+      // a real sign-out removes the saved login first, so this only keeps people signed in when offline
+      const next = s ?? storedSession();
+      setSession((prev) => (prev && next && prev.access_token === next.access_token ? prev : next));
+      if (next?.user) setTimeout(() => void loadProfile(next.user.id, next.user.email), 0);
+      else setProfile(null);
+    };
+    const saved = storedSession();
+    if (saved) { apply(saved); setLoading(false); } // open instantly
 
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => apply(s));
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      if (data.session?.user) void loadProfile(data.session.user.id, data.session.user.email);
+      apply(data.session);
       setLoading(false);
     });
 

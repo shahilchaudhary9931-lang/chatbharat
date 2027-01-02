@@ -3,6 +3,7 @@ import { isLockText } from "@/lib/location-lock";
 import { isSpoilerText } from "@/lib/spoiler";
 import { isPollText, pollPreview } from "@/lib/group-poll";
 import { supabase } from "@/integrations/supabase/client";
+import { readCache, writeCache } from "@/lib/offline-cache";
 import { openGroupMessage, sealGroupText } from "@/lib/group-e2ee";
 import { fetchProfilesByIds, type MiniProfile } from "@/lib/chat-db";
 
@@ -20,7 +21,7 @@ export interface GroupMessage {
   attachment_path?: string | null;
   attachment_name?: string | null;
   attachment_type?: string | null;
-  deliveryState?: "sending" | "failed";
+  deliveryState?: "sending" | "queued" | "failed";
 }
 
 export interface GroupMember {
@@ -111,19 +112,20 @@ export async function fetchMyGroups(userId: string): Promise<GroupConversation[]
     .select("group_id, groups(id, name, avatar_url)")
     .eq("user_id", userId)
     .eq("status", "active");
-  if (error || !data) return [];
+  if (error || !data) throw new Error("offline"); // the caller keeps the saved list
   const groups = (data as { group_id: string; groups: { id: string; name: string; avatar_url: string | null } | null }[])
     .filter((r) => r.groups)
     .map((r) => r.groups as { id: string; name: string; avatar_url: string | null });
   if (groups.length === 0) return [];
 
   const ids = groups.map((g) => g.id);
-  const { data: msgs } = await withCols((cols) => db
+  const { data: msgs, error: msgError } = await withCols((cols) => db
     .from("group_messages")
     .select(cols)
     .in("group_id", ids)
     .order("created_at", { ascending: false })
     .limit(400));
+  if (msgError) throw new Error("offline");
   const rows = (msgs ?? []) as GroupMessage[];
 
   const last = new Map<string, GroupMessage>();
@@ -183,14 +185,15 @@ export async function declineInvite(groupId: string, userId: string) {
 }
 
 export async function fetchGroup(groupId: string): Promise<GroupInfo | null> {
-  const [{ data: g }, { data: mem }] = await Promise.all([
+  const [{ data: g, error }, { data: mem, error: memError }] = await Promise.all([
     db.from("groups").select("id, name, created_by, avatar_url, about, about_until, about_show").eq("id", groupId).maybeSingle(),
     db.from("group_members").select("user_id, role, status").eq("group_id", groupId),
   ]);
+  if (error || memError) return cachedGroup(groupId); // offline
   if (!g) return null;
   const members = (mem ?? []) as { user_id: string; role: "admin" | "member"; status?: "invited" | "active" }[];
   const profs = await fetchProfilesByIds(members.map((m) => m.user_id));
-  return {
+  const info: GroupInfo = {
     id: g.id,
     name: g.name,
     created_by: g.created_by,
@@ -205,16 +208,35 @@ export async function fetchGroup(groupId: string): Promise<GroupInfo | null> {
       })
       .sort((a, b) => Number(b.role === "admin") - Number(a.role === "admin") || a.name.localeCompare(b.name)),
   };
+  writeCache("g", `info:${groupId}`, info);
+  return info;
 }
 
-export async function fetchGroupThread(groupId: string): Promise<GroupMessage[]> {
-  const { data } = await withCols((cols) => db
+// group copies are cleared on sign-out together with the other caches; messages stay encrypted in them
+export const cachedGroup = (groupId: string) => readCache<GroupInfo>("g", `info:${groupId}`);
+export function cachedGroupThread(groupId: string): Promise<GroupMessage[]> {
+  return Promise.all((readCache<GroupMessage[]>("g", `thread:${groupId}`) ?? []).map(openGroupMessage));
+}
+export function cacheGroupRow(m: GroupMessage): void {
+  const rows = (readCache<GroupMessage[]>("g", `thread:${m.group_id}`) ?? []).filter((x) => x.id !== m.id);
+  writeCache("g", `thread:${m.group_id}`, [...rows, m].slice(-150));
+}
+
+/** `strict`: throw when offline, for background refreshes that must not replace newer on-screen messages. */
+export async function fetchGroupThread(groupId: string, opts: { strict?: boolean } = {}): Promise<GroupMessage[]> {
+  const { data, error } = await withCols((cols) => db
     .from("group_messages")
     .select(cols)
     .eq("group_id", groupId)
     .order("created_at", { ascending: false })
     .limit(500));
-  return Promise.all(((data ?? []) as GroupMessage[]).reverse().map(openGroupMessage));
+  if (error || !data) {
+    if (opts.strict) throw new Error("offline");
+    return cachedGroupThread(groupId);
+  }
+  const rows = (data as GroupMessage[]).reverse();
+  writeCache("g", `thread:${groupId}`, rows.slice(-150));
+  return Promise.all(rows.map(openGroupMessage));
 }
 
 export async function sendGroupMessage(
